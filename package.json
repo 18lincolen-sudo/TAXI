@@ -19,6 +19,7 @@
     "express-rate-limit": "^8.2.1",
     "mongodb": "^6.5.0",
     "pino": "^8.19.0",
-    "qrcode": "^1.5.3"
+    "qrcode": "^1.5.3",
+    "qrcode-terminal": "^0.12.0"
   }
 }
