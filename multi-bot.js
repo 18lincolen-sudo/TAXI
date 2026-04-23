@@ -26,7 +26,7 @@ if (!BRIDGE_API_KEY) {
     process.exit(1);
 }
 
-const MONGO_URI = process.env.MONGO_URI || '';
+const MONGO_URI = process.env.MONGO_URI || process.env.MONGODB_URI || '';
 if (!MONGO_URI) {
     console.warn('\n⚠️ WARNING: MONGO_URI not provided. Using local filesystem for sessions.\n');
 }
@@ -52,11 +52,59 @@ const CONFIG = {
     MONGO_URI: MONGO_URI,
     GAS_SCRIPT_URL: process.env.GAS_SCRIPT_URL || '',
     RENDER_URL: process.env.RENDER_URL || '', // URL used for self-pings
-    CORS_ORIGINS: (process.env.CORS_ORIGINS || '*').split(',').map(s => s.trim()),
+    CORS_ORIGINS: [
+        'https://admin-il.netlify.app',
+        'https://taxi-pro-il.netlify.app',
+        'http://localhost:5173',
+        'http://localhost:3000'
+    ],
     MAX_TEXT_LENGTH: 4096,
     RETRY: { ATTEMPTS: 3, BASE_DELAY: 1500 },
     CONCURRENCY_LIMIT: 3
 };
+
+// ----------------------------------------------
+// TELEGRAM ALERT UTILITY
+// ----------------------------------------------
+async function sendTelegramAlert(message) {
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    const chatId = process.env.TELEGRAM_CHAT_ID;
+    if (!token || !chatId) return;
+
+    try {
+        const url = `https://api.telegram.org/bot${token}/sendMessage`;
+        await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                chat_id: chatId,
+                text: `🚨 *Taxi Bridge Error Report*\n\n${message}`,
+                parse_mode: 'Markdown'
+            })
+        });
+    } catch (e) {
+        console.error('Failed to send Telegram alert:', e.message);
+    }
+}
+
+// Global Error Catchers for server crashes
+process.on('uncaughtException', (err) => {
+    const errMsg = err && err.message ? err.message : String(err);
+    console.error('Fatal Error:', err);
+    sendTelegramAlert(`🔥 *CRASH DETECTED*\n\nUncaught Exception:\n\`${errMsg}\``);
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+    const reasonMsg = reason && reason.message ? reason.message : String(reason);
+    console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+    sendTelegramAlert(`⚠️ *Unhandled Rejection*\n\nReason:\n\`${reasonMsg}\``);
+});
+
+// Utility to mask phone numbers in logs
+function maskJid(jid) {
+    if (!jid || typeof jid !== 'string') return jid;
+    return jid.replace(/^(\d{5})\d+(\d{2}@)/, '$1***$2');
+}
 
 
 const ROLES = {
@@ -254,23 +302,43 @@ async function initializeSession(role) {
             sessionStates[role].qrDataUrl = null;
 
             console.log(`🔴 [${role}] Connection closed. Status: ${statusCode} | Reconnect: ${shouldReconnect}`);
+            
+            // Translate role to string for alert
+            const hebrewNames = { [ROLES.DISPATCHER]: 'ניהול', [ROLES.DRIVER]: 'נהג', [ROLES.PASSENGER]: 'נוסע' };
+            const roleName = hebrewNames[role] ? hebrewNames[role] : role;
+            sendTelegramAlert(`🔌 *Bridge Disconnected*\n*Role:* ${roleName}\n*Status Code:* ${statusCode}\n*Will Reconnect:* ${shouldReconnect ? 'Yes 🔄' : 'No ❌'}`);
 
             if (shouldReconnect) {
                 console.log(`🔄 [${role}] Reconnecting in 5s...`);
                 setTimeout(() => initializeSession(role), 5000);
             } else {
                 // Logged out — מחיקת session פגום ואתחול מחדש עם QR
-                console.log(`💣 [${role}] Logged out. Clearing session and restarting for re-scan...`);
+                console.log(`💣 [${role}] Logged out or fatal error. Clearing ALL session data (Local + Mongo)...`);
+                
+                // 1. Clear Local Files
                 const authPath = getAuthDir(role);
                 try {
                     if (fs.existsSync(authPath)) {
                         fs.rmSync(authPath, { recursive: true, force: true });
-                        console.log(`🧹 [${role}] Session cleared from ${authPath}`);
+                        console.log(`🧹 [${role}] Local session files cleared`);
                     }
                 } catch (e) {
-                    console.error(`[${role}] Failed to clear session:`, e.message);
+                    console.error(`[${role}] Failed to clear local session:`, e.message);
                 }
-                setTimeout(() => initializeSession(role), 2000);
+
+                // 2. Clear MongoDB Collection
+                if (CONFIG.MONGO_URI) {
+                    try {
+                        const db = await getMongoDb();
+                        await db.collection(`auth_${role}`).deleteMany({});
+                        console.log(`🧹 [${role}] MongoDB session collection cleared`);
+                    } catch (err) {
+                        console.error(`[${role}] Failed to clear MongoDB session:`, err.message);
+                    }
+                }
+
+                console.log(`🔄 [${role}] Restarting for fresh QR scan in 3s...`);
+                setTimeout(() => initializeSession(role), 3000);
             }
         } else if (connection === 'open') {
             sessionStates[role].connected = true;
@@ -310,7 +378,7 @@ async function processQueue(role) {
             try {
                 const msgPayload = typeof text === 'object' ? text : { text };
                 const sent = await sock.sendMessage(jid, msgPayload);
-                console.log(`✅ [${role}] Sent to ${jid} | id: ${sent?.key?.id}`);
+                console.log(`✅ [${role}] Sent to ${maskJid(jid)} | id: ${sent?.key?.id}`);
                 if (resolve) resolve({ ok: true, id: sent?.key?.id });
             } catch (err) {
                 console.error(`❌ [${role}] Send failed for ${jid}: ${err.message}`);
@@ -323,6 +391,7 @@ async function processQueue(role) {
                     }, delay);
                 } else {
                     console.error(`☠️ [${role}] Permanent failure for ${jid} after ${attempt} attempts.`);
+                    sendTelegramAlert(`✉️❌ *Message Delivery Failed*\n*Role:* ${role}\n*Target:* \`${maskJid(jid)}\`\n*Error:* \`${err.message}\``);
                     if (resolve) resolve({ ok: false, error: err.message });
                 }
             }
