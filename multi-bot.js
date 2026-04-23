@@ -52,12 +52,14 @@ const CONFIG = {
     MONGO_URI: MONGO_URI,
     GAS_SCRIPT_URL: process.env.GAS_SCRIPT_URL || '',
     RENDER_URL: process.env.RENDER_URL || '', // URL used for self-pings
-    CORS_ORIGINS: [
-        'https://admin-il.netlify.app',
-        'https://taxi-pro-il.netlify.app',
-        'http://localhost:5173',
-        'http://localhost:3000'
-    ],
+    CORS_ORIGINS: process.env.CORS_ORIGINS 
+        ? process.env.CORS_ORIGINS.split(',').map(s => s.trim())
+        : [
+            'https://admin-il.netlify.app',
+            'https://taxi-pro-il.netlify.app',
+            'http://localhost:5173',
+            'http://localhost:3000'
+        ],
     MAX_TEXT_LENGTH: 4096,
     RETRY: { ATTEMPTS: 3, BASE_DELAY: 1500 },
     CONCURRENCY_LIMIT: 3
@@ -115,7 +117,9 @@ const ROLES = {
 
 const sessions = {};
 const sessionStates = {};
-const logger = PINO({ level: 'silent' });
+// הגדלת מכסת המאזינים למניעת אזהרות ב-Render
+process.setMaxListeners(0); 
+const logger = PINO({ level: 'error' }); // צמצום לוגים של Baileys לשגיאות בלבד
 
 let mongoClient = null;
 async function getMongoDb() {
@@ -622,11 +626,9 @@ process.on('SIGTERM', async () => {
 // ==============================================
 
 async function runSystem() {
-    console.log('\n==========================================');
-    console.log('  WhatsApp Multi-Bot Bridge (Render Ready)');
-    console.log(`  Session storage: ${SESSION_DIR}`);
-    console.log('==========================================\n');
-
+    console.log('\n🚀 Starting Taxi Multi-Bot System...');
+    console.log(`📂 Auth Strategy: ${CONFIG.MONGO_URI ? 'MongoDB Atlas' : 'Local Filesystem'}`);
+    
     await initializeSession(ROLES.DISPATCHER);
     setTimeout(() => initializeSession(ROLES.DRIVER), 2000);
     setTimeout(() => initializeSession(ROLES.PASSENGER), 4000);
