@@ -55,8 +55,9 @@ const CONFIG = {
     CORS_ORIGINS: process.env.CORS_ORIGINS 
         ? process.env.CORS_ORIGINS.split(',').map(s => s.trim())
         : [
-            'https://admin-il.netlify.app',
-            'https://taxi-pro-il.netlify.app',
+            'https://menachemadmin.netlify.app',
+            'https://taxiil.netlify.app',
+            'https://taxiproil.netlify.app',
             'http://localhost:5173',
             'http://localhost:3000'
         ],
