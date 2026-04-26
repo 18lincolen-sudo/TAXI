@@ -198,8 +198,11 @@ async function initializeSession(role) {
         auth: state,
         browser: ['TaxiPro', 'Chrome', '10.0.0'],
         syncFullHistory: false,
-        // חשוב: keepAliveIntervalMs — שולח ping ל-WA למניעת ניתוק
-        keepAliveIntervalMs: 25_000
+        // חשוב: הגדלת timeouts למניעת שגיאות 'init queries' בסביבות איטיות (Render)
+        connectTimeoutMs: 60_000,
+        defaultQueryTimeoutMs: 60_000,
+        keepAliveIntervalMs: 25_000,
+        generateHighQualityLinkPreview: false // חוסך משאבים
     });
 
     sock.ev.on('creds.update', saveCreds);
