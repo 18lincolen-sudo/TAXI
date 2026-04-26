@@ -362,8 +362,8 @@ async function initializeSession(role) {
 
 function validateJID(jid) {
     if (!jid || typeof jid !== 'string') return false;
-    const privateJidRegex = /^\d{10,15}@s\.whatsapp.net$/;
-    const groupJidRegex = /^\d{15,20}(-\d+)?@g\.us$/;
+    const privateJidRegex = /^\d{8,18}@s\.whatsapp\.net$/;
+    const groupJidRegex = /^\d{8,25}(-\d+)?@g\.us$/;
     return privateJidRegex.test(jid) || groupJidRegex.test(jid);
 }
 
@@ -416,8 +416,12 @@ function queueMessageAsync(role, jid, text) {
         const targetRole = sessions[role] ? role : ROLES.DISPATCHER;
         const state = sessionStates[targetRole];
 
-        state.queue.push({ jid, text, attempt: 1, resolve: () => {} });
-        resolve({ status: 'queued', assignedRole: targetRole, position: state.queue.length });
+        if (!state || !state.connected) {
+            return resolve({ ok: false, error: 'Session is disconnected or not initialized', status: 'failed' });
+        }
+
+        // Push to queue with the actual resolve function so we wait for the result
+        state.queue.push({ jid, text, attempt: 1, resolve });
         processQueue(targetRole);
     });
 }
