@@ -198,10 +198,11 @@ async function initializeSession(role) {
         auth: state,
         browser: ['TaxiPro', 'Chrome', '10.0.0'],
         syncFullHistory: false,
-        // חשוב: הגדלת timeouts למניעת שגיאות 'init queries' בסביבות איטיות (Render)
+        // הגדלת timeouts — Render Free Tier איטי במיוחד ב-init queries (fetchProps)
         connectTimeoutMs: 60_000,
-        defaultQueryTimeoutMs: 60_000,
+        defaultQueryTimeoutMs: 120_000, // הוגדל מ-60s ל-120s למניעת Timed Out
         keepAliveIntervalMs: 25_000,
+        retryRequestDelayMs: 2000,      // המתנה בין ניסיונות חוזרים
         generateHighQualityLinkPreview: false // חוסך משאבים
     });
 
@@ -672,8 +673,9 @@ async function runSystem() {
     console.log(`📂 Auth Strategy: ${CONFIG.MONGO_URI ? 'MongoDB Atlas' : 'Local Filesystem'}`);
     
     await initializeSession(ROLES.DISPATCHER);
-    setTimeout(() => initializeSession(ROLES.DRIVER), 2000);
-    setTimeout(() => initializeSession(ROLES.PASSENGER), 4000);
+    // הפרדת sessions עם delay גדול יותר — מונע קונפליקט WhatsApp multi-device (status 440)
+    setTimeout(() => initializeSession(ROLES.DRIVER), 4000);
+    setTimeout(() => initializeSession(ROLES.PASSENGER), 8000);
 
         app.listen(CONFIG.PORT, () => {
         console.log(`\n🚀 Bridge listening on port ${CONFIG.PORT}`);
