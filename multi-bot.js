@@ -55,9 +55,9 @@ const CONFIG = {
     CORS_ORIGINS: process.env.CORS_ORIGINS 
         ? process.env.CORS_ORIGINS.split(',').map(s => s.trim())
         : [
-            'https://menachemadmin.netlify.app',
-            'https://taxiil.netlify.app',
-            'https://taxiproil.netlify.app',
+            'https://admenachem-il.netlify.app',
+            'https://taxi-pro-il.netlify.app',
+            'https://taxipro-il.netlify.app',
             'http://localhost:5173',
             'http://localhost:3000'
         ],
@@ -118,8 +118,8 @@ const ROLES = {
 
 const sessions = {};
 const sessionStates = {};
-// הגדלת מכסת המאזינים למניעת אזהרות ב-Render
-process.setMaxListeners(0); 
+// הגדלת מכסת המאזינים למניעת אזהרות ב-Render (20 covers all roles and events comfortably)
+process.setMaxListeners(20); 
 const logger = PINO({ level: 'error' }); // צמצום לוגים של Baileys לשגיאות בלבד
 
 let mongoClient = null;
@@ -214,54 +214,88 @@ async function initializeSession(role) {
         if (type !== 'notify') return;
 
         for (const msg of messages) {
-            if (!msg.message || msg.key.fromMe) continue;
+            try {
+                if (!msg.message || msg.key.fromMe) continue;
 
-            const remoteJid = msg.key.remoteJid;
-            const pushName = msg.pushName || 'Unknown';
-            const timestamp = msg.messageTimestamp;
+                const remoteJid = msg.key.remoteJid;
+                const pushName = msg.pushName || 'Unknown';
+                const timestamp = msg.messageTimestamp;
 
-            // 1. Group ID Discovery — auto-reply with JID for config
-            const isGroup = remoteJid.endsWith('@g.us');
-            if (isGroup) {
-                const bodyText = msg.message?.conversation ||
-                                 msg.message?.extendedTextMessage?.text || '';
-                if (bodyText.toLowerCase().includes('group id') ||
-                    bodyText.toLowerCase().includes('jid')) {
-                    await sock.sendMessage(remoteJid, { text: `✅ Group JID:\n${remoteJid}` });
-                    continue;
-                }
-            }
-
-            // 2. Location Messages → Forward to GAS Webhook
-            const loc = msg.message?.locationMessage || msg.message?.liveLocationMessage;
-            if (loc?.degreesLatitude && loc?.degreesLongitude) {
-                console.log(`[${role}] 📍 Location from ${pushName}: ${loc.degreesLatitude}, ${loc.degreesLongitude}`);
-
-                if (CONFIG.GAS_SCRIPT_URL) {
-                    try {
-                        await fetch(CONFIG.GAS_SCRIPT_URL, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                            body: JSON.stringify({
-                                action: 'whatsappWebhook',
-                                payload: {
-                                    source: 'whatsapp',
-                                    role: role,
-                                    jid: remoteJid,
-                                    pushName: pushName,
-                                    lat: loc.degreesLatitude,
-                                    lng: loc.degreesLongitude,
-                                    isLive: !!msg.message?.liveLocationMessage,
-                                    timestamp: timestamp
-                                },
-                                authToken: CONFIG.BRIDGE_API_KEY
-                            })
-                        });
-                        console.log(`[${role}] ✅ Location forwarded to GAS`);
-                    } catch (err) {
-                        console.error(`[${role}] ❌ Location forward failed:`, err.message);
+                // 1. Group ID Discovery — auto-reply with JID for config
+                const isGroup = remoteJid.endsWith('@g.us');
+                if (isGroup) {
+                    const bodyText = msg.message?.conversation ||
+                                     msg.message?.extendedTextMessage?.text || '';
+                    if (bodyText.toLowerCase().includes('group id') ||
+                        bodyText.toLowerCase().includes('jid')) {
+                        await sock.sendMessage(remoteJid, { text: `✅ Group JID:\n${remoteJid}` });
+                        continue;
                     }
                 }
+
+                // 2. Location Messages → Forward to GAS Webhook
+                const loc = msg.message?.locationMessage || msg.message?.liveLocationMessage;
+                if (loc?.degreesLatitude && loc?.degreesLongitude) {
+                    console.log(`[${role}] 📍 Location from ${pushName}: ${loc.degreesLatitude}, ${loc.degreesLongitude}`);
+
+                    if (CONFIG.GAS_SCRIPT_URL) {
+                        try {
+                            await fetch(CONFIG.GAS_SCRIPT_URL, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                                body: JSON.stringify({
+                                    action: 'whatsappWebhook',
+                                    payload: {
+                                        source: 'whatsapp',
+                                        role: role,
+                                        jid: remoteJid,
+                                        pushName: pushName,
+                                        lat: loc.degreesLatitude,
+                                        lng: loc.degreesLongitude,
+                                        isLive: !!msg.message?.liveLocationMessage,
+                                        timestamp: timestamp
+                                    },
+                                    authToken: CONFIG.BRIDGE_API_KEY
+                                })
+                            });
+                            console.log(`[${role}] ✅ Location forwarded to GAS`);
+                        } catch (err) {
+                            console.error(`[${role}] ❌ Location forward failed:`, err.message);
+                        }
+                    }
+                }
+
+                // 3. Text/Catalog Messages → Forward to GAS
+                const bodyText = msg.message?.conversation ||
+                                 msg.message?.extendedTextMessage?.text || '';
+                if (bodyText && !loc) {
+                    console.log(`[${role}] 💬 Message from ${pushName}: ${bodyText.substring(0, 100)}`);
+
+                    if (CONFIG.GAS_SCRIPT_URL) {
+                        try {
+                            await fetch(CONFIG.GAS_SCRIPT_URL, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                                body: JSON.stringify({
+                                    action: 'whatsappWebhook',
+                                    payload: {
+                                        source: 'whatsapp',
+                                        role: role,
+                                        jid: remoteJid,
+                                        pushName: pushName,
+                                        message: bodyText,
+                                        timestamp: timestamp
+                                    },
+                                    authToken: CONFIG.BRIDGE_API_KEY
+                                })
+                            });
+                        } catch (err) {
+                            console.error(`[${role}] ❌ Message forward failed:`, err.message);
+                        }
+                    }
+                }
+            } catch (err) {
+                console.error(`[${role}] ❌ Message processing error:`, err.message);
             }
         }
     });
