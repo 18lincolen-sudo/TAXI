@@ -200,6 +200,18 @@ async function getMongoDb() {
 
 
 // ==============================================
+// AUDIT LOG UTILITY
+// ==============================================
+async function logAudit(role, event, data) {
+    try {
+        const timestamp = new Date().toISOString();
+        const entry = JSON.stringify({ ts: timestamp, role, event, ...data });
+        const logPath = path.join(SESSION_DIR, 'audit.log');
+        await fs.promises.appendFile(logPath, entry + '\n').catch(() => {});
+    } catch { /* silent */ }
+}
+
+// ==============================================
 // SESSION PATH HELPER
 // ==============================================
 
@@ -228,7 +240,16 @@ async function initializeSession(role) {
         qr: null,
         qrDataUrl: null,
         queue: [],
-        isProcessing: false
+        isProcessing: false,
+        circuitBreaker: {
+            state: 'CLOSED', // CLOSED | OPEN | HALF_OPEN
+            consecutiveFailures: 0,
+            lastFailureTime: 0,
+            nextRetryDelay: 5000,
+            maxRetryDelay: 120000, // cap at 2 minutes
+            failureThreshold: 5,   // open circuit after 5 consecutive failures
+            halfOpenAfter: 60000   // try recovery after 60s in OPEN state
+        }
     };
 
     // Log group filter config for this role
@@ -309,9 +330,12 @@ async function initializeSession(role) {
                     if (bodyText.toLowerCase().includes('group id') ||
                         bodyText.toLowerCase().includes('jid')) {
                         await sock.sendMessage(remoteJid, { text: `✅ Group JID:\n${remoteJid}` });
+                        await logAudit(role, 'group_jid_reply', { to: maskJid(remoteJid) });
                         continue;
                     }
                 }
+
+                await logAudit(role, 'message_received', { from: maskJid(remoteJid), pushName, isGroup });
 
                 // 2. Location Messages → Forward to GAS Webhook
                 const loc = msg.message?.locationMessage || msg.message?.liveLocationMessage;
@@ -443,26 +467,46 @@ async function initializeSession(role) {
         if (connection === 'close') {
             const statusCode = lastDisconnect?.error?.output?.statusCode;
             const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+            const cb = sessionStates[role].circuitBreaker;
+
+            cb.consecutiveFailures++;
+            cb.lastFailureTime = Date.now();
+
+            if (cb.consecutiveFailures >= cb.failureThreshold) {
+                cb.state = 'OPEN';
+                cb.nextRetryDelay = Math.min(
+                    cb.nextRetryDelay * 2,
+                    cb.maxRetryDelay
+                );
+                console.warn(`⚠️ [${role}] Circuit breaker OPEN after ${cb.consecutiveFailures} failures. Next retry in ${cb.nextRetryDelay}ms`);
+                sendTelegramAlert(`⚠️ *Circuit Breaker:* ${role}\n⛔ ${cb.failureThreshold} failed connections\n🕐 Next attempt: ${Math.round(cb.nextRetryDelay/1000)}s`);
+            }
 
             sessionStates[role].connected = false;
             sessionStates[role].qr = null;
             sessionStates[role].qrDataUrl = null;
 
-            console.log(`🔴 [${role}] Connection closed. Status: ${statusCode} | Reconnect: ${shouldReconnect}`);
-            
-            // Translate role to string for alert
+            console.log(`🔴 [${role}] Connection closed. Status: ${statusCode} | Reconnect: ${shouldReconnect} | CB: ${cb.state}`);
+
             const hebrewNames = { [ROLES.DISPATCHER]: 'ניהול', [ROLES.DRIVER]: 'נהג', [ROLES.PASSENGER]: 'נוסע' };
             const roleName = hebrewNames[role] ? hebrewNames[role] : role;
-            sendTelegramAlert(`🔌 *Bridge Disconnected*\n*Role:* ${roleName}\n*Status Code:* ${statusCode}\n*Will Reconnect:* ${shouldReconnect ? 'Yes 🔄' : 'No ❌'}`);
+            sendTelegramAlert(`🔌 *Bridge Disconnected*\n*Role:* ${roleName}\n*Status Code:* ${statusCode}\n*CB State:* ${cb.state}`);
 
             if (shouldReconnect) {
-                console.log(`🔄 [${role}] Reconnecting in 5s...`);
-                setTimeout(() => initializeSession(role), 5000);
+                if (cb.state === 'OPEN') {
+                    console.log(`⏳ [${role}] Circuit breaker blocking reconnect, will try in ${cb.nextRetryDelay}ms`);
+                    setTimeout(() => initializeSession(role), cb.nextRetryDelay);
+                } else {
+                    console.log(`🔄 [${role}] Reconnecting in 5s...`);
+                    setTimeout(() => initializeSession(role), 5000);
+                }
             } else {
-                // Logged out — מחיקת session פגום ואתחול מחדש עם QR
+                // Logged out — reset circuit breaker + clear session
+                cb.state = 'CLOSED';
+                cb.consecutiveFailures = 0;
+                cb.nextRetryDelay = 5000;
+
                 console.log(`💣 [${role}] Logged out or fatal error. Clearing ALL session data (Local + Mongo)...`);
-                
-                // 1. Clear Local Files
                 const authPath = getAuthDir(role);
                 try {
                     if (fs.existsSync(authPath)) {
@@ -473,7 +517,6 @@ async function initializeSession(role) {
                     console.error(`[${role}] Failed to clear local session:`, e.message);
                 }
 
-                // 2. Clear MongoDB Collection
                 if (CONFIG.MONGO_URI) {
                     try {
                         const db = await getMongoDb();
@@ -488,10 +531,15 @@ async function initializeSession(role) {
                 setTimeout(() => initializeSession(role), 3000);
             }
         } else if (connection === 'open') {
+            const cb = sessionStates[role].circuitBreaker;
+            cb.state = 'CLOSED';
+            cb.consecutiveFailures = 0;
+            cb.nextRetryDelay = 5000;
+
             sessionStates[role].connected = true;
             sessionStates[role].qr = null;
             sessionStates[role].qrDataUrl = null;
-            console.log(`🟢 [${role}] WhatsApp Connected! User: ${sock.user?.id || 'unknown'}`);
+            console.log(`🟢 [${role}] WhatsApp Connected! User: ${sock.user?.id || 'unknown'} | CB: ${cb.state}`);
             processQueue(role);
         }
     });
@@ -526,17 +574,19 @@ async function processQueue(role) {
                 const msgPayload = typeof text === 'object' ? text : { text };
                 const sent = await sock.sendMessage(jid, msgPayload);
                 console.log(`✅ [${role}] Sent to ${maskJid(jid)} | id: ${sent?.key?.id}`);
+                await logAudit(role, 'message_sent', { to: maskJid(jid), msgId: sent?.key?.id });
                 if (resolve) resolve({ ok: true, id: sent?.key?.id });
             } catch (err) {
                 console.error(`❌ [${role}] Send failed for ${jid}: ${err.message}`);
-                if (attempt < CONFIG.RETRY.ATTEMPTS) {
-                    const delay = CONFIG.RETRY.BASE_DELAY * Math.pow(2, attempt);
-                    console.log(`⏳ [${role}] Retrying ${jid} in ${delay}ms (attempt ${attempt + 1})`);
-                    setTimeout(() => {
-                        state.queue.push({ jid, text, attempt: attempt + 1, resolve });
-                        if (!state.isProcessing) processQueue(role);
-                    }, delay);
-                } else {
+                await logAudit(role, 'message_send_failed', { to: maskJid(jid), error: err.message, attempt });
+                 if (attempt < CONFIG.RETRY.ATTEMPTS) {
+                     const delay = CONFIG.RETRY.BASE_DELAY * Math.pow(2, attempt);
+                     console.log(`⏳ [${role}] Retrying ${maskJid(jid)} in ${delay}ms (attempt ${attempt + 1})`);
+                     setTimeout(() => {
+                         state.queue.push({ jid, text, attempt: attempt + 1, resolve });
+                         processQueue(role);
+                     }, delay);
+                 } else {
                     console.error(`☠️ [${role}] Permanent failure for ${jid} after ${attempt} attempts.`);
                     sendTelegramAlert(`✉️❌ *Message Delivery Failed*\n*Role:* ${role}\n*Target:* \`${maskJid(jid)}\`\n*Error:* \`${err.message}\``);
                     if (resolve) resolve({ ok: false, error: err.message });
@@ -608,7 +658,16 @@ app.get('/health', (req, res) => {
     const statusRpt = {};
     for (const r of Object.values(ROLES)) {
         const st = sessionStates[r];
-        statusRpt[r] = st ? { connected: st.connected, queueDepth: st.queue?.length || 0 } : 'not_initialized';
+        if (!st) {
+            statusRpt[r] = 'not_initialized';
+            continue;
+        }
+        const cb = st.circuitBreaker;
+        statusRpt[r] = {
+            connected: st.connected,
+            queueDepth: st.queue?.length || 0,
+            circuitBreaker: cb ? { state: cb.state, failures: cb.consecutiveFailures, nextRetryMs: cb.nextRetryDelay } : null
+        };
     }
     res.json({ status: 'ok', uptime: Math.round(process.uptime()), sessions: statusRpt });
 });
