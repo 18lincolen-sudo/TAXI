@@ -64,7 +64,11 @@ const CONFIG = {
         ],
     MAX_TEXT_LENGTH: 4096,
     RETRY: { ATTEMPTS: 3, BASE_DELAY: 1500 },
-    CONCURRENCY_LIMIT: 3
+    CONCURRENCY_LIMIT: 3,
+
+    WHATSAPP_BOT_NUMBER_ADMIN: process.env.WHATSAPP_BOT_NUMBER_ADMIN || '',
+    WHATSAPP_BOT_NUMBER_DRIVER: process.env.WHATSAPP_BOT_NUMBER_DRIVER || '',
+    WHATSAPP_BOT_NUMBER_PASSENGER: process.env.WHATSAPP_BOT_NUMBER_PASSENGER || '',
 };
 
 // ==============================================
@@ -540,6 +544,41 @@ async function initializeSession(role) {
             sessionStates[role].qr = null;
             sessionStates[role].qrDataUrl = null;
             console.log(`🟢 [${role}] WhatsApp Connected! User: ${sock.user?.id || 'unknown'} | CB: ${cb.state}`);
+
+            // Session validation
+            const expectedNumbers = {
+                [ROLES.DISPATCHER]: CONFIG.WHATSAPP_BOT_NUMBER_ADMIN,
+                [ROLES.DRIVER]: CONFIG.WHATSAPP_BOT_NUMBER_DRIVER,
+                [ROLES.PASSENGER]: CONFIG.WHATSAPP_BOT_NUMBER_PASSENGER,
+            };
+            const expected = expectedNumbers[role];
+            const actual = sock.user?.id;
+            const actualNumber = actual ? actual.split(':')[0] : null;
+
+            if (expected && actualNumber && !actualNumber.startsWith(expected.replace(/^\+/, ''))) {
+                console.error(`[${role}] 🚨 WRONG PHONE! Expected ${expected}, got ${actualNumber}. Clearing session...`);
+                sendTelegramAlert(`🚨 *Wrong Phone Session*\n*Role:* ${role}\n*Expected:* ${expected}\n*Got:* ${actualNumber}\nClearing session.`);
+                sessionStates[role].connected = false;
+
+                // Clear local + mongo
+                const authPath = getAuthDir(role);
+                try {
+                    if (fs.existsSync(authPath)) fs.rmSync(authPath, { recursive: true, force: true });
+                    if (CONFIG.MONGO_URI) {
+                        const db = await getMongoDb();
+                        await db.collection(`auth_${role}`).deleteMany({});
+                    }
+                } catch (e) { console.error(`[${role}] Clear failed:`, e.message); }
+
+                sessions[role]?.end();
+                setTimeout(() => initializeSession(role), 3000);
+                return;
+            }
+
+            if (actualNumber) {
+                console.log(`[${role}] ✅ Phone validated: ${actualNumber}`);
+            }
+
             processQueue(role);
         }
     });
@@ -742,21 +781,43 @@ app.get('/status', authMiddleware, (req, res) => {
     });
 });
 
-// Reset session — מחיקת session ספציפי לסריקה מחדש
-// POST /reset-session { "role": "driver" }
-app.post('/reset-session', authMiddleware, (req, res) => {
+// Reset session endpoint
+app.post('/reset-session', authMiddleware, async (req, res) => {
     const { role } = req.body || {};
+
     if (!role || !Object.values(ROLES).includes(role)) {
         return res.status(400).json({ success: false, error: `Invalid role. Use: ${Object.values(ROLES).join(', ')}` });
     }
 
     const authPath = getAuthDir(role);
     try {
+        // Clear local files
         if (fs.existsSync(authPath)) {
             fs.rmSync(authPath, { recursive: true, force: true });
         }
-        // אתחל מחדש
-        setTimeout(() => initializeSession(role), 500);
+
+        // Clear MongoDB
+        if (CONFIG.MONGO_URI) {
+            const db = await getMongoDb();
+            await db.collection(`auth_${role}`).deleteMany({});
+        }
+
+        // Close socket if exists
+        if (sessions[role]) {
+            try { sessions[role].end(); } catch (e) { /* ignore */ }
+            delete sessions[role];
+        }
+
+        // Clear state
+        if (sessionStates[role]) {
+            sessionStates[role].connected = false;
+            sessionStates[role].qr = null;
+            sessionStates[role].qrDataUrl = null;
+        }
+
+        // Reinitialize
+        setTimeout(() => initializeSession(role), 1500);
+
         res.json({ success: true, message: `Session for [${role}] cleared. Reconnecting...` });
     } catch (e) {
         res.status(500).json({ success: false, error: e.message });
@@ -831,9 +892,40 @@ process.on('SIGTERM', async () => {
 async function runSystem() {
     console.log('\n🚀 Starting Taxi Multi-Bot System...');
     console.log(`📂 Auth Strategy: ${CONFIG.MONGO_URI ? 'MongoDB Atlas' : 'Local Filesystem'}`);
-    
+
+    // Validate existing sessions against expected phone numbers
+    if (CONFIG.MONGO_URI) {
+        console.log('🔍 Validating existing sessions...');
+        const db = await getMongoDb();
+        const expectedNumbers = {
+            [ROLES.DISPATCHER]: CONFIG.WHATSAPP_BOT_NUMBER_ADMIN,
+            [ROLES.DRIVER]: CONFIG.WHATSAPP_BOT_NUMBER_DRIVER,
+            [ROLES.PASSENGER]: CONFIG.WHATSAPP_BOT_NUMBER_PASSENGER,
+        };
+
+        for (const [role, expected] of Object.entries(expectedNumbers)) {
+            if (!expected) continue;
+            try {
+                const doc = await db.collection(`auth_${role}`).findOne({ _id: 'auth_state' });
+                if (doc?.state) {
+                    const parsed = JSON.parse(doc.state, BufferJSON.reviver);
+                    const storedPhone = parsed.creds?.me?.id;
+                    if (storedPhone && !storedPhone.startsWith(expected.replace(/^\+/, ''))) {
+                        console.warn(`[${role}] ⚠️ WRONG SESSION: expected ${expected}, got ${storedPhone}. Clearing...`);
+                        await db.collection(`auth_${role}`).deleteMany({});
+                        const authPath = getAuthDir(role);
+                        if (fs.existsSync(authPath)) fs.rmSync(authPath, { recursive: true, force: true });
+                    } else if (storedPhone) {
+                        console.log(`[${role}] ✅ Session validated: ${storedPhone}`);
+                    }
+                }
+            } catch (e) {
+                console.warn(`[${role}] Session validation failed:`, e.message);
+            }
+        }
+    }
+
     await initializeSession(ROLES.DISPATCHER);
-    // הפרדת sessions עם delay גדול יותר — מונע קונפליקט WhatsApp multi-device (status 440)
     setTimeout(() => initializeSession(ROLES.DRIVER), 4000);
     setTimeout(() => initializeSession(ROLES.PASSENGER), 8000);
 

@@ -1,33 +1,67 @@
 /**
  * mongo-auth-state.js
  * ============================================================
- * Baileys AuthState adapter using MongoDB Atlas for session persistence.
+ * Baileys AuthState adapter using MongoDB Atlas.
  *
- * Provides `useMongoDBAuthState(collection)` — drop-in replacement
- * for `useMultiFileAuthState()`.
+ * Properly implements Signal.Storage interface:
+ *   state.keys.get(type) / set(type, value) / delete(type)
+ *   state.keys.clear() / getAll() / keys()
  *
- * [FIX C01] saveCreds now captures `state` from closure instead of
- * accepting an undefined `newState` parameter. Baileys calls saveCreds()
- * with NO arguments — it mutates the shared `state` object directly via
- * the `creds` reference returned in the auth state.
+ * Sessions/senderKeys are stored as Maps internally,
+ * serialized to/from MongoDB with BufferJSON.
  */
 
 const { BufferJSON, initAuthCreds } = require('@whiskeysockets/baileys');
 
+function createKeyStore(initial = {}) {
+    const inner = new Map();
+    for (const [k, v] of Object.entries(initial)) inner.set(k, v);
+
+    return {
+        get: (type) => {
+            const val = inner.get(type);
+            if (!val) {
+                if (type === 'sessions' || type === 'senderKeys') return new Map();
+                return undefined;
+            }
+            if (type === 'sessions' || type === 'senderKeys') {
+                return val instanceof Map ? val : new Map(val);
+            }
+            return val;
+        },
+        set: (type, value) => inner.set(type, value),
+        delete: (type) => inner.delete(type),
+        clear: () => inner.clear(),
+        getAll: () => Object.fromEntries(inner),
+        keys: () => Array.from(inner.keys())
+    };
+}
+
 async function useMongoDBAuthState(collection) {
-    // [FIX C01] state is mutable — Baileys writes to state.creds directly
     let state = {
         creds: initAuthCreds(),
-        keys: {}
+        keys: createKeyStore()
     };
 
-    // Load existing auth state from MongoDB
     try {
         const doc = await collection.findOne({ _id: 'auth_state' });
         if (doc && doc.state) {
             const raw = typeof doc.state === 'string' ? doc.state : JSON.stringify(doc.state);
-            // Use BufferJSON.reviver to correctly restore Buffer objects (keys/creds contain Buffers)
-            state = JSON.parse(raw, BufferJSON.reviver);
+            const parsed = JSON.parse(raw, BufferJSON.reviver);
+
+            if (parsed.creds) state.creds = parsed.creds;
+
+            if (parsed.keys) {
+                const rebuilt = {};
+                for (const [type, val] of Object.entries(parsed.keys)) {
+                    if (Array.isArray(val)) {
+                        rebuilt[type] = new Map(val);
+                    } else {
+                        rebuilt[type] = val;
+                    }
+                }
+                state.keys = createKeyStore(rebuilt);
+            }
             console.log('[mongo-auth-state] Loaded existing credentials from MongoDB ✅');
         } else {
             console.log('[mongo-auth-state] No saved state found — starting fresh (QR scan required)');
@@ -36,12 +70,17 @@ async function useMongoDBAuthState(collection) {
         console.warn('[mongo-auth-state] Failed to load state, starting fresh:', err.message);
     }
 
-    // [FIX C01] saveCreds takes NO parameters — it reads from the shared `state` closure
-    // Baileys calls this after every credential update (QR, re-pair, etc.)
     const saveCreds = async () => {
         try {
-            // Use BufferJSON.replacer to correctly serialize Buffer objects inside creds/keys
-            const serialized = JSON.stringify(state, BufferJSON.replacer);
+            const keysObj = {};
+            for (const type of state.keys.keys()) {
+                const val = state.keys.get(type);
+                keysObj[type] = val instanceof Map ? Array.from(val.entries()) : val;
+            }
+
+            const serializable = { creds: state.creds, keys: keysObj };
+            const serialized = JSON.stringify(serializable, BufferJSON.replacer);
+
             await collection.updateOne(
                 { _id: 'auth_state' },
                 { $set: { state: serialized, updatedAt: new Date() } },
@@ -53,11 +92,7 @@ async function useMongoDBAuthState(collection) {
         }
     };
 
-    return {
-        state,
-        saveCreds
-    };
+    return { state, saveCreds };
 }
 
 module.exports = { useMongoDBAuthState };
-
