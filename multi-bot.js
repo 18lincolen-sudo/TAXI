@@ -51,7 +51,8 @@ const CONFIG = {
     BRIDGE_API_KEY: BRIDGE_API_KEY,
     MONGO_URI: MONGO_URI,
     GAS_SCRIPT_URL: process.env.GAS_SCRIPT_URL || '',
-    RENDER_URL: process.env.RENDER_URL || '', // URL used for self-pings
+    RENDER_URL: process.env.RENDER_URL || '',
+    TARGET_GROUP_JID: process.env.TARGET_GROUP_JID || '',
     CORS_ORIGINS: process.env.CORS_ORIGINS 
         ? process.env.CORS_ORIGINS.split(',').map(s => s.trim())
         : [
@@ -230,6 +231,13 @@ async function initializeSession(role) {
         isProcessing: false
     };
 
+    // Log group filter config for this role
+    if (CONFIG.TARGET_GROUP_JID) {
+        console.log(`[${role}] 🔒 Group filter: ONLY processing messages from ${CONFIG.TARGET_GROUP_JID}`);
+    } else {
+        console.log(`[${role}] ⚠️ No TARGET_GROUP_JID configured — processing ALL groups`);
+    }
+
     let state, saveCreds;
 
     if (CONFIG.MONGO_URI) {
@@ -285,6 +293,14 @@ async function initializeSession(role) {
                 const remoteJid = msg.key.remoteJid;
                 const pushName = msg.pushName || 'Unknown';
                 const timestamp = msg.messageTimestamp;
+                const isGroup = remoteJid.endsWith('@g.us');
+
+                // FILTER: Only forward messages from the configured target group
+                // Private messages (not groups) are always allowed through
+                if (isGroup && CONFIG.TARGET_GROUP_JID && remoteJid !== CONFIG.TARGET_GROUP_JID) {
+                    console.log(`[${role}] ⏭️ Ignoring message from non-target group: ${remoteJid}`);
+                    continue;
+                }
 
                 // 1. Group ID Discovery — auto-reply with JID for config
                 const isGroup = remoteJid.endsWith('@g.us');
@@ -365,10 +381,35 @@ async function initializeSession(role) {
         }
     });
 
-    sock.ev.on('messages.update', (updates) => {
+    sock.ev.on('messages.update', async (updates) => {
         for (const u of (Array.isArray(updates) ? updates : [updates])) {
-            if (u.key?.id) {
-                // Status update handler (optional)
+            const status = u.update?.status;
+            if (!u.key?.id || !status) continue;
+
+            const statusText = status === 2 ? 'נשלח' : status === 3 ? 'נקרא' : status === 4 ? 'הוקלט' : String(status);
+            console.log(`[${role}] 📨 Message ${u.key.id.substring(0, 12)}... status: ${statusText}`);
+
+            if (CONFIG.GAS_SCRIPT_URL) {
+                try {
+                    await fetch(CONFIG.GAS_SCRIPT_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({
+                            action: 'messageAck',
+                            payload: {
+                                messageId: u.key.id,
+                                status,
+                                statusText,
+                                remoteJid: u.key.remoteJid,
+                                fromMe: u.key.fromMe,
+                                role
+                            },
+                            authToken: CONFIG.BRIDGE_API_KEY
+                        })
+                    });
+                } catch (err) {
+                    console.warn(`[${role}] ACK forward failed:`, err.message);
+                }
             }
         }
     });

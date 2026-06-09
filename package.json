@@ -1,12 +1,12 @@
 {
   "name": "whatsapp-taxi-bridge-multi",
   "version": "3.0.0",
-  "description": "Production-Grade WhatsApp Bridge with QR Dashboard, WebSocket, MongoDB Session Persistence",
-  "main": "server.js",
+  "description": "Production-Grade WhatsApp Bridge with QR Dashboard, MongoDB Session Persistence",
+  "main": "multi-bot.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
-    "legacy": "node multi-bot.js"
+    "start": "node multi-bot.js",
+    "dev": "node --watch multi-bot.js",
+    "legacy": "node server.js"
   },
   "engines": {
     "node": ">=18"

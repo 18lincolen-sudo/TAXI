@@ -2,11 +2,12 @@ services:
   - type: web
     name: whatsapp-taxi-bridge
     env: node
-    region: frankfurt  # קרוב לישראל
-    plan: free         # מגבלה: נרדם אחרי 15 דקות ללא פעילות (נפתר ע"י self-ping + UptimeRobot)
+    region: frankfurt
+    plan: free
     buildCommand: npm install
     startCommand: node multi-bot.js
     healthCheckPath: /health
+    rootDir: bridge
 
     envVars:
       - key: NODE_ENV
@@ -14,31 +15,19 @@ services:
       - key: PORT
         value: 10000
       - key: MONGODB_URI
-        sync: false         # ← חובה: URI של MongoDB Atlas (חינמי)
+        sync: false
       - key: BRIDGE_API_KEY
-        sync: false         # ← תמלא ידנית ב-Render dashboard
+        sync: false
       - key: GAS_SCRIPT_URL
-        sync: false         # ← תמלא ידנית ב-Render dashboard
+        sync: false
       - key: CORS_ORIGINS
-        sync: false         # ← הכתובת של GAS שלך
+        sync: false
       - key: RENDER_URL
-        sync: false         # ← הכתובת של ה-Bridge ב-Render (עבור self-ping)
-
-  # --- Cron Job: גיבוי Ping כל 10 דקות (במידה וה-plan מאפשר זאת בחינם) ---
-  - type: cron
-    name: keep-alive-ping
-    env: node
-    plan: free
-    schedule: "*/10 * * * *"
-    buildCommand: echo "no build needed"
-    startCommand: >
-      node -e "
-        const https = require('https');
-        const url = process.env.BRIDGE_URL + '/health';
-        https.get(url, (r) => { console.log('ping ok:', r.statusCode); })
-             .on('error', (e) => { console.error('ping failed:', e.message); });
-      "
-    envVars:
-      - key: BRIDGE_URL
-        sync: false   # ← הכנס את ה-URL של השירות שלך
+        sync: false
+      - key: TARGET_GROUP_JID
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
 
