@@ -66,13 +66,31 @@ const CONFIG = {
     CONCURRENCY_LIMIT: 3
 };
 
-// ----------------------------------------------
-// TELEGRAM ALERT UTILITY
-// ----------------------------------------------
+// ==============================================
+// TELEGRAM ALERT UTILITY — with dedup + acknowledge button
+// ==============================================
+
+// In-memory store: maps alert fingerprint → { sentAt, acknowledged }
+const alertStore = new Map();
+const ALERT_DEDUP_WINDOW_MS = 30 * 60 * 1000; // 30 minutes
+
+function fingerprintAlert(message) {
+    return message.replace(/\*/g, '').replace(/`/g, '').substring(0, 80).trim();
+}
+
 async function sendTelegramAlert(message) {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     const chatId = process.env.TELEGRAM_CHAT_ID;
     if (!token || !chatId) return;
+
+    const fp = fingerprintAlert(message);
+    const now = Date.now();
+    const entry = alertStore.get(fp);
+
+    // Dedup: if sent recently AND not acknowledged, skip
+    if (entry && !entry.acknowledged && (now - entry.sentAt < ALERT_DEDUP_WINDOW_MS)) {
+        return;
+    }
 
     try {
         const url = `https://api.telegram.org/bot${token}/sendMessage`;
@@ -82,13 +100,59 @@ async function sendTelegramAlert(message) {
             body: JSON.stringify({
                 chat_id: chatId,
                 text: `🚨 *Taxi Bridge Error Report*\n\n${message}`,
-                parse_mode: 'Markdown'
+                parse_mode: 'Markdown',
+                reply_markup: {
+                    inline_keyboard: [
+                        [{ text: '✅ אישור קריאה', callback_data: `ack|${fp.substring(0, 40)}` }]
+                    ]
+                }
             })
         });
+
+        // Mark as sent (not yet acknowledged)
+        alertStore.set(fp, { sentAt: now, acknowledged: false });
+        // Auto-expire after dedup window so future similar alerts can send
+        setTimeout(() => {
+            const e = alertStore.get(fp);
+            if (e && !e.acknowledged) alertStore.delete(fp);
+        }, ALERT_DEDUP_WINDOW_MS);
     } catch (e) {
         console.error('Failed to send Telegram alert:', e.message);
     }
 }
+
+// Poll for acknowledge button presses from Telegram
+let lastUpdateOffset = 0;
+async function pollTelegramCallbacks() {
+    if (!process.env.TELEGRAM_BOT_TOKEN) return;
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    try {
+        const res = await fetch(`https://api.telegram.org/bot${token}/getUpdates?offset=${lastUpdateOffset}&timeout=1`);
+        const json = await res.json();
+        if (!json.ok || !json.result) return;
+        for (const update of json.result) {
+            if (update.callback_query?.data?.startsWith('ack|')) {
+                const fp = update.callback_query.data.replace('ack|', '');
+                const entry = alertStore.get(fp);
+                if (entry && !entry.acknowledged) {
+                    entry.acknowledged = true;
+                    console.log(`[TELEGRAM] Alert acknowledged: ${fp.substring(0, 40)}...`);
+                }
+                // Remove the button from the message
+                const { chat, message_id } = update.callback_query.message;
+                await fetch(`https://api.telegram.org/bot${token}/editMessageReplyMarkup`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ chat_id: chat.id, message_id, reply_markup: { inline_keyboard: [] } })
+                }).catch(() => {});
+            }
+            if (update.update_id >= lastUpdateOffset) lastUpdateOffset = update.update_id + 1;
+        }
+    } catch (e) { /* silent */ }
+}
+
+// Poll for acknowledge callbacks every 3 seconds
+setInterval(pollTelegramCallbacks, 3000);
 
 // Global Error Catchers for server crashes
 process.on('uncaughtException', (err) => {
@@ -651,9 +715,6 @@ app.post('/edit-message', limiter, authMiddleware, async (req, res) => {
 // ==============================================
 // GRACEFUL SHUTDOWN
 // ==============================================
-
-process.on('uncaughtException', (err) => console.error('💥 UNCAUGHT EXCEPTION:', err));
-process.on('unhandledRejection', (reason) => console.error('💥 UNHANDLED REJECTION:', reason));
 process.on('SIGTERM', async () => {
     console.log('📴 SIGTERM received. Graceful shutdown...');
     for (const role of Object.values(ROLES)) {
