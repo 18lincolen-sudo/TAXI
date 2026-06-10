@@ -29,7 +29,7 @@ if (!BRIDGE_API_KEY) {
 
 const MONGO_URI = process.env.MONGO_URI || process.env.MONGODB_URI || '';
 if (!MONGO_URI) {
-    logger.warn('MONGO_URI not provided. Using local filesystem for sessions.');
+    console.warn('MONGO_URI not provided. Using local filesystem for sessions.');
 }
 
 
@@ -42,19 +42,19 @@ const SESSION_DIR = process.env.SESSION_DIR
 // ודא שהתיקייה קיימת
 if (!fs.existsSync(SESSION_DIR)) {
     fs.mkdirSync(SESSION_DIR, { recursive: true });
-    logger.info(`Created session directory: ${SESSION_DIR}`);
+    console.log(`Created session directory: ${SESSION_DIR}`);
 }
 
-logger.info(`Sessions will be stored in: ${SESSION_DIR}`);
+console.log(`Sessions will be stored in: ${SESSION_DIR}`);
 
 const CONFIG = {
     PORT: process.env.PORT || 3000,
-BRIDGE_API_KEY: BRIDGE_API_KEY,
+    BRIDGE_API_KEY: BRIDGE_API_KEY,
     MONGO_URI: MONGO_URI,
     GAS_SCRIPT_URL: process.env.GAS_SCRIPT_URL || '',
     RENDER_URL: process.env.RENDER_URL || '',
     TARGET_GROUP_JID: process.env.TARGET_GROUP_JID || '',
-    CORS_ORIGINS: process.env.CORS_ORIGINS 
+    CORS_ORIGINS: process.env.CORS_ORIGINS
         ? process.env.CORS_ORIGINS.split(',').map(s => s.trim())
         : [
             'https://admenachem-il.netlify.app',
@@ -149,7 +149,7 @@ async function pollTelegramCallbacks() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ chat_id: chat.id, message_id, reply_markup: { inline_keyboard: [] } })
-                }).catch(() => {});
+                }).catch(() => { });
             }
             if (update.update_id >= lastUpdateOffset) lastUpdateOffset = update.update_id + 1;
         }
@@ -238,7 +238,7 @@ async function logAudit(role, event, data) {
         const timestamp = new Date().toISOString();
         const entry = JSON.stringify({ ts: timestamp, role, event, ...data });
         const logPath = path.join(SESSION_DIR, 'audit.log');
-        
+
         const now = Date.now();
         if (now - lastRotationCheckTime > 60000) {
             lastRotationCheckTime = now;
@@ -248,14 +248,14 @@ async function logAudit(role, event, data) {
                 const modDate = stats.mtime.toISOString().slice(0, 10);
                 if (stats.size > 1 * 1024 * 1024 || modDate !== today) {
                     const archive = path.join(SESSION_DIR, 'audit.' + modDate + '.log');
-                    await fs.promises.rename(logPath, archive).catch(() => {});
+                    await fs.promises.rename(logPath, archive).catch(() => { });
                     const files = await fs.promises.readdir(SESSION_DIR);
                     const candidates = files.filter(f => f.startsWith('audit.') && f.endsWith('.log') && f !== 'audit.log');
                     if (candidates.length > 7) {
                         candidates.sort();
                         const toDelete = candidates.slice(0, candidates.length - 7);
                         for (const old of toDelete) {
-                            await fs.promises.unlink(path.join(SESSION_DIR, old)).catch(() => {});
+                            await fs.promises.unlink(path.join(SESSION_DIR, old)).catch(() => { });
                         }
                     }
                 }
@@ -263,7 +263,7 @@ async function logAudit(role, event, data) {
                 if (err.code !== 'ENOENT') console.error('[logAudit] rotation check failed:', err.message);
             }
         }
-        await fs.promises.appendFile(logPath, entry + '\n').catch(() => {});
+        await fs.promises.appendFile(logPath, entry + '\n').catch(() => { });
     } catch { /* silent */ }
 }
 
@@ -316,6 +316,8 @@ async function initializeSession(role) {
     }
 
     let state, saveCreds;
+    let authSource = 'unknown';
+    let loadError = null;
 
     if (CONFIG.MONGO_URI) {
         try {
@@ -324,15 +326,51 @@ async function initializeSession(role) {
             const mongoAuth = await useMongoDBAuthState(collection);
             state = mongoAuth.state;
             saveCreds = mongoAuth.saveCreds;
+            authSource = 'MongoDB';
+
+            // Detailed diagnostics
+            const totalDocs = await collection.countDocuments({});
+            const credsCount = await collection.countDocuments({ _id: 'creds' });
+            const sessionKeys = await collection.countDocuments({ _id: { $regex: '^keys/sessions/' } });
+            const senderKeys = await collection.countDocuments({ _id: { $regex: '^keys/senderKeys/' } });
+
+            console.log(`[${role}] 📊 MongoDB auth_${role}: ${totalDocs} docs | creds: ${credsCount} | sessionKeys: ${sessionKeys} | senderKeys: ${senderKeys}`);
+
+            // Check stored phone vs expected
+            const expected = CONFIG[`WHATSAPP_BOT_NUMBER_${role.toUpperCase()}`] || '';
+            if (state.creds?.me?.id) {
+                const storedPhone = state.creds.me.id;
+                console.log(`[${role}] 📱 Stored phone: ${storedPhone} | Expected: ${expected || 'not configured'}`);
+                if (expected && storedPhone && !storedPhone.startsWith(expected.replace(/^\+/, ''))) {
+                    console.error(`[${role}] 🚨 WRONG PHONE SESSION! Expected ${expected}, got ${storedPhone}`);
+                    console.error(`[${role}] 💡 Fix: run 'node diagnose.js --clear ${role}' then re-scan QR`);
+                }
+            } else if (state.creds?.registered) {
+                console.log(`[${role}] ⚠️ Session exists but no phone number in creds — may need re-auth`);
+            }
         } catch (err) {
+            loadError = err;
             console.error(`[${role}] ❌ Failed to init MongoDB auth:`, err.message);
-            process.exit(1);
+            console.error(`[${role}]    Stack: ${err.stack?.split('\n').slice(0, 3).join('\n    ')}`);
         }
     } else {
-        const { useMultiFileAuthState } = require('@whiskeysockets/baileys');
-        const { state: fileState, saveCreds: fileSaveCreds } = await useMultiFileAuthState(authDir);
-        state = fileState;
-        saveCreds = fileSaveCreds;
+        try {
+            const { useMultiFileAuthState } = require('@whiskeysockets/baileys');
+            const { state: fileState, saveCreds: fileSaveCreds } = await useMultiFileAuthState(authDir);
+            state = fileState;
+            saveCreds = fileSaveCreds;
+            authSource = 'Local Filesystem';
+
+            const files = fs.existsSync(authDir) ? fs.readdirSync(authDir) : [];
+            console.log(`[${role}] 📂 Local auth dir: ${files.length} files — [${files.join(', ')}]`);
+            if (state.creds?.me?.id) {
+                console.log(`[${role}] 📱 Stored phone: ${state.creds.me.id}`);
+            }
+        } catch (err) {
+            loadError = err;
+            console.error(`[${role}] ❌ Failed to init filesystem auth:`, err.message);
+            console.error(`[${role}]    Stack: ${err.stack?.split('\n').slice(0, 3).join('\n    ')}`);
+        }
     }
 
     const { version, isLatest } = await fetchLatestBaileysVersion();
@@ -344,9 +382,18 @@ async function initializeSession(role) {
     // for messages sent before the current session (missing Signal keys).
     const baileysLogger = logger.child({});
     const _origError = baileysLogger.error.bind(baileysLogger);
+    const SUPPRESSED_ERROR_PATTERNS = [
+        "Cannot destructure '(intermediate value)' as it is undefined",
+        "Missing Signal key for",
+        "Failed to decrypt",
+        "No decryption key found for",
+        "Key pair not found",
+        "Invalid message key",
+        "Signal key not found",
+    ];
     baileysLogger.error = (obj, ...args) => {
         const msg = (typeof obj === 'object' && obj?.err?.message) ? obj.err.message : String(obj);
-        if (msg.includes("Cannot destructure '(intermediate value)' as it is undefined")) return;
+        if (SUPPRESSED_ERROR_PATTERNS.some(p => msg.includes(p))) return;
         _origError(obj, ...args);
     };
 
@@ -392,7 +439,7 @@ async function initializeSession(role) {
                 // 1. Group ID Discovery — auto-reply with JID for config
                 if (isGroup) {
                     const bodyText = msg.message?.conversation ||
-                                     msg.message?.extendedTextMessage?.text || '';
+                        msg.message?.extendedTextMessage?.text || '';
                     if (bodyText.toLowerCase().includes('group id') ||
                         bodyText.toLowerCase().includes('jid')) {
                         await sock.sendMessage(remoteJid, { text: `✅ Group JID:\n${remoteJid}` });
@@ -437,7 +484,7 @@ async function initializeSession(role) {
 
                 // 3. Text/Catalog Messages → Forward to GAS
                 const bodyText = msg.message?.conversation ||
-                                 msg.message?.extendedTextMessage?.text || '';
+                    msg.message?.extendedTextMessage?.text || '';
                 if (bodyText && !loc) {
                     console.log(`[${role}] 💬 Message from ${pushName}: ${bodyText.substring(0, 100)}`);
 
@@ -545,7 +592,7 @@ async function initializeSession(role) {
                     cb.maxRetryDelay
                 );
                 console.warn(`⚠️ [${role}] Circuit breaker OPEN after ${cb.consecutiveFailures} failures. Next retry in ${cb.nextRetryDelay}ms`);
-                sendTelegramAlert(`⚠️ *Circuit Breaker:* ${role}\n⛔ ${cb.failureThreshold} failed connections\n🕐 Next attempt: ${Math.round(cb.nextRetryDelay/1000)}s`);
+                sendTelegramAlert(`⚠️ *Circuit Breaker:* ${role}\n⛔ ${cb.failureThreshold} failed connections\n🕐 Next attempt: ${Math.round(cb.nextRetryDelay / 1000)}s`);
             }
 
             sessionStates[role].connected = false;
@@ -564,7 +611,7 @@ async function initializeSession(role) {
                     sendTelegramAlert(
                         `🔴 *Persistent Session Failure: ${role}*\n\n` +
                         `Failed ${cb.consecutiveFailures}x (threshold: ${cb.failureThreshold}). ` +
-                        `Next attempt in ${Math.round(delayMs/1000)}s. ` +
+                        `Next attempt in ${Math.round(delayMs / 1000)}s. ` +
                         `Check WhatsApp session/phone number on Render.`
                     );
                 }
@@ -689,14 +736,14 @@ async function processQueue(role) {
             } catch (err) {
                 console.error(`❌ [${role}] Send failed for ${jid}: ${err.message}`);
                 await logAudit(role, 'message_send_failed', { to: maskJid(jid), error: err.message, attempt });
-                 if (attempt < CONFIG.RETRY.ATTEMPTS) {
-                     const delay = CONFIG.RETRY.BASE_DELAY * Math.pow(2, attempt);
-                     console.log(`⏳ [${role}] Retrying ${maskJid(jid)} in ${delay}ms (attempt ${attempt + 1})`);
-                     setTimeout(() => {
-                         state.queue.push({ jid, text, attempt: attempt + 1, resolve });
-                         processQueue(role);
-                     }, delay);
-                 } else {
+                if (attempt < CONFIG.RETRY.ATTEMPTS) {
+                    const delay = CONFIG.RETRY.BASE_DELAY * Math.pow(2, attempt);
+                    console.log(`⏳ [${role}] Retrying ${maskJid(jid)} in ${delay}ms (attempt ${attempt + 1})`);
+                    setTimeout(() => {
+                        state.queue.push({ jid, text, attempt: attempt + 1, resolve });
+                        processQueue(role);
+                    }, delay);
+                } else {
                     console.error(`☠️ [${role}] Permanent failure for ${jid} after ${attempt} attempts.`);
                     sendTelegramAlert(`✉️❌ *Message Delivery Failed*\n*Role:* ${role}\n*Target:* \`${maskJid(jid)}\`\n*Error:* \`${err.message}\``);
                     if (resolve) resolve({ ok: false, error: err.message });
@@ -984,21 +1031,37 @@ async function runSystem() {
         for (const [role, expected] of Object.entries(expectedNumbers)) {
             if (!expected) continue;
             try {
-                const doc = await db.collection(`auth_${role}`).findOne({ _id: 'auth_state' });
-                if (doc?.state) {
-                    const parsed = JSON.parse(doc.state, BufferJSON.reviver);
+                const collection = db.collection(`auth_${role}`);
+                const credsDoc = await collection.findOne({ _id: 'creds' });
+                const sessionsCount = await collection.countDocuments({ _id: { $regex: '^keys/sessions/' } });
+
+                if (credsDoc?.value) {
+                    const raw = typeof credsDoc.value === 'string' ? credsDoc.value : JSON.stringify(credsDoc.value);
+                    const parsed = JSON.parse(raw, BufferJSON.reviver);
                     const storedPhone = parsed.creds?.me?.id;
-                    if (storedPhone && !storedPhone.startsWith(expected.replace(/^\+/, ''))) {
-                        console.warn(`[${role}] ⚠️ WRONG SESSION: expected ${expected}, got ${storedPhone}. Clearing...`);
-                        await db.collection(`auth_${role}`).deleteMany({});
-                        const authPath = getAuthDir(role);
-                        if (fs.existsSync(authPath)) fs.rmSync(authPath, { recursive: true, force: true });
-                    } else if (storedPhone) {
-                        console.log(`[${role}] ✅ Session validated: ${storedPhone}`);
+
+                    if (storedPhone) {
+                        console.log(`[${role}] 📱 MongoDB stored phone: ${storedPhone}`);
+                        console.log(`[${role}] 🎯 Expected phone: ${expected}`);
+                        console.log(`[${role}] 📦 Session docs in MongoDB: ${sessionsCount}`);
+
+                        if (!storedPhone.startsWith(expected.replace(/^\+/, ''))) {
+                            console.error(`[${role}] 🚨 WRONG SESSION: expected ${expected}, got ${storedPhone}. Clearing...`);
+                            sendTelegramAlert(`🚨 *Wrong Phone Session (Startup)*\n*Role:* ${role}\n*Expected:* ${expected}\n*Got:* ${storedPhone}\nClearing.`);
+                            await collection.deleteMany({});
+                            const authPath = getAuthDir(role);
+                            if (fs.existsSync(authPath)) fs.rmSync(authPath, { recursive: true, force: true });
+                        } else {
+                            console.log(`[${role}] ✅ Session validated: ${storedPhone} (${sessionsCount} key docs)`);
+                        }
+                    } else {
+                        console.warn(`[${role}] ⚠️ No phone in stored creds — may need fresh QR. Doc keys: ${Object.keys(credsDoc).join(', ')}`);
                     }
+                } else {
+                    console.log(`[${role}] ℹ️ No creds doc found (_id='creds') — will need QR scan. Total docs: ${await collection.countDocuments({})}`);
                 }
             } catch (e) {
-                console.warn(`[${role}] Session validation failed:`, e.message);
+                console.error(`[${role}] Session validation failed:`, e.message);
             }
         }
     }
@@ -1007,7 +1070,7 @@ async function runSystem() {
     setTimeout(() => initializeSession(ROLES.DRIVER), 4000);
     setTimeout(() => initializeSession(ROLES.PASSENGER), 8000);
 
-        app.listen(CONFIG.PORT, () => {
+    app.listen(CONFIG.PORT, () => {
         console.log(`\n🚀 Bridge listening on port ${CONFIG.PORT}`);
         console.log(`📱 Scan QR codes at: /qr?role=dispatcher&key=YOUR_KEY\n`);
     });
