@@ -2,7 +2,8 @@ require('dotenv').config();
 const {
     makeWASocket,
     DisconnectReason,
-    fetchLatestBaileysVersion
+    fetchLatestBaileysVersion,
+    BufferJSON
 } = require('@whiskeysockets/baileys');
 const { MongoClient } = require('mongodb');
 const { useMongoDBAuthState } = require('./mongo-auth-state');
@@ -28,7 +29,7 @@ if (!BRIDGE_API_KEY) {
 
 const MONGO_URI = process.env.MONGO_URI || process.env.MONGODB_URI || '';
 if (!MONGO_URI) {
-    console.warn('\n⚠️ WARNING: MONGO_URI not provided. Using local filesystem for sessions.\n');
+    logger.warn('MONGO_URI not provided. Using local filesystem for sessions.');
 }
 
 
@@ -41,14 +42,14 @@ const SESSION_DIR = process.env.SESSION_DIR
 // ודא שהתיקייה קיימת
 if (!fs.existsSync(SESSION_DIR)) {
     fs.mkdirSync(SESSION_DIR, { recursive: true });
-    console.log(`📁 Created session directory: ${SESSION_DIR}`);
+    logger.info(`Created session directory: ${SESSION_DIR}`);
 }
 
-console.log(`📁 Sessions will be stored in: ${SESSION_DIR}`);
+logger.info(`Sessions will be stored in: ${SESSION_DIR}`);
 
 const CONFIG = {
     PORT: process.env.PORT || 3000,
-    BRIDGE_API_KEY: BRIDGE_API_KEY,
+BRIDGE_API_KEY: BRIDGE_API_KEY,
     MONGO_URI: MONGO_URI,
     GAS_SCRIPT_URL: process.env.GAS_SCRIPT_URL || '',
     RENDER_URL: process.env.RENDER_URL || '',
@@ -57,7 +58,6 @@ const CONFIG = {
         ? process.env.CORS_ORIGINS.split(',').map(s => s.trim())
         : [
             'https://admenachem-il.netlify.app',
-            'https://taxi-pro-il.netlify.app',
             'https://taxipro-il.netlify.app',
             'http://localhost:5173',
             'http://localhost:3000'
@@ -188,8 +188,33 @@ const ROLES = {
 const sessions = {};
 const sessionStates = {};
 // הגדלת מכסת המאזינים למניעת אזהרות ב-Render (20 covers all roles and events comfortably)
-process.setMaxListeners(20); 
-const logger = PINO({ level: 'error' }); // צמצום לוגים של Baileys לשגיאות בלבד
+process.setMaxListeners(20);
+
+// [FIX E-03] Unified Pino logger with configurable log level for structured logging
+const LOG_LEVEL = process.env.LOG_LEVEL || 'info';
+const logger = PINO({
+    level: LOG_LEVEL,
+    transport: process.env.NODE_ENV !== 'production' ? {
+        target: 'pino-pretty',
+        options: { colorize: true, translateTime: true }
+    } : undefined
+});
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+    const controller = new AbortController();
+    const id = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        const res = await fetch(url, { ...options, signal: controller.signal });
+        clearTimeout(id);
+        return res;
+    } catch (error) {
+        clearTimeout(id);
+        if (error.name === 'AbortError') {
+            throw new Error(`Request timed out after ${timeoutMs}ms`);
+        }
+        throw error;
+    }
+}
 
 let mongoClient = null;
 async function getMongoDb() {
@@ -206,11 +231,38 @@ async function getMongoDb() {
 // ==============================================
 // AUDIT LOG UTILITY
 // ==============================================
+let lastRotationCheckTime = 0;
+
 async function logAudit(role, event, data) {
     try {
         const timestamp = new Date().toISOString();
         const entry = JSON.stringify({ ts: timestamp, role, event, ...data });
         const logPath = path.join(SESSION_DIR, 'audit.log');
+        
+        const now = Date.now();
+        if (now - lastRotationCheckTime > 60000) {
+            lastRotationCheckTime = now;
+            try {
+                const stats = await fs.promises.stat(logPath);
+                const today = new Date().toISOString().slice(0, 10);
+                const modDate = stats.mtime.toISOString().slice(0, 10);
+                if (stats.size > 1 * 1024 * 1024 || modDate !== today) {
+                    const archive = path.join(SESSION_DIR, 'audit.' + modDate + '.log');
+                    await fs.promises.rename(logPath, archive).catch(() => {});
+                    const files = await fs.promises.readdir(SESSION_DIR);
+                    const candidates = files.filter(f => f.startsWith('audit.') && f.endsWith('.log') && f !== 'audit.log');
+                    if (candidates.length > 7) {
+                        candidates.sort();
+                        const toDelete = candidates.slice(0, candidates.length - 7);
+                        for (const old of toDelete) {
+                            await fs.promises.unlink(path.join(SESSION_DIR, old)).catch(() => {});
+                        }
+                    }
+                }
+            } catch (err) {
+                if (err.code !== 'ENOENT') console.error('[logAudit] rotation check failed:', err.message);
+            }
+        }
         await fs.promises.appendFile(logPath, entry + '\n').catch(() => {});
     } catch { /* silent */ }
 }
@@ -348,7 +400,7 @@ async function initializeSession(role) {
 
                     if (CONFIG.GAS_SCRIPT_URL) {
                         try {
-                            await fetch(CONFIG.GAS_SCRIPT_URL, {
+                            await fetchWithTimeout(CONFIG.GAS_SCRIPT_URL, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                                 body: JSON.stringify({
@@ -381,7 +433,7 @@ async function initializeSession(role) {
 
                     if (CONFIG.GAS_SCRIPT_URL) {
                         try {
-                            await fetch(CONFIG.GAS_SCRIPT_URL, {
+                            await fetchWithTimeout(CONFIG.GAS_SCRIPT_URL, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                                 body: JSON.stringify({
@@ -418,7 +470,7 @@ async function initializeSession(role) {
 
             if (CONFIG.GAS_SCRIPT_URL) {
                 try {
-                    await fetch(CONFIG.GAS_SCRIPT_URL, {
+                    await fetchWithTimeout(CONFIG.GAS_SCRIPT_URL, {
                         method: 'POST',
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                         body: JSON.stringify({
@@ -497,6 +549,15 @@ async function initializeSession(role) {
             sendTelegramAlert(`🔌 *Bridge Disconnected*\n*Role:* ${roleName}\n*Status Code:* ${statusCode}\n*CB State:* ${cb.state}`);
 
             if (shouldReconnect) {
+                const delayMs = cb.state === 'OPEN' ? cb.nextRetryDelay : 5000;
+                if (cb.consecutiveFailures >= cb.failureThreshold * 2) {
+                    sendTelegramAlert(
+                        `🔴 *Persistent Session Failure: ${role}*\n\n` +
+                        `Failed ${cb.consecutiveFailures}x (threshold: ${cb.failureThreshold}). ` +
+                        `Next attempt in ${Math.round(delayMs/1000)}s. ` +
+                        `Check WhatsApp session/phone number on Render.`
+                    );
+                }
                 if (cb.state === 'OPEN') {
                     console.log(`⏳ [${role}] Circuit breaker blocking reconnect, will try in ${cb.nextRetryDelay}ms`);
                     setTimeout(() => initializeSession(role), cb.nextRetryDelay);
@@ -826,32 +887,39 @@ app.post('/reset-session', authMiddleware, async (req, res) => {
 
 // Broadcast / Send Message
 async function handleBroadcast(req, res) {
-    const { text, targetGroupJid, jid, role } = req.body || {};
-    let { jids } = req.body || {};
+    try {
+        const { text, targetGroupJid, jid, role } = req.body || {};
+        let { jids } = req.body || {};
 
-    if (!jids) jids = [];
-    if (jid && !jids.includes(jid)) jids.push(jid);
-    if (targetGroupJid && !jids.includes(targetGroupJid)) jids.push(targetGroupJid);
+        if (!jids) jids = [];
+        if (jid && !jids.includes(jid)) jids.push(jid);
+        if (targetGroupJid && !jids.includes(targetGroupJid)) jids.push(targetGroupJid);
 
-    if (jids.length === 0) {
-        return res.status(400).json({ success: false, error: 'Missing jid(s) or targetGroupJid' });
-    }
-    if (!text || typeof text !== 'string' || text.length > CONFIG.MAX_TEXT_LENGTH) {
-        return res.status(400).json({ success: false, error: 'Invalid or too long text content' });
-    }
-
-    const results = [];
-    for (const targetJid of jids) {
-        if (!validateJID(targetJid)) {
-            results.push({ jid: targetJid, status: 'rejected', error: 'Invalid JID format' });
-            continue;
+        if (jids.length === 0) {
+            return res.status(400).json({ success: false, error: 'Missing jid(s) or targetGroupJid' });
         }
-        const targetRole = Object.values(ROLES).includes(role) ? role : ROLES.DISPATCHER;
-        const queueRes = await queueMessageAsync(targetRole, targetJid, text);
-        results.push({ jid: targetJid, ...queueRes });
-    }
+        if (!text || typeof text !== 'string' || text.length > CONFIG.MAX_TEXT_LENGTH) {
+            return res.status(400).json({ success: false, error: 'Invalid or too long text content' });
+        }
 
-    return res.json({ success: true, processed: results.length, details: results });
+        const results = [];
+        for (const targetJid of jids) {
+            if (!validateJID(targetJid)) {
+                results.push({ jid: targetJid, status: 'rejected', error: 'Invalid JID format' });
+                continue;
+            }
+            const targetRole = Object.values(ROLES).includes(role) ? role : ROLES.DISPATCHER;
+            const queueRes = await queueMessageAsync(targetRole, targetJid, text);
+            results.push({ jid: targetJid, ...queueRes });
+        }
+
+        return res.json({ success: true, processed: results.length, details: results });
+    } catch (err) {
+        logger.error('[handleBroadcast] Error:', err);
+        if (!res.headersSent) {
+            res.status(500).json({ success: false, error: err.message || 'Internal Server Error' });
+        }
+    }
 }
 
 app.post('/new-order', limiter, authMiddleware, handleBroadcast);
@@ -953,3 +1021,4 @@ async function runSystem() {
 
 
 runSystem();
+
