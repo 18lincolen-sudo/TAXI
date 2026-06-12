@@ -72,7 +72,11 @@ async function useMongoDBAuthState(collection) {
                         let val = JSON.parse(raw, BufferJSON.reviver);
                         // sessions & senderKeys need special proto decoding
                         if (type === 'app-state-sync-key' && val) {
-                            val = proto.Message.AppStateSyncKeyData.fromObject(val);
+                            try {
+                                val = proto.Message.AppStateSyncKeyData.fromObject(val);
+                            } catch (e) {
+                                console.warn(`[mongo-auth-state] Proto decode failed for ${doc._id}:`, e.message);
+                            }
                         }
                         result[id] = val;
                     } catch (e) {
