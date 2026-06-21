@@ -433,11 +433,18 @@ app.get('/qr', authMiddleware, (req, res) => {
         </body></html>`);
 });
 
-// Status
+    // Status
 app.get('/status', authMiddleware, (req, res) => {
     const sessionsReport = {};
     let anyQrDataUrl = null;
     let allConnected = true;
+    let qrRole = null;
+
+    const hebrewNames = {
+        [ROLES.DISPATCHER]: 'מנהל (ניהול)',
+        [ROLES.DRIVER]: 'נהג',
+        [ROLES.PASSENGER]: 'נוסע'
+    };
 
     for (const r of Object.values(ROLES)) {
         const st = sessionStates[r];
@@ -447,8 +454,12 @@ app.get('/status', authMiddleware, (req, res) => {
             connected,
             queueDepth: st.queue?.length || 0,
             waitingForQr: !!st.qr,
+            hebrewName: hebrewNames[r] || r,
         } : 'not_initialized';
-        if (st?.qrDataUrl && !anyQrDataUrl) anyQrDataUrl = st.qrDataUrl;
+        if (st?.qrDataUrl && !anyQrDataUrl) {
+            anyQrDataUrl = st.qrDataUrl;
+            qrRole = r;
+        }
     }
 
     res.json({
@@ -456,9 +467,17 @@ app.get('/status', authMiddleware, (req, res) => {
         data: {
             connected: allConnected,
             qr: anyQrDataUrl || null,
+            qrRole: qrRole ? hebrewNames[qrRole] || qrRole : null,
+            qrRoleRaw: qrRole || null,
             lastUpdate: new Date().toISOString(),
             sessionDir: SESSION_DIR,
-            userData: { name: 'multi-bot', roles: sessionsReport }
+            mongoConnected: !!mongoClient,
+            userData: { 
+                name: 'multi-bot', 
+                roles: sessionsReport,
+                qrRole: qrRole ? hebrewNames[qrRole] || qrRole : null,
+                hebrewNames 
+            }
         }
     });
 });
