@@ -210,6 +210,12 @@ const NotificationService = {
 
       try {
         const result = WhatsAppService.sendMessage(target, text, settings, {
+            // [FIX ORDER-HANG] maxRetries=0: one attempt only in the createOrder doPost path.
+            // Failures are recovered by the RetryQueue (runs every few minutes via trigger).
+            // Without this, 3 retries × 5s + sleep could block doPost for 20-30s,
+            // causing the frontend 45s timeout to trigger a false "order creation failed" error.
+            maxRetries: 0,
+            timeout: 8000,
             context: { orderId, role, action: 'whatsapp_notification' }
         });
 

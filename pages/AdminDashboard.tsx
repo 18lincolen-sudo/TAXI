@@ -353,7 +353,7 @@ export const AdminDashboard: React.FC = () => {
         if (apiSettings) dispatch(setSettingsData(apiSettings));
       }
     } catch (e) {
-      console.error("Fetch Error", e);
+      console.error('[fetchData] Bundle fetch error:', e);
     } finally {
       if (isInitial) {
         dispatch(setOrdersLoading(false));
@@ -1073,8 +1073,13 @@ export const AdminDashboard: React.FC = () => {
           <CreateOrderModal
             onClose={() => setIsCreateOrderModalOpen(false)}
             onSuccess={() => {
+              // [FIX ORDER-HANG] Close modal first, then defer the heavy getDashboardBundle
+              // refresh by 3s. This prevents a GAS overload scenario where the frontend
+              // fires a heavy getDashboardBundle immediately after createOrder completes,
+              // causing a 45s timeout that looks like the order creation failed.
+              // Firebase real-time listener updates the orders list in the meantime.
               setIsCreateOrderModalOpen(false);
-              fetchData(false);
+              setTimeout(() => fetchData(false), 3000);
             }}
           />
         </React.Suspense>
