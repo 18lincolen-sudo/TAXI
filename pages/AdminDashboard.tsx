@@ -589,7 +589,7 @@ export const AdminDashboard: React.FC = () => {
     <div className="min-h-screen bg-slate-50 relative font-sans selection:bg-indigo-500 selection:text-slate-900" dir="rtl">
       <div className="mx-auto w-full max-w-[1580px] px-4 sm:px-6 lg:px-8 py-4">
         {/* Live Operational Ticker */}
-        <div className="sticky top-4 z-[60] mb-10 admin-card" dir="rtl">
+        <div className="sticky top-4 z-20 mb-10 admin-card" dir="rtl">
           <div className="flex flex-wrap gap-3 py-3 px-4 sm:px-6 items-center justify-start min-w-0">
             <div className="flex items-center gap-3 text-xs font-black text-slate-400 uppercase tracking-widest min-w-[180px]">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.5)] animate-pulse"></span>
