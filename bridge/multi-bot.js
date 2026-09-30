@@ -1,0 +1,607 @@
+require('dotenv').config();
+const {
+    makeWASocket,
+    DisconnectReason,
+    fetchLatestBaileysVersion
+} = require('@whiskeysockets/baileys');
+const { MongoClient } = require('mongodb');
+const { useMongoDBAuthState } = require('./mongo-auth-state');
+
+const express = require('express');
+const cors = require('cors');
+const qrcodeTerminal = require('qrcode-terminal');
+const qrcode = require('qrcode');
+const rateLimit = require('express-rate-limit');
+const PINO = require('pino');
+const path = require('path');
+const fs = require('fs');
+
+// ==============================================
+// CONFIGURATION
+// ==============================================
+
+const BRIDGE_API_KEY = process.env.BRIDGE_API_KEY;
+if (!BRIDGE_API_KEY) {
+    console.error('\n❌ FATAL: BRIDGE_API_KEY environment variable is required.\n');
+    process.exit(1);
+}
+
+const MONGO_URI = process.env.MONGODB_URI || process.env.MONGO_URI || '';
+if (!MONGO_URI) {
+    console.warn('\n⚠️ WARNING: Neither MONGODB_URI nor MONGO_URI provided. Using local filesystem for sessions.\n');
+}
+
+
+// SESSION_DIR: על Render זה /data/sessions (persistent disk)
+// מקומית: ./sessions
+const SESSION_DIR = process.env.SESSION_DIR
+    ? path.resolve(process.env.SESSION_DIR)
+    : path.join(__dirname, 'sessions');
+
+// ודא שהתיקייה קיימת
+if (!fs.existsSync(SESSION_DIR)) {
+    fs.mkdirSync(SESSION_DIR, { recursive: true });
+    console.log(`📁 Created session directory: ${SESSION_DIR}`);
+}
+
+console.log(`📁 Sessions will be stored in: ${SESSION_DIR}`);
+
+const CONFIG = {
+    PORT: process.env.PORT || 3000,
+    BRIDGE_API_KEY: BRIDGE_API_KEY,
+    MONGO_URI: MONGO_URI,
+    GAS_SCRIPT_URL: process.env.GAS_SCRIPT_URL || '',
+    RENDER_URL: process.env.RENDER_URL || '', // URL used for self-pings
+    CORS_ORIGINS: (process.env.CORS_ORIGINS || '*').split(',').map(s => s.trim()),
+    MAX_TEXT_LENGTH: 4096,
+    RETRY: { ATTEMPTS: 3, BASE_DELAY: 1500 },
+    CONCURRENCY_LIMIT: 3
+};
+
+
+const ROLES = {
+    DISPATCHER: 'dispatcher',
+    DRIVER: 'driver',
+    PASSENGER: 'passenger'
+};
+
+const sessions = {};
+const sessionStates = {};
+const logger = PINO({ level: 'silent' });
+
+let mongoClient = null;
+async function getMongoDb() {
+    if (!CONFIG.MONGO_URI) return null;
+    if (!mongoClient) {
+        mongoClient = new MongoClient(CONFIG.MONGO_URI);
+        await mongoClient.connect();
+        console.log('✅ Connected to MongoDB Atlas');
+    }
+    return mongoClient.db();
+}
+
+
+// ==============================================
+// SESSION PATH HELPER
+// ==============================================
+
+/**
+ * מחזיר את נתיב תיקיית ה-auth עבור כל role.
+ * על Render → /data/sessions/auth_dispatcher (persistent)
+ * מקומית → ./sessions/auth_dispatcher
+ */
+function getAuthDir(role) {
+    return path.join(SESSION_DIR, `auth_${role}`);
+}
+
+// ==============================================
+// WHATSAPP SESSION INIT
+// ==============================================
+
+async function initializeSession(role) {
+    const authDir = getAuthDir(role);
+
+    // הצג מה קורה עם ה-session
+    const sessionExists = fs.existsSync(authDir) && fs.readdirSync(authDir).length > 0;
+    console.log(`[${role}] Auth dir: ${authDir} | Existing session: ${sessionExists ? '✅ YES' : '❌ NO (will need QR)'}`);
+
+    sessionStates[role] = {
+        connected: false,
+        qr: null,
+        qrDataUrl: null,
+        queue: [],
+        isProcessing: false
+    };
+
+    let state, saveCreds;
+
+    if (CONFIG.MONGO_URI) {
+        try {
+            const db = await getMongoDb();
+            const collection = db.collection(`auth_${role}`);
+            const mongoAuth = await useMongoDBAuthState(collection);
+            state = mongoAuth.state;
+            saveCreds = mongoAuth.saveCreds;
+        } catch (err) {
+            console.error(`[${role}] ❌ Failed to init MongoDB auth:`, err.message);
+            process.exit(1);
+        }
+    } else {
+        const { useMultiFileAuthState } = require('@whiskeysockets/baileys');
+        const { state: fileState, saveCreds: fileSaveCreds } = await useMultiFileAuthState(authDir);
+        state = fileState;
+        saveCreds = fileSaveCreds;
+    }
+
+    const { version, isLatest } = await fetchLatestBaileysVersion();
+
+    console.log(`[${role}] Starting Baileys v${version.join('.')} (isLatest: ${isLatest})`);
+
+
+    const sock = makeWASocket({
+        version,
+        logger,
+        printQRInTerminal: false,
+        auth: state,
+        browser: ['TaxiPro', 'Chrome', '10.0.0'],
+        syncFullHistory: false,
+        // חשוב: keepAliveIntervalMs — שולח ping ל-WA למניעת ניתוק
+        keepAliveIntervalMs: 25_000
+    });
+
+    sock.ev.on('creds.update', saveCreds);
+
+    // ============================================
+    // INCOMING MESSAGES → Forward to GAS
+    // ============================================
+    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+        if (type !== 'notify') return;
+
+        for (const msg of messages) {
+            if (!msg.message || msg.key.fromMe) continue;
+
+            const remoteJid = msg.key.remoteJid;
+            const pushName = msg.pushName || 'Unknown';
+            const timestamp = msg.messageTimestamp;
+
+            // 1. Group ID Discovery — auto-reply with JID for config
+            const isGroup = remoteJid.endsWith('@g.us');
+            if (isGroup) {
+                const bodyText = msg.message?.conversation ||
+                                 msg.message?.extendedTextMessage?.text || '';
+                if (bodyText.toLowerCase().includes('group id') ||
+                    bodyText.toLowerCase().includes('jid')) {
+                    await sock.sendMessage(remoteJid, { text: `✅ Group JID:\n${remoteJid}` });
+                    continue;
+                }
+            }
+
+            // 2. Location Messages → Forward to GAS Webhook
+            const loc = msg.message?.locationMessage || msg.message?.liveLocationMessage;
+            if (loc?.degreesLatitude && loc?.degreesLongitude) {
+                console.log(`[${role}] 📍 Location from ${pushName}: ${loc.degreesLatitude}, ${loc.degreesLongitude}`);
+
+                if (CONFIG.GAS_SCRIPT_URL) {
+                    try {
+                        await fetch(CONFIG.GAS_SCRIPT_URL, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({
+                                action: 'whatsappWebhook',
+                                payload: {
+                                    source: 'whatsapp',
+                                    role: role,
+                                    jid: remoteJid,
+                                    pushName: pushName,
+                                    lat: loc.degreesLatitude,
+                                    lng: loc.degreesLongitude,
+                                    isLive: !!msg.message?.liveLocationMessage,
+                                    timestamp: timestamp
+                                },
+                                authToken: CONFIG.BRIDGE_API_KEY
+                            })
+                        });
+                        console.log(`[${role}] ✅ Location forwarded to GAS`);
+                    } catch (err) {
+                        console.error(`[${role}] ❌ Location forward failed:`, err.message);
+                    }
+                }
+            }
+        }
+    });
+
+    sock.ev.on('messages.update', (updates) => {
+        for (const u of (Array.isArray(updates) ? updates : [updates])) {
+            if (u.key?.id) {
+                // Status update handler (optional)
+            }
+        }
+    });
+
+
+    sock.ev.on('connection.update', async (update) => {
+        const { connection, lastDisconnect, qr } = update;
+
+        if (qr) {
+            sessionStates[role].qr = qr;
+            sessionStates[role].qrDataUrl = null;
+
+            // Generate data-url for dashboard
+            try {
+                const dataUrl = await qrcode.toDataURL(qr);
+                if (sessionStates[role]) sessionStates[role].qrDataUrl = dataUrl;
+            } catch { /* ignore */ }
+
+            const hebrewNames = {
+                [ROLES.DISPATCHER]: 'ניהול',
+                [ROLES.DRIVER]: 'נהג',
+                [ROLES.PASSENGER]: 'נוסע'
+            };
+
+            console.log(`\n=========================================`);
+            console.log(`📸 סרוק QR עבור: [${hebrewNames[role] || role.toUpperCase()}]`);
+            console.log(`🌐 או גש ל: GET /qr?role=${role}&key=YOUR_API_KEY`);
+            console.log(`=========================================`);
+            qrcodeTerminal.generate(qr, { small: true });
+        }
+
+        if (connection === 'close') {
+            const statusCode = lastDisconnect?.error?.output?.statusCode;
+            const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+
+            sessionStates[role].connected = false;
+            sessionStates[role].qr = null;
+            sessionStates[role].qrDataUrl = null;
+
+            console.log(`🔴 [${role}] Connection closed. Status: ${statusCode} | Reconnect: ${shouldReconnect}`);
+
+            if (shouldReconnect) {
+                console.log(`🔄 [${role}] Reconnecting in 5s...`);
+                setTimeout(() => initializeSession(role), 5000);
+            } else {
+                // Logged out — מחיקת session פגום ואתחול מחדש עם QR
+                console.log(`💣 [${role}] Logged out. Clearing session and restarting for re-scan...`);
+                const authPath = getAuthDir(role);
+                try {
+                    if (fs.existsSync(authPath)) {
+                        fs.rmSync(authPath, { recursive: true, force: true });
+                        console.log(`🧹 [${role}] Session cleared from ${authPath}`);
+                    }
+                } catch (e) {
+                    console.error(`[${role}] Failed to clear session:`, e.message);
+                }
+                setTimeout(() => initializeSession(role), 2000);
+            }
+        } else if (connection === 'open') {
+            sessionStates[role].connected = true;
+            sessionStates[role].qr = null;
+            sessionStates[role].qrDataUrl = null;
+            console.log(`🟢 [${role}] WhatsApp Connected! User: ${sock.user?.id || 'unknown'}`);
+            processQueue(role);
+        }
+    });
+
+    sessions[role] = sock;
+}
+
+// ==============================================
+// QUEUE & WORKER
+// ==============================================
+
+function validateJID(jid) {
+    if (!jid || typeof jid !== 'string') return false;
+    const privateJidRegex = /^\d{10,15}@s\.whatsapp.net$/;
+    const groupJidRegex = /^\d{15,20}(-\d+)?@g\.us$/;
+    return privateJidRegex.test(jid) || groupJidRegex.test(jid);
+}
+
+async function processQueue(role) {
+    const state = sessionStates[role];
+    const sock = sessions[role];
+    if (!state || state.isProcessing || !state.connected || state.queue.length === 0) return;
+
+    state.isProcessing = true;
+
+    while (state.queue.length > 0 && state.connected) {
+        const chunk = state.queue.splice(0, CONFIG.CONCURRENCY_LIMIT);
+
+        const promises = chunk.map(async (task) => {
+            const { jid, text, attempt, resolve } = task;
+            try {
+                const msgPayload = typeof text === 'object' ? text : { text };
+                const sent = await sock.sendMessage(jid, msgPayload);
+                console.log(`✅ [${role}] Sent to ${jid} | id: ${sent?.key?.id}`);
+                if (resolve) resolve({ ok: true, id: sent?.key?.id });
+            } catch (err) {
+                console.error(`❌ [${role}] Send failed for ${jid}: ${err.message}`);
+                if (attempt < CONFIG.RETRY.ATTEMPTS) {
+                    const delay = CONFIG.RETRY.BASE_DELAY * Math.pow(2, attempt);
+                    console.log(`⏳ [${role}] Retrying ${jid} in ${delay}ms (attempt ${attempt + 1})`);
+                    setTimeout(() => {
+                        state.queue.push({ jid, text, attempt: attempt + 1, resolve });
+                        if (!state.isProcessing) processQueue(role);
+                    }, delay);
+                } else {
+                    console.error(`☠️ [${role}] Permanent failure for ${jid} after ${attempt} attempts.`);
+                    if (resolve) resolve({ ok: false, error: err.message });
+                }
+            }
+        });
+
+        await Promise.allSettled(promises);
+
+        if (state.queue.length > 0) {
+            await new Promise(r => setTimeout(r, 1000));
+        }
+    }
+
+    state.isProcessing = false;
+}
+
+function queueMessageAsync(role, jid, text) {
+    return new Promise((resolve) => {
+        const targetRole = sessions[role] ? role : ROLES.DISPATCHER;
+        const state = sessionStates[targetRole];
+
+        state.queue.push({ jid, text, attempt: 1, resolve: () => {} });
+        resolve({ status: 'queued', assignedRole: targetRole, position: state.queue.length });
+        processQueue(targetRole);
+    });
+}
+
+// ==============================================
+// EXPRESS SERVER
+// ==============================================
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(cors({ origin: CONFIG.CORS_ORIGINS }));
+app.use(express.json());
+
+// Verbose logging
+app.use((req, res, next) => {
+    if (req.path !== '/health') { // לא מדפיס health checks
+        console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.path}`);
+    }
+    next();
+});
+
+// Auth Middleware
+const authMiddleware = (req, res, next) => {
+    const raw = req.headers['x-api-key'] || req.headers['authorization'] || req.query.key || '';
+    if (!raw) return res.status(401).json({ success: false, error: 'Missing API Key' });
+    const clean = raw.startsWith('Bearer ') ? raw.substring(7) : raw;
+    if (String(clean).trim() !== String(CONFIG.BRIDGE_API_KEY).trim()) {
+        return res.status(403).json({ success: false, error: 'Invalid API Key' });
+    }
+    next();
+};
+
+const limiter = rateLimit({ windowMs: 60_000, max: 120, message: { success: false, error: 'Rate limit exceeded' } });
+
+// ==============================================
+// ROUTES
+// ==============================================
+
+// Health (ללא auth — נדרש ל-Render health check + keep-alive ping)
+app.get('/health', (req, res) => {
+    const statusRpt = {};
+    for (const r of Object.values(ROLES)) {
+        const st = sessionStates[r];
+        statusRpt[r] = st ? { connected: st.connected, queueDepth: st.queue?.length || 0 } : 'not_initialized';
+    }
+    res.json({ status: 'ok', uptime: Math.round(process.uptime()), sessions: statusRpt });
+});
+
+// QR Code endpoint — גש מהדפדפן כדי לסרוק
+// GET /qr?role=dispatcher&key=YOUR_API_KEY
+app.get('/qr', authMiddleware, (req, res) => {
+    const role = req.query.role || ROLES.DISPATCHER;
+    const state = sessionStates[role];
+
+    if (!state) {
+        return res.status(404).send(`<h2>Role '${role}' not found</h2>`);
+    }
+
+    if (state.connected) {
+        return res.send(`<html><body style="font-family:sans-serif;text-align:center;padding:40px">
+            <h2 style="color:green">✅ [${role}] Connected!</h2>
+            <p>No QR needed — this role is already authenticated.</p>
+        </body></html>`);
+    }
+
+    if (state.qrDataUrl) {
+        return res.send(`<html>
+            <head><meta http-equiv="refresh" content="30"></head>
+            <body style="font-family:sans-serif;text-align:center;padding:40px;background:#f0f0f0">
+                <h2>📱 Scan QR — Role: <strong>${role}</strong></h2>
+                <p style="color:gray">Page auto-refreshes every 30 seconds</p>
+                <img src="${state.qrDataUrl}" style="border:4px solid #333;border-radius:8px;max-width:300px"/>
+                <br><br>
+                <a href="/qr?role=dispatcher&key=${req.query.key}" style="margin:10px">dispatcher</a> |
+                <a href="/qr?role=driver&key=${req.query.key}" style="margin:10px">driver</a> |
+                <a href="/qr?role=passenger&key=${req.query.key}" style="margin:10px">passenger</a>
+            </body></html>`);
+    }
+
+    // אין QR עדיין — ממתין
+    return res.send(`<html>
+        <head><meta http-equiv="refresh" content="5"></head>
+        <body style="font-family:sans-serif;text-align:center;padding:40px">
+            <h2>⏳ [${role}] Generating QR...</h2>
+            <p>Page will refresh automatically.</p>
+        </body></html>`);
+});
+
+    // Status
+app.get('/status', authMiddleware, (req, res) => {
+    const sessionsReport = {};
+    let anyQrDataUrl = null;
+    let allConnected = true;
+    let qrRole = null;
+
+    const hebrewNames = {
+        [ROLES.DISPATCHER]: 'מנהל (ניהול)',
+        [ROLES.DRIVER]: 'נהג',
+        [ROLES.PASSENGER]: 'נוסע'
+    };
+
+    for (const r of Object.values(ROLES)) {
+        const st = sessionStates[r];
+        const connected = !!(st && st.connected);
+        allConnected = allConnected && connected;
+        sessionsReport[r] = st ? {
+            connected,
+            queueDepth: st.queue?.length || 0,
+            waitingForQr: !!st.qr,
+            hebrewName: hebrewNames[r] || r,
+        } : 'not_initialized';
+        if (st?.qrDataUrl && !anyQrDataUrl) {
+            anyQrDataUrl = st.qrDataUrl;
+            qrRole = r;
+        }
+    }
+
+    res.json({
+        ok: true,
+        data: {
+            connected: allConnected,
+            qr: anyQrDataUrl || null,
+            qrRole: qrRole ? hebrewNames[qrRole] || qrRole : null,
+            qrRoleRaw: qrRole || null,
+            lastUpdate: new Date().toISOString(),
+            sessionDir: SESSION_DIR,
+            mongoConnected: !!mongoClient,
+            userData: { 
+                name: 'multi-bot', 
+                roles: sessionsReport,
+                qrRole: qrRole ? hebrewNames[qrRole] || qrRole : null,
+                hebrewNames 
+            }
+        }
+    });
+});
+
+// Reset session — מחיקת session ספציפי לסריקה מחדש
+// POST /reset-session { "role": "driver" }
+app.post('/reset-session', authMiddleware, (req, res) => {
+    const { role } = req.body || {};
+    if (!role || !Object.values(ROLES).includes(role)) {
+        return res.status(400).json({ success: false, error: `Invalid role. Use: ${Object.values(ROLES).join(', ')}` });
+    }
+
+    const authPath = getAuthDir(role);
+    try {
+        if (fs.existsSync(authPath)) {
+            fs.rmSync(authPath, { recursive: true, force: true });
+        }
+        // אתחל מחדש
+        setTimeout(() => initializeSession(role), 500);
+        res.json({ success: true, message: `Session for [${role}] cleared. Reconnecting...` });
+    } catch (e) {
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// Broadcast / Send Message
+async function handleBroadcast(req, res) {
+    const { text, targetGroupJid, jid, role } = req.body || {};
+    let { jids } = req.body || {};
+
+    if (!jids) jids = [];
+    if (jid && !jids.includes(jid)) jids.push(jid);
+    if (targetGroupJid && !jids.includes(targetGroupJid)) jids.push(targetGroupJid);
+
+    if (jids.length === 0) {
+        return res.status(400).json({ success: false, error: 'Missing jid(s) or targetGroupJid' });
+    }
+    if (!text || typeof text !== 'string' || text.length > CONFIG.MAX_TEXT_LENGTH) {
+        return res.status(400).json({ success: false, error: 'Invalid or too long text content' });
+    }
+
+    const results = [];
+    for (const targetJid of jids) {
+        if (!validateJID(targetJid)) {
+            results.push({ jid: targetJid, status: 'rejected', error: 'Invalid JID format' });
+            continue;
+        }
+        const targetRole = Object.values(ROLES).includes(role) ? role : ROLES.DISPATCHER;
+        const queueRes = await queueMessageAsync(targetRole, targetJid, text);
+        results.push({ jid: targetJid, ...queueRes });
+    }
+
+    return res.json({ success: true, processed: results.length, details: results });
+}
+
+app.post('/new-order', limiter, authMiddleware, handleBroadcast);
+app.post('/send-message', limiter, authMiddleware, handleBroadcast);
+
+// Edit Message
+app.post('/edit-message', limiter, authMiddleware, async (req, res) => {
+    const { messageId, text, jid, role } = req.body || {};
+    if (!messageId || !text || !jid) {
+        return res.status(400).json({ success: false, error: 'Missing messageId, text, or jid' });
+    }
+    if (!validateJID(jid)) {
+        return res.status(400).json({ success: false, error: 'Invalid JID format' });
+    }
+
+    const targetRole = Object.values(ROLES).includes(role) ? role : ROLES.DISPATCHER;
+    const queueRes = await queueMessageAsync(targetRole, jid, { text, edit: { id: messageId, remoteJid: jid, fromMe: true } });
+    res.json({ success: true, ...queueRes });
+});
+
+// ==============================================
+// GRACEFUL SHUTDOWN
+// ==============================================
+
+process.on('uncaughtException', (err) => console.error('💥 UNCAUGHT EXCEPTION:', err));
+process.on('unhandledRejection', (reason) => console.error('💥 UNHANDLED REJECTION:', reason));
+process.on('SIGTERM', async () => {
+    console.log('📴 SIGTERM received. Graceful shutdown...');
+    for (const role of Object.values(ROLES)) {
+        if (sessions[role]) {
+            try { sessions[role].end(); } catch (e) { /* ignore */ }
+        }
+    }
+    process.exit(0);
+});
+
+// ==============================================
+// STARTUP
+// ==============================================
+
+async function runSystem() {
+    console.log('\n==========================================');
+    console.log('  WhatsApp Multi-Bot Bridge (Render Ready)');
+    console.log(`  Session storage: ${SESSION_DIR}`);
+    console.log('==========================================\n');
+
+    await initializeSession(ROLES.DISPATCHER);
+    setTimeout(() => initializeSession(ROLES.DRIVER), 2000);
+    setTimeout(() => initializeSession(ROLES.PASSENGER), 4000);
+
+        app.listen(CONFIG.PORT, () => {
+        console.log(`\n🚀 Bridge listening on port ${CONFIG.PORT}`);
+        console.log(`📱 Scan QR codes at: /qr?role=dispatcher&key=YOUR_KEY\n`);
+    });
+
+    // ============================================
+    // SELF-KEEP-ALIVE (Render Free Tier)
+    // ============================================
+    if (CONFIG.RENDER_URL) {
+        console.log(`💓 Self-ping enabled for: ${CONFIG.RENDER_URL}`);
+        setInterval(async () => {
+            try {
+                const url = `${CONFIG.RENDER_URL.replace(/\/$/, '')}/health`;
+                await fetch(url);
+                // console.log('💓 Pinged self /health');
+            } catch (e) {
+                console.warn('💓 Self-ping failed:', e.message);
+            }
+        }, 9 * 60 * 1000); // Every 9 minutes
+    }
+}
+
+
+runSystem();

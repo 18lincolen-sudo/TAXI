@@ -26,9 +26,9 @@ if (!BRIDGE_API_KEY) {
     process.exit(1);
 }
 
-const MONGO_URI = process.env.MONGO_URI || '';
+const MONGO_URI = process.env.MONGODB_URI || process.env.MONGO_URI || '';
 if (!MONGO_URI) {
-    console.warn('\n⚠️ WARNING: MONGO_URI not provided. Using local filesystem for sessions.\n');
+    console.warn('\n⚠️ WARNING: Neither MONGODB_URI nor MONGO_URI provided. Using local filesystem for sessions.\n');
 }
 
 

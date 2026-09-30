@@ -30,6 +30,11 @@ dist-ssr
 !.env.example
 
 # WhatsApp Bridge Session & Secrets
+bridge/.env
+bridge/.env.*
+!bridge/.env.example
+bridge/sessions/
+bridge/node_modules/
 whatsapp-taxi-bridge/.env
 whatsapp-taxi-bridge/auth_info_baileys/
 whatsapp-taxi-bridge/tokens/
