@@ -1,0 +1,86 @@
+{
+    "rules": {
+        ".read": false,
+        ".write": false,
+        "active_orders": {
+            ".indexOn": ["status", "driver_id"],
+            "$orderId": {
+                // [FIX C04] Drivers can only read their OWN assigned order, admins read all
+                ".read": "auth != null && (auth.token.admin === true || data.child('driver_id').val() === auth.token.driver_id)",
+                // Only GAS server (admin token) can write order data
+                ".write": "auth != null && auth.token.admin === true",
+                "driver_location": {
+                    // [FIX C04] Use auth.token.driver_id (custom claim) — NOT auth.uid
+                    // driver_id in orders is a string like 'DRV-1003', custom claims carry this
+                    ".write": "auth != null && (auth.token.driver_id != null && data.parent().child('driver_id').val() === auth.token.driver_id || auth.token.admin === true)",
+                    ".read": "auth != null && (auth.token.driver_id != null && data.parent().child('driver_id').val() === auth.token.driver_id || auth.token.admin === true)"
+                }
+            }
+        },
+        "drivers": {
+            ".read": "auth != null && auth.token.admin === true",
+            "$driverId": {
+                // Drivers can read their own profile
+                ".read": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)",
+                // Drivers can update their own profile; admin can update any
+                ".write": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)",
+                "location": {
+                    ".read": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)",
+                    ".write": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)"
+                }
+            }
+        },
+        "notifications": {
+            "$driverId": {
+                ".read": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)",
+                ".write": "auth != null && auth.token.admin === true"
+            }
+        },
+        "order_messages": {
+            "$orderId": {
+                ".read": "auth != null && auth.token.admin === true",
+                ".write": "auth != null && auth.token.admin === true"
+            }
+        },
+        "orders": {
+            ".indexOn": ["status", "driver_id"],
+            "$orderId": {
+                ".read": "auth != null && (auth.token.admin === true || data.child('driver_id').val() === auth.token.driver_id)",
+                ".write": "auth != null && auth.token.admin === true"
+            }
+        },
+        "settings": {
+            ".read": "auth != null && auth.token.admin === true",
+            ".write": "auth != null && auth.token.admin === true"
+        },
+        "customers": {
+            ".read": "auth != null && auth.token.admin === true",
+            ".write": "auth != null && auth.token.admin === true"
+        },
+        "passenger_locations": {
+            "$phone": {
+                ".read": "auth != null && auth.token.admin === true",
+                ".write": "auth != null && auth.token.admin === true"
+            }
+        },
+        "dashboard_stats": {
+            ".read": "auth != null && auth.token.admin === true",
+            ".write": "auth != null && auth.token.admin === true"
+        },
+        "system": {
+            "health": {
+                ".read": "auth != null",
+                ".write": "auth != null && auth.token.admin === true"
+            },
+            "stats": {
+                ".read": "auth != null && auth.token.admin === true",
+                ".write": "auth != null && auth.token.admin === true"
+            }
+        },
+        "admin_config": {
+            ".read": "auth != null && auth.token.admin === true",
+            ".write": "auth != null && auth.token.admin === true"
+        }
+    }
+}
+

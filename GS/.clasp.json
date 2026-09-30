@@ -1,0 +1,44 @@
+{
+  "scriptId": "1XDJBSmLjb-7nRSVXHGYRoI09378_mzHW1OohVpRsL3bMYiEss-PgJZIo",
+  "rootDir": "",
+  "scriptExtensions": [
+    ".js",
+    ".gs"
+  ],
+  "htmlExtensions": [
+    ".html"
+  ],
+  "jsonExtensions": [
+    ".json"
+  ],
+  "filePushOrder": [
+    "Config.gs",
+    "Utils.gs",
+    "Settings.gs",
+    "ErrorHandlingService.gs",
+    "Auth.gs",
+    "Pricing.gs",
+    "Customer.gs",
+    "Order.gs",
+    "Driver.gs",
+    "NotificationService.gs",
+    "WhatsAppService.gs",
+    "FirebaseService.gs",
+    "Dashboard.gs",
+    "Billing.gs",
+    "StatsService.gs",
+    "DriverStatsService.gs",
+    "News.gs",
+    "Triggers.gs",
+    "SystemMonitor.gs",
+    "ConnectivityService.gs",
+    "MaintenanceService.gs",
+    "Analytics.gs",
+    "GraphHopperService.gs",
+    "PublishPost.gs",
+    "TestingSuite.gs",
+    "Validation.gs",
+    "SystemSetup.gs",
+    "code.gs"
+  ]
+}

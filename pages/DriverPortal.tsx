@@ -1,0 +1,826 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { getDriverPortalData, sendToBackend, acceptRideByPhone, updateDriverProfile } from '../services/driverApi';
+import { Toast } from '../components/Toast';
+import { DriverPortalData, Order, Driver } from '../types';
+import { LiquidSwipe } from '../components/LiquidSwipe';
+import { DynamicIslandAlert, AlertData } from '../components/DynamicIslandAlert';
+import { PredictiveHeatmap } from '../components/PredictiveHeatmap';
+import { DriverMap } from '../components/DriverMap';
+import { LogOut, User, DollarSign, List, Check, Shield, BarChart, Edit3, Loader2, Star, AlertCircle, Bell, Clock, TrendingUp, FileText, MapPin, Calendar, Download, Send, Settings, Headset, Menu, Home, ChevronLeft, Briefcase, UserCircle, Car, Zap, Phone, History } from 'lucide-react';
+
+interface DriverPortalProps {
+  onLogout: () => void;
+}
+
+const SYNC_DISTANCE_THRESHOLD = 50;
+const getDistanceMeters = (a: { lat: number, lng: number }, b: { lat: number, lng: number }) => {
+  const toRad = (value: number) => (value * Math.PI) / 180;
+  const latDiff = toRad(b.lat - a.lat);
+  const lngDiff = toRad(b.lng - a.lng);
+  const radLat1 = toRad(a.lat);
+  const radLat2 = toRad(b.lat);
+  const earthRadius = 6371000;
+  const sinLat = Math.sin(latDiff / 2);
+  const sinLng = Math.sin(lngDiff / 2);
+  const h = sinLat * sinLat + Math.cos(radLat1) * Math.cos(radLat2) * sinLng * sinLng;
+  return earthRadius * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+};
+
+const StatusIndicator: React.FC<{ icon: any, label: string, status: 'success' | 'danger' | 'warning' }> = ({ icon: Icon, label, status }) => (
+    <div className="flex items-center gap-1.5">
+        <div className={`p-1 rounded-md ${status === 'success' ? 'bg-success/20 text-success' : status === 'warning' ? 'bg-warning/20 text-warning' : 'bg-danger/20 text-danger'}`}>
+            <Icon size={12} strokeWidth={3} />
+        </div>
+        <span className={`text-[11px] font-black uppercase tracking-widest ${status === 'success' ? 'text-success' : status === 'warning' ? 'text-warning' : 'text-danger'}`}>{label}</span>
+    </div>
+);
+
+export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
+  const [data, setData] = useState<DriverPortalData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('home');
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [dynamicAlerts, setDynamicAlerts] = useState<AlertData[]>([]);
+   const [isOnline, setIsOnline] = useState(true);
+   const [location, setLocation] = useState<{ lat: number, lng: number } | null>(null);
+   const [activeRide, setActiveRide] = useState<Order | null>(null);
+  const [lastLocSync, setLastLocSync] = useState<number | null>(null);
+  const [apiStatus, setApiStatus] = useState<'online' | 'offline' | 'checking'>('checking');
+  const [gpsStatus, setGpsStatus] = useState<'searching' | 'active' | 'error'>('searching');
+
+  // Queue State
+  const [pendingRides, setPendingRides] = useState<Order[]>([]);
+  const [firebaseQueueTimeout, setFirebaseQueueTimeout] = useState(false);
+  const [acceptingId, setAcceptingId] = useState<string | null>(null);
+
+  // Edit Mode State
+  const [isEditing, setIsEditing] = useState(false);
+  const [editForm, setEditForm] = useState<Partial<Driver>>({});
+  const [isSaving, setIsSaving] = useState(false);
+
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchData = async () => {
+      setIsLoading(true);
+      const res = await getDriverPortalData();
+      if (!isMounted) return;
+
+      if (res.ok && res.data) {
+        setData(res.data);
+        // Initialize edit form with current data
+        setEditForm({
+          driverName: res.data.driver.driverName,
+          phone: res.data.driver.phone,
+          serviceArea: res.data.driver.serviceArea,
+          licenseNumber: res.data.driver.licenseNumber,
+          taxiPlateNumber: res.data.driver.taxiPlateNumber
+        });
+      } else {
+        onLogout();
+        navigate('/driver/login');
+      }
+      setIsLoading(false);
+    };
+    fetchData();
+    return () => { isMounted = false; };
+  }, [navigate]);
+
+  // Pending Rides via Firebase (primary)
+  useEffect(() => {
+    if (!isOnline || !data?.driver?.driverId) return;
+
+    let unsub = () => {};
+    import('../services/firebase').then(({ listenToPendingRides }) => {
+      unsub = listenToPendingRides(
+        (rides) => {
+          setPendingRides(rides);
+          setFirebaseQueueTimeout(false);
+        },
+        () => {
+          setFirebaseQueueTimeout(true);
+        }
+      );
+    });
+
+    return () => unsub();
+  }, [isOnline, data?.driver?.driverId]);
+
+  // GAS fallback: poll pending rides when Firebase times out
+  useEffect(() => {
+    if (!isOnline || !data?.driver?.driverId || !firebaseQueueTimeout) return;
+
+    let timer: any;
+    const poll = async () => {
+      try {
+        const { getDriverPortalData } = await import('../services/driverApi');
+        const res = await getDriverPortalData(1, 50);
+        if (res.ok && res.data?.recentRides) {
+          const pendingOnly = res.data.recentRides.filter((r: any) =>
+            ['pending', 'broadcasted', 'assigned'].includes((r.status || '').toLowerCase())
+          );
+          setPendingRides(pendingOnly);
+        }
+      } catch { /* ignore poll errors */ }
+      timer = setTimeout(poll, 15000);
+    };
+    poll();
+    return () => clearTimeout(timer);
+  }, [isOnline, data?.driver?.driverId, firebaseQueueTimeout]);
+
+  const handleAcceptRide = async (orderId: string) => {
+    if (!data?.driver?.phone) return;
+    if (acceptingId) return;
+    setAcceptingId(orderId);
+    try {
+      const res = await acceptRideByPhone({ orderId, phone: data.driver.phone });
+      if (res.ok) {
+        setToast({ message: `נסיעה ${orderId} התקבלה בהצלחה! 🎉`, type: 'success' });
+        // [FIX #3] Redirect to complete-ride instead of broken /ride/ path
+        navigate(`/complete-ride?orderId=${orderId}&phone=${data.driver.phone}`);
+      } else {
+        setToast({ message: res.error || 'הנסיעה כבר נתפסה', type: 'error' });
+      }
+    } catch {
+      setToast({ message: 'שגיאת תקשורת', type: 'error' });
+    }
+    setAcceptingId(null);
+  };
+
+  // [GETT-Level Quality] Background Tracking & Status Sync
+  const lastSyncTime = React.useRef<number>(Date.now());
+  const lastLocation = React.useRef<{ lat: number, lng: number } | null>(null);
+
+  // Sync Status with robustness
+  const syncStatus = useCallback(async (loc?: { lat: number, lng: number }, retryCount = 0) => {
+    if (!data?.driver?.driverId) return;
+    
+    const finalLoc = loc || lastLocation.current || undefined;
+    if (finalLoc) setGpsStatus('active');
+
+    try {
+      const { updateDriverStatus } = await import('../services/firebase');
+      await updateDriverStatus(data.driver.driverId, isOnline, finalLoc);
+      lastSyncTime.current = Date.now();
+      setLastLocSync(Date.now());
+      setApiStatus('online');
+    } catch (e) {
+      console.error("Sync Status Failed:", e);
+      setApiStatus('offline');
+      if (retryCount < 2) {
+          setTimeout(() => syncStatus(loc, retryCount + 1), 3000);
+      }
+    }
+  }, [data?.driver?.driverId, isOnline]);
+
+  useEffect(() => {
+    if (!data?.driver?.driverId) return;
+
+    let watchId: number;
+    let heartbeatTimer: any;
+
+    const startHeartbeat = () => {
+      if (heartbeatTimer) clearTimeout(heartbeatTimer);
+      heartbeatTimer = setTimeout(async () => {
+        if (isOnline) {
+          await syncStatus(lastLocation.current || undefined);
+          startHeartbeat();
+        }
+      }, 30000);
+    };
+
+    if (isOnline) {
+      if ("geolocation" in navigator) {
+        const lastSyncTimestamp = { current: 0 };
+        watchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            const newLoc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+            setLocation(newLoc);
+            const last = lastLocation.current;
+            const distanceMoved = last ? getDistanceMeters(last, newLoc) : Infinity;
+            const now = Date.now();
+            const timeSinceLastSync = now - (lastSyncTimestamp.current || 0);
+            lastLocation.current = newLoc;
+            setGpsStatus('active');
+            if ((distanceMoved >= SYNC_DISTANCE_THRESHOLD || timeSinceLastSync >= 30000) && timeSinceLastSync >= 5000) {
+              lastSyncTimestamp.current = now;
+              syncStatus(newLoc);
+            }
+          }
+        );
+      }
+
+      startHeartbeat();
+
+      const handleVisibility = () => {
+        if (document.visibilityState === 'visible') {
+           syncStatus(lastLocation.current || undefined);
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibility);
+
+      return () => {
+        if (watchId) navigator.geolocation.clearWatch(watchId);
+        if (heartbeatTimer) clearTimeout(heartbeatTimer);
+        document.removeEventListener('visibilitychange', handleVisibility);
+      };
+    } else {
+      syncStatus();
+    }
+  }, [data?.driver?.driverId, isOnline, syncStatus]);
+
+  // Active Ride Listener
+  useEffect(() => {
+    if (!data?.driver?.phone) return;
+    let unsub = () => {};
+    import('../services/firebase').then(({ listenToActiveRideForDriver }) => {
+      unsub = listenToActiveRideForDriver(data.driver.phone, (order) => {
+        setActiveRide(order);
+      });
+    });
+    return () => unsub();
+  }, [data?.driver?.phone]);
+
+  // Connection Status (Offline/Online)
+  const [isConnected, setIsConnected] = useState(true);
+
+  // Connection Listener
+  useEffect(() => {
+    let unsub = () => { };
+    import('../services/firebase').then(({ listenToConnectionStatus }) => {
+      unsub = listenToConnectionStatus((connected) => {
+        setIsConnected(connected);
+        if (!connected) {
+          setToast({ message: 'חיבור לרשת נותק 🔌', type: 'error' });
+        }
+      });
+    });
+    return () => unsub();
+  }, []);
+
+  // Notifications Listener
+  useEffect(() => {
+    if (!data?.driver?.driverId) return;
+
+    let unsub = () => { };
+    import('../services/firebase').then(({ listenToNotifications }) => {
+      unsub = listenToNotifications(data.driver.driverId, (notifs) => {
+        if (notifs.length > 0) {
+          const latest = notifs[0];
+          const now = Date.now();
+          if (latest.createdAt && now - latest.createdAt < 15000) {
+            setToast({ message: `${latest.title || 'הודעה'}: ${latest.body || ''}`, type: 'success' });
+            setDynamicAlerts(prev => [...prev, {
+              id: Math.random().toString(),
+              type: latest.title?.includes('נסיעה') ? 'new_order' : 'info',
+              title: latest.title || 'הודעה',
+              subtitle: latest.body
+            }]);
+            
+            setTimeout(() => {
+              setDynamicAlerts(prev => prev.filter(a => a.id !== latest.id));
+            }, 5000);
+          }
+        }
+      });
+    });
+
+    return () => unsub();
+  }, [data?.driver?.driverId]);
+
+  const handleLogout = () => {
+    onLogout();
+    navigate('/driver/login');
+  };
+
+  const handleSaveProfile = async () => {
+    if (!editForm) return;
+    setIsSaving(true);
+    try {
+      const payload = {
+        driverName: editForm.driverName,
+        phone: editForm.phone,
+        serviceArea: editForm.serviceArea,
+        licenseNumber: editForm.licenseNumber,
+        taxiPlateNumber: editForm.taxiPlateNumber
+      };
+
+      const res = await updateDriverProfile(payload);
+
+      if (res.ok) {
+        setToast({ message: 'הפרופיל עודכן בהצלחה!', type: 'success' });
+        setIsEditing(false);
+        if (data) {
+          setData({
+            ...data,
+            driver: { ...data.driver, ...editForm }
+          });
+        }
+      } else {
+        setToast({ message: 'שגיאה בעדכון: ' + res.error, type: 'error' });
+      }
+    } catch (e) {
+      setToast({ message: 'שגיאת תקשורת', type: 'error' });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  if (isLoading || !data) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-100">
+        <Loader2 className="animate-spin text-blue-600" size={48} />
+      </div>
+    );
+  }
+
+  const { driver, stats, recentRides } = data;
+
+  return (
+    <div className="bg-slate-50 text-slate-900 min-h-screen flex flex-col relative pb-32 md:pb-0 font-sans" dir="rtl">
+      <DynamicIslandAlert 
+        alerts={dynamicAlerts} 
+        onDismiss={(id) => setDynamicAlerts(prev => prev.filter(a => a.id !== id))} 
+      />
+      {/* Connection Stability Bar */}
+      <div className="dashboard-panel sticky top-0 z-[60] px-4 py-3 flex flex-col gap-3 sm:flex-row sm:items-center justify-between backdrop-blur-md bg-white/95 border-slate-200">
+        <div className="flex flex-wrap gap-3">
+            <StatusIndicator 
+                icon={Zap} 
+                label="שרת" 
+                status={apiStatus === 'online' ? 'success' : apiStatus === 'checking' ? 'warning' : 'danger'} 
+            />
+            <StatusIndicator 
+                icon={MapPin} 
+                label="GPS" 
+                status={gpsStatus === 'active' ? 'success' : gpsStatus === 'searching' ? 'warning' : 'danger'} 
+            />
+            <StatusIndicator 
+                icon={Shield} 
+                label="רשת" 
+                status={isConnected ? 'success' : 'danger'} 
+            />
+        </div>
+        {lastLocSync && (
+          <div className="text-[10px] font-black text-slate-600 uppercase tracking-widest">
+                סנכרון אחרון: {new Date(lastLocSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+            </div>
+        )}
+      </div>
+
+      {!isConnected && (
+        <div className="bg-danger text-white p-3 text-center text-[10px] font-black flex items-center justify-center gap-3 animate-pulse fixed top-0 w-full z-[100] shadow-2xl backdrop-blur-xl border-b border-white/10 tracking-widest uppercase">
+          <Loader2 size={16} className="animate-spin" /> חיבור נותק - מנסה להתחבר מחדש...
+        </div>
+      )}
+
+      {/* Modern Header for Driver */}
+      <header className="dashboard-panel border-slate-200 px-6 py-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sticky top-0 z-50 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4 w-full md:w-auto">
+          <button
+            onClick={() => setActiveTab('profile')}
+            title="פרופיל"
+            className="w-10 h-10 rounded-xl bg-primary-600/20 text-primary-400 flex items-center justify-center border border-primary-500/20 shadow-lg shadow-primary-900/40 hover:bg-primary-600/30 transition-all active:scale-90"
+          >
+            <Menu size={22} />
+          </button>
+          <div>
+             <h1 className="text-xl font-black tracking-tight text-slate-900 leading-tight">{driver.driverName || 'פורטל נהג'}</h1>
+            <p className="text-[10px] font-black text-primary-400 uppercase tracking-widest">{driver.serviceArea || 'אזור כללי'}</p>
+          </div>
+        </div>
+        <div className="text-2xl font-black italic text-accent drop-shadow-[0_0_10px_rgba(245,158,11,0.3)] tracking-tighter">1515</div>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="flex-1 overflow-y-auto w-full max-w-2xl mx-auto">
+
+        {activeTab === 'home' && (
+          <div className="p-6 space-y-8 animate-in fade-in duration-500">
+            {activeRide && (
+              <div 
+                onClick={() => navigate(`/complete-ride?orderId=${activeRide.orderId}&phone=${driver.phone}`)}
+                className="bg-gradient-to-r from-primary-600 to-indigo-600 p-6 rounded-[2.5rem] shadow-2xl shadow-primary-500/20 flex flex-col sm:flex-row sm:items-center justify-between border border-primary-400/20 cursor-pointer hover:scale-[1.02] active:scale-95 transition-all group overflow-hidden relative"
+              >
+                <div className="flex items-center gap-5 relative z-10">
+                  <div className="w-14 h-14 rounded-2xl bg-white/10 flex items-center justify-center text-white backdrop-blur-md border border-white/20 animate-pulse">
+                    <Zap size={28} />
+                  </div>
+                  <div>
+                    <p className="text-white font-black text-xl tracking-tight leading-none">נסיעה פעילה בביצוע</p>
+                    <p className="text-indigo-200 text-[10px] font-black uppercase tracking-widest mt-2 flex items-center gap-2">
+                       {activeRide.pickupAddress} <ChevronLeft size={10} /> 
+                    </p>
+                  </div>
+                </div>
+                <div className="bg-white text-indigo-600 px-6 py-3 rounded-2xl font-black text-xs shadow-xl relative z-10">
+                  נהל נסיעה
+                </div>
+                <div className="absolute -right-4 -bottom-4 w-32 h-32 bg-white/5 rounded-full blur-3xl group-hover:bg-white/10 transition-colors" />
+              </div>
+            )}
+
+            <div className={`p-5 rounded-2xl border transition-all duration-300 flex flex-col gap-4 ${isOnline ? 'bg-emerald-50/60 border-emerald-200 shadow-xs' : 'bg-slate-100 border-slate-200'}`}>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                <div className={`w-14 h-14 rounded-xl flex items-center justify-center transition-all ${isOnline ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-600 text-white'}`}>
+                  <Car size={28} strokeWidth={2.2} />
+                </div>
+                <div>
+                  <p className={`font-bold text-lg tracking-tight ${isOnline ? 'text-emerald-800' : 'text-slate-700'}`}>{isOnline ? 'מחובר וזמין' : 'במצב לא מקוון'}</p>
+                  <p className="text-xs font-semibold text-slate-500 mt-0.5">{isOnline ? 'מוכן לקבל נסיעות חדשות' : 'התחבר כדי לקבל עבודות'}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsOnline(!isOnline)}
+                className={`w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-sm transition-all shadow-xs ${isOnline ? 'bg-white text-slate-900 border border-slate-200 hover:bg-slate-50' : 'btn-accent'}`}
+              >
+                {isOnline ? 'צא ממצב מקוון' : 'התחבר עכשיו'}
+              </button>
+            </div>
+
+            <div className="relative rounded-2xl overflow-hidden shadow-sm h-64 border border-slate-200 bg-slate-100">
+                <DriverMap 
+                    pickupLat={location?.lat || 32.0853} 
+                    pickupLng={location?.lng || 34.7818} 
+                    className="h-full opacity-60 grayscale transition-all duration-1000" 
+                />
+                <PredictiveHeatmap active={isOnline} points={pendingRides.map(r => ({ lat: r.pickupLat, lng: r.pickupLng }))} />
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5 px-1 py-1">
+                <div className="p-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200"><Briefcase size={15} /></div>
+                <span className="font-bold text-slate-900 text-sm tracking-wide">אפ בי ווב בע"מ</span>
+                <button className="mr-auto inline-flex items-center gap-1.5 text-xs text-blue-700 hover:text-blue-900 transition-colors font-semibold">
+                  <Edit3 size={13} />
+                  ערוך
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                <DashboardTile icon={FileText} label={"הנפקת חשבונית"} onClick={() => {
+                  setActiveTab('finance');
+                  setToast({ message: 'עבור לטאב הכספים לצפייה בחשבוניות', type: 'success' });
+                }} />
+                <DashboardTile icon={Calendar} label={'דו"ח חודשי'} onClick={() => setActiveTab('finance')} />
+                <DashboardTile icon={Calendar} label={'דו"ח יומי'} onClick={() => setActiveTab('finance')} />
+                <DashboardTile icon={Download} label={"ייצוא קובץ CSV"} onClick={() => {
+                  if (!recentRides || recentRides.length === 0) {
+                    setToast({ message: 'אין נסיעות לייצוא', type: 'error' }); return;
+                  }
+                  const headers = ['מספר הזמנה', 'כתובת איסוף', 'יעד', 'מחיר', 'סטטוס', 'תאריך'];
+                  const rows = recentRides.map(r => [
+                    r.orderId, r.pickupAddress, r.destinationAddress,
+                    r.price, r.status, r.createdAt || ''
+                  ]);
+                  const csv = [headers, ...rows].map(row => row.map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(',')).join('\n');
+                  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url; a.download = `rides_${driver.driverName}_${new Date().toISOString().slice(0, 10)}.csv`;
+                  a.click(); URL.revokeObjectURL(url);
+                  setToast({ message: 'הקובץ הורד בהצלחה ✅', type: 'success' });
+                }} />
+                <DashboardTile icon={Calendar} label={'דו"ח חודשי מפורט'} onClick={() => setActiveTab('finance')} />
+                <DashboardTile icon={Send} label={'שלח דו"ח יומי'} onClick={async () => {
+                  setToast({ message: 'שולח דו"ח יומי... 📤', type: 'success' });
+                  const res = await sendToBackend('getDailyReport', {});
+                  setToast({ message: res.ok ? 'הדו"ח נשלח ✅' : (res.error || 'שגיאה בשליחה'), type: res.ok ? 'success' : 'error' });
+                }} />
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5 px-1 py-1">
+                <div className="p-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200"><UserCircle size={15} /></div>
+                <span className="font-bold text-slate-900 text-sm tracking-wide">{driver.driverName}</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                <DashboardTile icon={Car} label="המונית שלי" onClick={() => setActiveTab('profile')} highlight />
+                <DashboardTile icon={Edit3} label={"עדכון חשבונית"} onClick={() => setActiveTab('profile')} />
+                <DashboardTile icon={Bell} label={"האפליקציות שלי"} onClick={() => setActiveTab('dashboard')} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'support' && (
+          <div className="p-6 space-y-6 animate-in slide-in-from-left duration-300">
+            <div className="flex items-center gap-3 px-2 mb-2">
+              <div className="p-2.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 shadow-xs"><Headset size={20} /></div>
+              <h2 className="text-xl font-bold text-slate-900 tracking-tight">תמיכה</h2>
+            </div>
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-card space-y-4">
+              <a
+                href="https://wa.me/972549946953"
+                target="_blank"
+                rel="noreferrer"
+                className="btn-primary w-full text-base flex items-center justify-center gap-3"
+              >
+                <Phone size={18} />
+                צור קשר ב-WhatsApp
+              </a>
+              <a
+                href="tel:0549946953"
+                className="btn-outline w-full text-base flex items-center justify-center gap-3"
+              >
+                <Phone size={18} />
+                התקשר לתמיכה
+              </a>
+              <p className="text-xs text-slate-500 font-medium leading-relaxed pt-2">
+                צוות התמיכה שלנו זמין 24/7 למקרים דחופים, עזרה בנסיעות, עדכוני זמן אמת ופתרון בעיות.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'dashboard' && (
+          <div className="p-6 space-y-6 animate-in slide-in-from-left duration-300">
+            <div className="flex items-center gap-3 px-2">
+              <div className="p-2 rounded-xl bg-blue-50 text-blue-700 border border-blue-100"><BarChart size={20} /></div>
+              <h2 className="text-xl font-bold text-slate-900 tracking-tight">ביצועים היום</h2>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <StatCard icon={DollarSign} title="הכנסות היום" value={`₪${(stats.totalEarnings || 0).toLocaleString()}`} highlight />
+              <StatCard icon={List} title="נסיעות" value={stats.totalRides} />
+              <StatCard icon={Check} title="אחוז אישור" value={`${stats.completionRate}%`} />
+              <StatCard icon={Star} title="דירוג" value={(driver.averageRating || 0).toFixed(1)} />
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'queue' && (
+          <div className="p-6 min-h-full animate-in slide-in-from-left duration-300">
+            <div className="flex items-center justify-between mb-6 px-2">
+              <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 shadow-xs"><Bell size={22} /></div> נסיעות בתור
+              </h2>
+              <span className="text-xs font-bold text-blue-700 bg-blue-50 px-3.5 py-1.5 rounded-full border border-blue-200">
+                {pendingRides.length} זמינות
+              </span>
+            </div>
+
+            {pendingRides.length === 0 ? (
+                <div className="text-center p-12 bg-white rounded-2xl border border-dashed border-slate-200 shadow-xs mt-4">
+                    {firebaseQueueTimeout && (
+                        <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-bold">
+                            ⚠️ חיבור נתונים איטי — מציג נסיעות מגיבוי
+                        </div>
+                    )}
+                    <div className="w-16 h-16 rounded-full bg-slate-50 flex items-center justify-center mx-auto mb-4 border border-slate-100">
+                        <Clock size={32} className="text-slate-400" />
+                    </div>
+                    <p className="font-bold text-base text-slate-800">אין נסיעות ממתינות</p>
+                    <p className="text-xs mt-1 text-slate-500 font-medium">נסיעות חדשות יופיעו כאן אוטומטית</p>
+                </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4">
+                {pendingRides.map(ride => (
+                  <div key={ride.orderId} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-card hover:border-blue-400 transition-all group relative overflow-hidden">
+                    <div className="flex justify-between items-center mb-4">
+                      <div className="text-xs text-slate-500 font-bold uppercase tracking-wider">הזמנה #{ride.orderId}</div>
+                      <OrderBadge status={ride.status} />
+                    </div>
+                    <div className="mb-6 relative">
+                      <div className="absolute top-2 right-1.5 bottom-2 w-0.5 bg-slate-200 border-l border-dashed border-slate-300"></div>
+                      <div className="flex items-start gap-4 mb-3 relative z-10">
+                        <div className="w-3.5 h-3.5 rounded-full bg-emerald-500 ring-4 ring-emerald-100 mt-1 shrink-0"></div>
+                        <p className="font-bold text-slate-900 text-base leading-snug">{ride.pickupAddress}</p>
+                      </div>
+                      <div className="flex items-start gap-4 relative z-10">
+                        <div className="w-3.5 h-3.5 rounded-full bg-blue-600 ring-4 ring-blue-100 mt-1 shrink-0"></div>
+                        <p className="text-sm text-slate-600 font-medium">{ride.destinationAddress}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+                      <div className="text-3xl font-bold text-slate-900 tracking-tight">₪{ride.price}</div>
+                      <div className="w-52">
+                        {acceptingId === ride.orderId ? (
+                          <div className="h-12 bg-slate-100 rounded-xl flex items-center justify-center border border-slate-200">
+                            <Loader2 className="animate-spin text-blue-700" size={20} />
+                          </div>
+                        ) : (
+                          <LiquidSwipe 
+                            onAccept={() => handleAcceptRide(ride.orderId)}
+                            text="החלק לאישור"
+                            successText="מאושר!"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'rides' && (
+          <div className="p-6 animate-in slide-in-from-left duration-300">
+            <div className="flex items-center gap-3 px-2 mb-6 uppercase tracking-wider text-slate-500 font-semibold text-xs">
+              <Clock size={16} />
+              <h2 className="text-slate-800 text-sm font-bold">היסטוריית נסיעות</h2>
+            </div>
+            <div className="space-y-3">
+              {recentRides.map(ride => (
+                <div key={ride.orderId} onClick={() => navigate(`/complete-ride?orderId=${ride.orderId}&phone=${driver.phone}`)} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-blue-300 cursor-pointer transition-all active:scale-[0.99] group">
+                  <div className="flex justify-between items-center mb-3">
+                    <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">#{ride.orderId}</span>
+                    <OrderBadge status={ride.status} />
+                  </div>
+                  <div className="flex justify-between items-end">
+                    <div className="flex-1 pl-4">
+                      <p className="font-bold text-slate-900 text-base truncate mb-0.5 group-hover:text-blue-700 transition-colors">{ride.pickupAddress}</p>
+                      <p className="text-xs text-slate-500 truncate font-medium">{ride.destinationAddress}</p>
+                    </div>
+                    <span className="text-xl font-bold text-blue-700">₪{ride.price}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'finance' && (
+          <div className="p-6 space-y-6 animate-in slide-in-from-left duration-300">
+            <div className="flex items-center gap-3 px-2 mb-2 uppercase tracking-wider text-slate-500 font-semibold text-xs">
+              <TrendingUp size={16} />
+              <h2 className="text-slate-800 text-sm font-bold">סיכום כספים</h2>
+            </div>
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-card">
+              <div className="grid grid-cols-2 gap-6">
+                <div className="text-center space-y-1">
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">הכנסות היום</p>
+                  <p className="text-3xl font-bold text-blue-700 tracking-tight">₪{(stats.totalEarnings || 0).toLocaleString()}</p>
+                </div>
+                <div className="text-center space-y-1 border-r border-slate-200">
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">אחוז השלמה</p>
+                  <p className="text-3xl font-bold text-slate-900 tracking-tight">{stats.completionRate}%</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'profile' && (
+          <div className="p-6 animate-in slide-in-from-left duration-300">
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-card">
+              <div className="flex justify-between items-center mb-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-blue-50 flex items-center justify-center text-blue-700 border border-blue-100 shadow-xs">
+                    <User size={24} />
+                  </div>
+                  <h2 className="text-xl font-bold text-slate-900 tracking-tight">פרופיל אישי</h2>
+                </div>
+                <button onClick={() => setIsEditing(!isEditing)} className="text-blue-700 text-xs font-bold uppercase tracking-wider bg-blue-50 px-3.5 py-1.5 rounded-lg border border-blue-200 hover:bg-blue-100 transition-all">{isEditing ? 'ביטול' : 'עריכה'}</button>
+              </div>
+
+              {isEditing ? (
+                <div className="space-y-4">
+                  <EditField label="שם מלא" value={editForm.driverName} onChange={v => setEditForm({ ...editForm, driverName: v })} />
+                  <EditField label="אזור שירות" value={editForm.serviceArea} onChange={v => setEditForm({ ...editForm, serviceArea: v })} />
+                  <button onClick={handleSaveProfile} disabled={isSaving} className="btn-primary w-full py-3.5 rounded-xl text-base shadow-sm disabled:opacity-50 mt-2">
+                    {isSaving ? <Loader2 className="animate-spin mx-auto" /> : 'שמור שינויים'}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <InfoRow label="שם נהג" value={driver.driverName} />
+                  <InfoRow label="טלפון" value={driver.phone} />
+                  <InfoRow label="מספר מונית" value={driver.taxiPlateNumber} />
+                  <div className="flex justify-between items-center p-4 bg-amber-50 rounded-xl mt-6 border border-amber-200/80 shadow-xs">
+                    <div className="flex items-center gap-2.5 text-amber-800">
+                      <Star size={20} fill="currentColor" className="text-amber-500" />
+                      <span className="font-bold text-base">דירוג נהג</span>
+                    </div>
+                    <span className="text-2xl font-bold text-amber-800">{driver.averageRating?.toFixed(1) || '5.0'}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+            <button onClick={handleLogout} className="w-full mt-6 p-3.5 rounded-xl border border-red-200 bg-red-50 text-red-700 font-semibold text-xs flex items-center justify-center gap-2 hover:bg-red-100 transition-all active:scale-[0.99]">
+              <LogOut size={16} /> התנתקות מהמערכת
+            </button>
+          </div>
+        )}
+      </main>
+
+      {/* Bottom Navigation (Clean Institutional) */}
+      <nav className="fixed bottom-0 w-full bg-white/95 backdrop-blur-xl border-t border-slate-200 flex justify-around p-3 pb-safe z-50 shadow-lg">
+        <button onClick={() => setActiveTab('profile')} className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'profile' ? 'text-blue-700 font-bold' : 'text-slate-500 hover:text-slate-800'}`}>
+          <UserCircle size={24} strokeWidth={activeTab === 'profile' ? 2.5 : 2} />
+          <span className="text-[11px] font-semibold">פרופיל</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('support')}
+          className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'support' ? 'text-blue-700 font-bold' : 'text-slate-500 hover:text-slate-800'}`}
+        >
+          <Headset size={24} strokeWidth={activeTab === 'support' ? 2.5 : 2} />
+          <span className="text-[11px] font-semibold">עזרה</span>
+        </button>
+        <button onClick={() => setActiveTab('rides')} className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'rides' ? 'text-blue-700 font-bold' : 'text-slate-500 hover:text-slate-800'}`}>
+          <History size={24} strokeWidth={activeTab === 'rides' ? 2.5 : 2} />
+          <span className="text-[11px] font-semibold">היסטוריה</span>
+        </button>
+        <button onClick={() => setActiveTab('queue')} className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'queue' ? 'text-blue-700 font-bold' : 'text-slate-500 hover:text-slate-800'}`}>
+          <div className="relative">
+            <Bell size={24} strokeWidth={activeTab === 'queue' ? 2.5 : 2} />
+            {pendingRides.length > 0 && <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs">{pendingRides.length}</span>}
+          </div>
+          <span className="text-[11px] font-semibold">תור</span>
+        </button>
+        <button onClick={() => setActiveTab('home')} className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'home' ? 'text-blue-700 font-bold' : 'text-slate-500 hover:text-slate-800'}`}>
+          <Home size={24} strokeWidth={activeTab === 'home' ? 2.5 : 2} />
+          <span className="text-[11px] font-semibold">ראשי</span>
+        </button>
+      </nav>
+
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+    </div>
+  );
+};
+
+// Redesigned Dashboard Tile
+const DashboardTile: React.FC<{ icon: React.ElementType, label: string, onClick?: () => void, highlight?: boolean }> = ({ icon: Icon, label, onClick, highlight }) => (
+  <button
+    onClick={onClick}
+    className={`flex flex-col items-center justify-center p-4 rounded-2xl transition-all active:scale-[0.98] text-center gap-2.5 h-32 group relative overflow-hidden border shadow-sm ${highlight ? 'bg-blue-700 text-white border-blue-800 shadow-md' : 'bg-white border-slate-200 hover:border-blue-400 hover:bg-slate-50 text-slate-800'}`}
+  >
+    <div className={`${highlight ? 'text-white' : 'text-blue-700 group-hover:scale-105'} transition-all duration-300`}>
+      <Icon size={28} strokeWidth={highlight ? 2.5 : 2} />
+    </div>
+    <span className={`text-xs font-bold leading-tight block px-1 ${highlight ? 'text-white' : 'text-slate-800'}`}>{label}</span>
+  </button>
+);
+
+// Helper Components
+const StatCard: React.FC<{ icon: React.ElementType, title: string, value: string | number, highlight?: boolean }> = ({ icon: Icon, title, value, highlight }) => (
+  <div className={`p-5 rounded-2xl flex flex-col items-center gap-2 text-center transition-all bg-white border border-slate-200 shadow-card ${highlight ? 'border-blue-300 ring-1 ring-blue-500/20' : ''}`}>
+    <div className={`p-3 rounded-xl ${highlight ? 'bg-blue-700 text-white shadow-sm' : 'bg-blue-50 text-blue-700 border border-blue-100'}`}><Icon size={22} /></div>
+    <div>
+      <p className="text-xs font-semibold text-slate-500 uppercase mb-1 tracking-wider leading-none">{title}</p>
+      <p className={`text-2xl font-bold tracking-tight ${highlight ? 'text-blue-700' : 'text-slate-900'}`}>{value}</p>
+    </div>
+  </div>
+);
+
+const InfoRow: React.FC<{ label: string, value?: string | number }> = ({ label, value }) => (
+  <div className="flex items-center justify-between py-3.5 border-b border-slate-100 last:border-0 px-2 group">
+    <p className="text-xs font-semibold text-slate-500">{label}</p>
+    <p className="text-sm font-bold text-slate-900">{value || '-'}</p>
+  </div>
+);
+
+const EditField: React.FC<{ label: string, value?: string | number, onChange?: (val: string) => void, disabled?: boolean }> = ({ label, value, onChange, disabled }) => (
+  <div className="space-y-1.5">
+    <label className="block text-xs font-semibold text-slate-700 mr-1">{label}</label>
+    <input
+      type="text"
+      value={value || ''}
+      disabled={disabled}
+      onChange={e => onChange?.(e.target.value)}
+      className="w-full p-3 rounded-xl bg-white border border-slate-300 text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all font-medium text-sm shadow-xs"
+    />
+  </div>
+);
+
+const OrderBadge: React.FC<{ status: string }> = ({ status }) => {
+  const normalizedStatus = (status || '').toLowerCase();
+
+  const styles: Record<string, string> = {
+    completed: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    cancelled: 'bg-rose-50 text-rose-800 border-rose-200',
+    active: 'bg-blue-50 text-blue-800 border-blue-200',
+    on_route: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+    assigned: 'bg-blue-50 text-blue-800 border-blue-200',
+    confirmed: 'bg-blue-50 text-blue-800 border-blue-200',
+    arrived: 'bg-teal-50 text-teal-800 border-teal-200',
+    in_progress: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+    pending: 'bg-amber-50 text-amber-800 border-amber-200',
+    broadcasted: 'bg-amber-50 text-amber-800 border-amber-200',
+    waiting_approval: 'bg-amber-50 text-amber-800 border-amber-200',
+    paid: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  };
+
+  const labels: Record<string, string> = {
+    completed: 'בוצעה',
+    cancelled: 'בוטלה',
+    active: 'לקריאה',
+    on_route: 'בדרך',
+    assigned: 'נקבע נהג',
+    confirmed: 'אושרה',
+    arrived: 'הגיע',
+    in_progress: 'בביצוע',
+    pending: 'ממתין',
+    broadcasted: 'שודרה',
+    waiting_approval: 'ממתין לאישור',
+    paid: 'שולם',
+  };
+
+  return (
+    <span className={`px-3 py-1 text-xs font-semibold rounded-lg border shadow-xs ${styles[normalizedStatus] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+      {labels[normalizedStatus] || status}
+    </span>
+  );
+};

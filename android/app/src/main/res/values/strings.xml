@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Monitil</string>
+    <string name="title_activity_main">Monitil</string>
+    <string name="package_name">com.monitil.taxi</string>
+    <string name="custom_url_scheme">com.monitil.taxi</string>
+</resources>

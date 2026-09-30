@@ -1,0 +1,81 @@
+import React, { useState } from 'react';
+import { motion } from 'framer-motion';
+import { cn } from '../utils/ui';
+
+interface BiddingSliderProps {
+  basePrice: number;
+  onBidChange: (extra: number) => void;
+  className?: string;
+}
+
+export const BiddingSlider: React.FC<BiddingSliderProps> = ({
+  basePrice,
+  onBidChange,
+  className
+}) => {
+  const steps = [0, 5, 10, 20];
+  const [selectedStep, setSelectedStep] = useState(0);
+
+  const handleSelect = (val: number) => {
+    setSelectedStep(val);
+    onBidChange(val);
+  };
+
+  return (
+    <div className={cn("p-4 bg-slate-50 border border-slate-200 rounded-3xl", className)}>
+      <div className="flex justify-between items-end mb-6" dir="rtl">
+        <div>
+          <h3 className="font-bold text-slate-800 tracking-wide text-lg">תמריץ עידוד מיוחד</h3>
+          <p className="text-xs text-slate-500 font-medium">הקפץ את הנסיעה לראש התור</p>
+        </div>
+        <div className="text-left" dir="ltr">
+          <span className="text-[10px] text-slate-400 font-bold block mb-[-4px]">סה״כ</span>
+          <span className="text-3xl font-black text-primary-600 block leading-none">₪{basePrice + selectedStep}</span>
+        </div>
+      </div>
+
+      <div className="relative flex justify-between items-center px-4 py-2" dir="rtl">
+        {/* Background Track */}
+        <div className="absolute left-4 right-4 h-3 bg-slate-200 rounded-full top-1/2 -translate-y-1/2 shadow-inner" />
+        
+        {/* Active Fill Track */}
+        <motion.div 
+          className="absolute right-4 h-3 bg-gradient-to-l from-primary-400 to-primary-600 rounded-full top-1/2 -translate-y-1/2 shadow-[0_0_10px_theme(colors.primary.400)] text-transparent"
+          initial={false}
+          animate={{ width: `calc(${(steps.indexOf(selectedStep) / (steps.length - 1)) * 100}% - 0%)` }}
+          transition={{ type: "spring", stiffness: 400, damping: 30 }}
+        />
+
+        {steps.map((val) => {
+          const isActive = val <= selectedStep;
+          const isSelected = val === selectedStep;
+          return (
+            <button
+              key={val}
+              onClick={() => handleSelect(val)}
+              className="relative z-10 flex flex-col items-center group touch-none outline-none focus:outline-none"
+            >
+              <motion.div 
+                className={cn(
+                  "w-10 h-10 rounded-full flex items-center justify-center transition-colors bg-white shadow-md relative",
+                  isSelected ? "border-0 shadow-[0_4px_20px_theme(colors.primary.500)] bg-primary-50" : 
+                  isActive ? "border-4 border-primary-500" : "border-4 border-slate-300 active:scale-95"
+                )}
+                animate={{ scale: isSelected ? 1.3 : 1 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 25 }}
+              >
+                {isSelected && <div className="absolute inset-0 bg-primary-500 opacity-20 rounded-full animate-ping"></div>}
+                <span className={cn(
+                  "text-xs font-black relative z-20", 
+                  isSelected ? "text-primary-700 text-sm" : isActive ? "text-primary-600" : "text-slate-400"
+                )}>
+                  {val === 0 ? 'ללא' : `+${val}`}
+                </span>
+              </motion.div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
