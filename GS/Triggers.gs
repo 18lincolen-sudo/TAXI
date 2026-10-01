@@ -73,10 +73,16 @@ const TriggersService = {
         .everyDays(1)
         .create();
 
-            // 7b. Retry failed WhatsApp notifications (Every 10 mins, not just nightly)
+      // 7b. Retry failed WhatsApp notifications (Every 10 mins, not just nightly)
       ScriptApp.newTrigger('retryFailedNotifications')
         .timeBased()
         .everyMinutes(10)
+        .create();
+
+      // 7c. Check and escalate failed notifications (Every 5 mins)
+      ScriptApp.newTrigger('checkAndEscalateFailedNotifications')
+        .timeBased()
+        .everyMinutes(5)
         .create();
 
       // [NEW] Firebase Backup (Nightly 04:30)

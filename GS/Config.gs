@@ -19,6 +19,7 @@ const OrderStatus = {
   IN_PROGRESS: 'in_progress',
   COMPLETED: 'completed',
   CANCELLED: 'cancelled',
+  NOTIFICATION_FAILED: 'notification_failed',
   CONFIRMED: 'assigned', // ALIAS: Mapped to assigned for stats compatibility
   ON_ROUTE: 'on_route' // ALIAS: Mapped to in_progress for stats compatibility
 };
@@ -354,8 +355,9 @@ const StateMachine = {
    * Allowed transitions for each order status.
    */
    transitions: {
-    [OrderStatus.PENDING]:          [OrderStatus.BROADCASTED, OrderStatus.ASSIGNED, OrderStatus.CANCELLED],
-    [OrderStatus.BROADCASTED]:      [OrderStatus.ASSIGNED, OrderStatus.CANCELLED],
+    [OrderStatus.PENDING]:          [OrderStatus.BROADCASTED, OrderStatus.ASSIGNED, OrderStatus.CANCELLED, OrderStatus.NOTIFICATION_FAILED],
+    [OrderStatus.BROADCASTED]:      [OrderStatus.ASSIGNED, OrderStatus.CANCELLED, OrderStatus.NOTIFICATION_FAILED],
+    [OrderStatus.NOTIFICATION_FAILED]: [OrderStatus.PENDING, OrderStatus.BROADCASTED, OrderStatus.ASSIGNED, OrderStatus.CANCELLED],
     // [FIX] ASSIGNED can now go to ARRIVED (driver arrives at pickup) OR WAITING_APPROVAL (driver marks payment)
     [OrderStatus.ASSIGNED]:         [OrderStatus.ARRIVED, OrderStatus.WAITING_APPROVAL, OrderStatus.IN_PROGRESS, OrderStatus.CANCELLED],
     // [FIX] ARRIVED → IN_PROGRESS when driver starts the ride (was missing: ARRIVED was previously unreachable)

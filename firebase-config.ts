@@ -11,28 +11,49 @@
  */
 
 // Replace these values with your Firebase project configuration
-// Replace these values with your Firebase project configuration
+const defaultProjectId = 'taxibot-ce8d1';
+const defaultDatabaseURL = 'https://taxibot-ce8d1-default-rtdb.europe-west1.firebasedatabase.app';
+
 export const firebaseConfig = {
-    apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-    databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL,
-    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-    messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-    appId: import.meta.env.VITE_FIREBASE_APP_ID,
-    measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
+    apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
+    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || `${defaultProjectId}.firebaseapp.com`,
+    databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL || defaultDatabaseURL,
+    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || defaultProjectId,
+    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || `${defaultProjectId}.firebasestorage.app`,
+    messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+    appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
+    measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || ''
 };
 
 // VAPID Key for Push Notifications (Cloud Messaging > Web Push certificates)
-export const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY;
+export const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY || '';
 
-import { initializeApp } from "firebase/app";
-import { getDatabase } from "firebase/database";
-import { getAuth, signInWithCustomToken } from "firebase/auth";
+import { initializeApp, getApps, getApp } from "firebase/app";
+import { getDatabase, Database } from "firebase/database";
+import { getAuth, signInWithCustomToken, Auth } from "firebase/auth";
 
-const app = initializeApp(firebaseConfig);
-export const db = getDatabase(app);
-export const auth = getAuth(app);
+let app: any;
+let db: Database;
+let auth: Auth;
+
+try {
+    app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    db = getDatabase(app);
+    auth = getAuth(app);
+} catch (e) {
+    console.warn("⚠️ [Firebase] Primary initialization failed:", e);
+    try {
+        app = initializeApp({ projectId: defaultProjectId, databaseURL: defaultDatabaseURL }, 'fallback-app');
+        db = getDatabase(app);
+        auth = getAuth(app);
+    } catch (fallbackError) {
+        console.error("⚠️ [Firebase] Fallback initialization failed:", fallbackError);
+        db = {} as Database;
+        auth = {} as Auth;
+    }
+}
+
+export { app, db, auth };
 
 export const authenticateFirebase = async (customToken: string): Promise<boolean> => {
     try {

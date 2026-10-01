@@ -40,8 +40,9 @@ export const AcceptRide: React.FC = () => {
             setErrorMessage('מספר הזמנה חסר בקישור.');
             return;
         }
+        const initialPhone = searchParams.get('phone') || localStorage.getItem('driver_phone') || '';
         identifyUser();
-        fetchOffer();
+        fetchOffer(initialPhone);
     }, [orderId]);
 
     const fetchOffer = async (overridePhone?: string) => {

@@ -190,6 +190,7 @@ export const compareIds = (id1: any, id2: any): boolean => {
 export interface SendOptions {
   raw?: boolean;
   token?: string;
+  isRetry?: boolean;
 }
 
 /**
@@ -251,7 +252,7 @@ export const sendToBackend = async <T>(
     if (!response.ok) {
       const err = `שגיאת שרת (${response.status})`;
       if (response.status >= 500) sendToTelegram(`כשל שרת (HTTP ${response.status}) בפעולה: ${action}`);
-      return { ok: false, error: err };
+      return { ok: false, error: err, error_code: `HTTP_${response.status}` };
     }
 
     const text = await response.text();
@@ -259,31 +260,39 @@ export const sendToBackend = async <T>(
       const data = JSON.parse(text);
       const result = isRaw ? data : normalizeResponseKeys(data);
 
-      if (!result.ok && result.error && String(result.error).toLowerCase().includes('unauthorized') && !_isRefreshingToken) {
-        const adminToken = localStorage.getItem('taxi_auth_token');
-        if (adminToken) {
-          _isRefreshingToken = true;
-          _refreshPromise = (async () => {
-            try {
-              const refreshRes = await sendToBackend<{ token: string }>('refreshAdminToken', {}, { token: adminToken });
-              if (refreshRes.ok && refreshRes.data?.token) {
-                localStorage.setItem('taxi_auth_token', refreshRes.data.token);
-                return refreshRes.data.token;
+      const isRetry = typeof options === 'object' && !!options.isRetry;
+      if (!result.ok && result.error && String(result.error).toLowerCase().includes('unauthorized') && !isRetry) {
+        if (_refreshPromise) {
+          const newToken = await _refreshPromise;
+          if (newToken) {
+            const nextOpts: SendOptions = typeof options === 'object' ? { ...options, token: newToken, isRetry: true } : { token: newToken, isRetry: true, raw: options };
+            return sendToBackend<T>(action, payload, nextOpts);
+          }
+        } else {
+          const adminToken = localStorage.getItem('taxi_auth_token');
+          if (adminToken) {
+            _refreshPromise = (async () => {
+              try {
+                const refreshRes = await sendToBackend<{ token: string }>('refreshAdminToken', {}, { token: adminToken, isRetry: true });
+                if (refreshRes.ok && refreshRes.data?.token) {
+                  localStorage.setItem('taxi_auth_token', refreshRes.data.token);
+                  return refreshRes.data.token;
+                }
+              } catch (e) {
+                console.error('Token refresh failed:', e);
               }
-            } catch (e) {
-              console.error('Token refresh failed:', e);
-            }
-            return null;
-          })();
+              return null;
+            })();
 
-          try {
-            const newToken = await _refreshPromise;
-            if (newToken) {
-              return sendToBackend<T>(action, payload, options);
+            try {
+              const newToken = await _refreshPromise;
+              if (newToken) {
+                const nextOpts: SendOptions = typeof options === 'object' ? { ...options, token: newToken, isRetry: true } : { token: newToken, isRetry: true, raw: options };
+                return sendToBackend<T>(action, payload, nextOpts);
+              }
+            } finally {
+              _refreshPromise = null;
             }
-          } finally {
-            _isRefreshingToken = false;
-            _refreshPromise = null;
           }
         }
       }
@@ -301,9 +310,9 @@ export const sendToBackend = async <T>(
     } catch (e) {
       if (text.includes('<!DOCTYPE html>') || text.includes('<html')) {
         sendToTelegram(`🔥 שרת גוגל עמוס/כשל (HTML Error Response)`);
-        return { ok: false, error: 'השרת עמוס מדי כרגע, אנא נסה שוב בעוד מספר רגעים.' };
+        return { ok: false, error: 'השרת עמוס מדי כרגע, אנא נסה שוב בעוד מספר רגעים.', error_code: 'SERVER_BUSY_HTML' };
       }
-      return { ok: false, error: 'תגובה לא תקינה מהשרת' };
+      return { ok: false, error: 'תגובה לא תקינה מהשרת', error_code: 'PARSE_ERROR' };
     }
   } catch (error: any) {
     if (error.name === 'TimeoutError' || error.name === 'AbortError' || error.message === 'TIMEOUT') {

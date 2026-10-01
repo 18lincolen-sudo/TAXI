@@ -487,8 +487,8 @@ const OrderService = {
              destination_address: order.destination_address,
              pickupLat: order.pickup_lat || order.pickuplat,
              pickupLng: order.pickup_lng || order.pickuplng,
-             destLat: order.dest_lat || order.destlat,
-             destLng: order.dest_lng || order.destlng,
+             destLat: order.destination_lat || order.destinationlat || order.dest_lat || order.destlat,
+             destLng: order.destination_lng || order.destinationlng || order.dest_lng || order.destlng,
              google_maps_api_key: settings['GOOGLE_MAPS_API_KEY'] || '',
              passengers: order.passengers,
              luggage: order.luggage,
@@ -962,7 +962,7 @@ const OrderService = {
       const driverIdIdx = headers.indexOf('driver_id');
       const currentDriverId = (driverIdIdx > -1) ? data[rowIndex-1][driverIdIdx] : '';
       
-      const allowedStatuses = [OrderStatus.PENDING, OrderStatus.BROADCASTED];
+      const allowedStatuses = [OrderStatus.PENDING, OrderStatus.BROADCASTED, OrderStatus.NOTIFICATION_FAILED];
       
       if (!allowedStatuses.includes(normStatus)) {
            // Idempotency: If already assigned to ME, return success
@@ -1085,30 +1085,35 @@ const OrderService = {
         if (ref) freshDriver = ref;
       } catch (e) { /* use passed driver */ }
 
-      // [SYNC-003 FIX] Move lock release to AFTER notification to prevent race condition
+      // [FLOW-03 / BUG-01 FIX] Release database lock BEFORE slow network notification calls
+      try { lock.releaseLock(); } catch (e) { /* ignore */ }
+
       try {
           // 1. Notify Driver (Private)
-          const assignRes = NotificationService._sendWithRetry(
-              'sendDriverAssignment',
-              () => NotificationService.sendDriverAssignment(freshDriver, mappedOrder, settings),
-              3,
-              400
-          );
-
-          // Release lock ONLY after notification attempt is complete
-          try { lock.releaseLock(); } catch (e) { /* ignore */ }
+          let assignRes;
+          try {
+              assignRes = NotificationService._sendWithRetry(
+                  'sendDriverAssignment',
+                  () => NotificationService.sendDriverAssignment(freshDriver, mappedOrder, settings),
+                  3,
+                  400
+              );
+          } catch (notifErr) {
+              assignRes = { ok: false, error: notifErr.toString() };
+          }
           
-          if (!assignRes.ok) {
-              Utils.log("ERROR", "Driver Assignment Notification Failed - REVERTING ORDER", { orderId, error: assignRes.error });
+          if (!assignRes || !assignRes.ok) {
+              const errDetail = (assignRes && assignRes.error) ? assignRes.error : 'Unknown error';
+              Utils.log("ERROR", "Driver Assignment Notification Failed - REVERTING ORDER", { orderId, error: errDetail });
               
                // REVERT (Requires NEW LOCK)
                const revertLock = LockService.getScriptLock();
                try {
                    if (revertLock.tryLock(10000)) {
-                       // [FIX H03] Double-check order hasn't been reassigned since we released the main lock
+                       // [FIX H03 / BUG-03] Double-check order hasn't been reassigned since we released the main lock
                        const currentOrder = Utils.getDataMap(Schema.Sheets.ORDERS, 'order_id').get(orderId);
                        const stillOurs = currentOrder &&
-                           String(currentOrder.driver_id || '') === String(driver.driver_id || driverId || '') &&
+                           String(currentOrder.driver_id || '') === String(driver.driver_id || '') &&
                            String(currentOrder.status || '') === String(OrderStatus.ASSIGNED);
 
                        if (stillOurs) {
@@ -1163,7 +1168,7 @@ const OrderService = {
         Utils.log("ERROR", "AssignDriver Critical Fail", { error: e.toString() });
         return Utils.error(e.toString());
     } finally {
-      lock.releaseLock();
+      try { lock.releaseLock(); } catch (e) { /* ignore if already released */ }
     }
   },
 
@@ -1189,7 +1194,7 @@ const OrderService = {
              driver_id: '',
              driver_phone: ''
          }
-     });
+     }, settings);
 
     // 2. Notify Groups Again (Re-broadcast)
     // We reconstruct the notification payload
@@ -1319,7 +1324,8 @@ const OrderService = {
                       const diffMins = (now.getTime() - updatedAt.getTime()) / 60000;
                       // [FIX H01] Increased from 5 → 15 minutes to give admin time to approve payment
                       if (diffMins >= 15) {
-                          updates.push({ rowIndex: row._rowIndex, orderId: row.orderid, driverPhone: row.driverphone });
+                          const cleanOrderId = String(row.orderid || row.order_id || '').trim();
+                          updates.push({ rowIndex: row._rowIndex, orderId: cleanOrderId, driverPhone: row.driverphone || row.driver_phone });
                       }
                   }
               }
@@ -1751,12 +1757,11 @@ const OrderService = {
       const paymentCompleted = livePaymentStatus.toLowerCase().trim();
       Utils.log("INFO", "PaymentCheckDebug", { orderId, livePaymentStatus, paymentCompleted });
 
-      // [FIX] Strict linear flow: Only allow completing if IN_PROGRESS
-      // This prevents completing a ride before it even starts.
+      // [FIX] Strict linear flow: Only allow completing if IN_PROGRESS, ON_ROUTE, or PAID
       const normStatus = Utils.normalizeStatus(order.status);
-      if (normStatus !== OrderStatus.IN_PROGRESS && normStatus !== OrderStatus.ON_ROUTE) {
+      if (normStatus !== OrderStatus.IN_PROGRESS && normStatus !== OrderStatus.ON_ROUTE && normStatus !== OrderStatus.PAID) {
           // Allow internal override or simple error
-          return Utils.error(`לא ניתן לסיים נסיעה בסטטוס: ${order.status}. הסטטוס חייב להיות בתהליך (in_progress).`);
+          return Utils.error(`לא ניתן לסיים נסיעה בסטטוס: ${order.status}. הסטטוס חייב להיות בתהליך (in_progress) או שולם (paid).`);
       }
 
       // [FIX ISSUE #10] Better payment status clarity
@@ -2080,8 +2085,8 @@ const OrderService = {
               Utils.log("WARN", "retryFailedNotifications: Escalating order", { orderId, retryCount });
               // Don't keep retrying — escalate to admin and mark as escalated
               try {
-                BotService.sendAdminAlert(
-                  `🚨 *ESKALATION: Order ${orderId} stuck in NOTIFICATION_FAILED*\n\n` +
+                NotificationService.sendAdminAlert(
+                  `🚨 *ESCALATION: Order ${orderId} stuck in NOTIFICATION_FAILED*\n\n` +
                   `ההזמנה תקועה במצב כשל התראה כבר ${retryCount} ניסיונות.\n` +
                   `יש לבדוק ידנית את תקינות ה-Bridge (WhatsApp/Telegram).`,
                   settings
