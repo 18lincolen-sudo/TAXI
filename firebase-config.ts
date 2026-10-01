@@ -36,24 +36,45 @@ let app: any;
 let db: Database;
 let auth: Auth;
 
+// --- App & RTDB initialisation ---
+// Keep DB and Auth separate: RTDB works without an apiKey (anonymous access),
+// but getAuth() throws auth/invalid-api-key when apiKey is empty.
 try {
     app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-    db = getDatabase(app);
-    auth = getAuth(app);
 } catch (e) {
-    console.warn("⚠️ [Firebase] Primary initialization failed:", e);
+    console.warn("⚠️ [Firebase] initializeApp failed, using fallback app:", e);
     try {
-        app = initializeApp({ projectId: defaultProjectId, databaseURL: defaultDatabaseURL }, 'fallback-app');
-        db = getDatabase(app);
-        auth = getAuth(app);
-    } catch (fallbackError) {
-        console.error("⚠️ [Firebase] Fallback initialization failed:", fallbackError);
-        db = {} as Database;
-        auth = {} as Auth;
+        // Named fallback so we never clash with a '[DEFAULT]' app created elsewhere
+        app = getApps().find(a => a.name === 'fallback-app') ||
+              initializeApp({ projectId: defaultProjectId, databaseURL: defaultDatabaseURL }, 'fallback-app');
+    } catch (fe) {
+        console.error("⚠️ [Firebase] Fallback initializeApp also failed:", fe);
+        app = null;
     }
 }
 
+// RTDB – never assign a plain {} stub; if we can't get a real Database, keep it undefined
+// and guard every consumer with isDbReady()
+try {
+    db = app ? getDatabase(app) : (null as unknown as Database);
+} catch (e) {
+    console.error("⚠️ [Firebase] getDatabase failed:", e);
+    db = null as unknown as Database;
+}
+
+// Auth – allowed to fail when apiKey is absent (driver app doesn't require auth)
+try {
+    auth = app ? getAuth(app) : (null as unknown as Auth);
+} catch (e) {
+    console.warn("⚠️ [Firebase] getAuth failed (apiKey missing?). Auth disabled:", (e as any)?.message || e);
+    auth = null as unknown as Auth;
+}
+
 export { app, db, auth };
+
+/** Returns true only when the Realtime Database was initialised successfully. */
+export const isDbReady = (): boolean =>
+    db != null && typeof (db as any)._checkNotDeleted === 'function';
 
 export const authenticateFirebase = async (customToken: string): Promise<boolean> => {
     try {

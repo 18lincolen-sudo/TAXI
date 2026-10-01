@@ -2,8 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { sendToBackend, markPaymentCompleted, toCamelCase } from '../services/adminApi';
-import { db } from '../firebase-config';
-import { ref, onValue } from 'firebase/database';
+import { listenToOrder } from '../services/firebase';
 import { Toast } from '../components/Toast';
 import {
     CheckCircle,
@@ -204,17 +203,10 @@ export const PaymentPortal: React.FC = () => {
         schedulePoll();
 
         // FIREBASE LISTENER: Replaces polling for instant updates and avoids "Order not found" race conditions
-        // [FIX] Sanitize ID – remove TAXI- prefix if present to match backend keys
-        const cleanId = String(orderId).toUpperCase().replace(/^TAXI-/, '');
-        const orderRef = ref(db, `active_orders/${cleanId}`);
-        const unsubscribe = onValue(orderRef, (snapshot) => {
-            const rawData = snapshot.val();
-            if (rawData) {
-                const data = toCamelCase(rawData);
-                // Check payment status from Firebase
-                // It might be stored as boolean OR string 'TRUE'/'FALSE'/'WAITING_APPROVAL'
-                const rawStatus = String(data.paymentCompleted || data.paymentStatus || '').toLowerCase();
-                const isPaid = (data.paymentCompleted === true || rawStatus === 'true' || rawStatus === 'yes');
+        const unsubscribe = listenToOrder(orderId, (order) => {
+            if (order) {
+                const rawStatus = String(order.paymentCompleted || (order as any).paymentStatus || '').toLowerCase();
+                const isPaid = (order.paymentCompleted === true || rawStatus === 'true' || rawStatus === 'yes');
 
                 if (isPaid) {
                     setStatus('success');
@@ -225,22 +217,21 @@ export const PaymentPortal: React.FC = () => {
             }
         });
 
-        // Auto-redirect to complete-ride page after 2 seconds on success
-        useEffect(() => {
-            if (status === 'success' && orderId) {
-                const timer = setTimeout(() => {
-                    navigate(`/ride/${orderId}?phone=${activePhone}&paymentReported=true`);
-                }, 2000);
-                return () => clearTimeout(timer);
-            }
-        }, [status, orderId, activePhone, navigate]);
-
         return () => {
             clearTimeout(timeoutId);
             unsubscribe();
         };
-
     }, [orderId, phone, searchParams, status, activePhone, navigate]);
+
+    // Auto-redirect to complete-ride page after 2 seconds on success
+    useEffect(() => {
+        if (status === 'success' && orderId) {
+            const timer = setTimeout(() => {
+                navigate(`/ride/${orderId}?phone=${activePhone}&paymentReported=true`);
+            }, 2000);
+            return () => clearTimeout(timer);
+        }
+    }, [status, orderId, activePhone, navigate]);
 
     const getPaypalLink = () => {
         if (!paymentData) return '#';

@@ -1,7 +1,16 @@
-import { db } from '../firebase-config';
+import { db, isDbReady } from '../firebase-config';
 import { ref, onValue, off, set, update, get, DataSnapshot, query, limitToLast, orderByChild, startAt, endAt } from "firebase/database";
 import { Order, Driver } from '../types';
 import { normalizeResponseKeys as toCamelCase } from '../utils/apiUtils';
+
+/** Short-circuit guard – returns true if db is not ready so callers can bail early. */
+const noDb = (): boolean => {
+    if (!isDbReady()) {
+        console.warn('[Firebase] Database not initialised – check VITE_FIREBASE_API_KEY in .env');
+        return true;
+    }
+    return false;
+};
 
 /**
  * Listen to a specific order updates in real-time
@@ -10,7 +19,7 @@ import { normalizeResponseKeys as toCamelCase } from '../utils/apiUtils';
  * @returns Unsubscribe function
  */
 export const listenToOrder = (orderId: string, callback: (data: Order | null) => void) => {
-    if (!orderId) return () => { };
+    if (!orderId || noDb()) return () => { };
 
     // [FIX] Sanitize ID – remove TAXI- prefix if present to match backend keys
     const cleanId = String(orderId).trim().toUpperCase().replace(/^TAXI-/, '');
@@ -39,6 +48,7 @@ export const listenToOrder = (orderId: string, callback: (data: Order | null) =>
  * [OPTIMIZATION] Using limitToLast to prevent fetching gigabytes of historical active data if backend fails to purge.
  */
 export const listenToActiveOrders = (callback: (orders: Order[]) => void) => {
+    if (noDb()) return () => { };
     const activeQuery = query(ref(db, 'active_orders'), limitToLast(200));
 
     const listener = (snapshot: DataSnapshot) => {
@@ -65,6 +75,7 @@ export const listenToActiveOrders = (callback: (orders: Order[]) => void) => {
  * Listen to Driver status (for Dashboard Map)
  */
 export const listenToDrivers = (callback: (drivers: Driver[]) => void) => {
+    if (noDb()) return () => { };
     const driversRef = ref(db, 'drivers');
 
     const listener = (snapshot: DataSnapshot) => {
@@ -86,6 +97,7 @@ export const listenToDrivers = (callback: (drivers: Driver[]) => void) => {
  * Fetch a single snapshot of an order
  */
 export const getOrderSnapshot = async (orderId: string): Promise<Order | null> => {
+    if (noDb()) return null;
     try {
         const cleanId = String(orderId).trim().toUpperCase().replace(/^TAXI-/, '');
         const snapshot = await get(ref(db, `active_orders/${cleanId}`));
@@ -100,7 +112,7 @@ export const getOrderSnapshot = async (orderId: string): Promise<Order | null> =
  * Direct update to Firebase (used for Driver Location throttling)
  */
 export const updateDriverLocationDirect = async (driverId: string, lat: number, lng: number, heading?: number) => {
-    if (!driverId) return;
+    if (!driverId || noDb()) return;
     const updates: any = {};
     updates[`drivers/${driverId}/location`] = {
         lat,
@@ -121,6 +133,7 @@ export const updateDriverLocationDirect = async (driverId: string, lat: number, 
  * Listen to System Health (Bridge Status)
  */
 export const listenToSystemHealth = (callback: (status: { online: boolean, last_heartbeat?: string }) => void) => {
+    if (noDb()) return () => { callback({ online: false }); };
     const healthRef = ref(db, 'system/health');
 
     const listener = (snapshot: DataSnapshot) => {
@@ -140,7 +153,7 @@ export const listenToSystemHealth = (callback: (status: { online: boolean, last_
  * Listen to Driver Notifications
  */
 export const listenToNotifications = (driverId: string, callback: (notifications: any[]) => void) => {
-    if (!driverId) return () => { };
+    if (!driverId || noDb()) return () => { };
     const notifRef = ref(db, `notifications/${driverId}`);
 
     // Listen to changes (using onValue for simplicity)
@@ -167,6 +180,7 @@ export const listenToNotifications = (driverId: string, callback: (notifications
  * Listen to Connection Status (.info/connected)
  */
 export const listenToConnectionStatus = (callback: (connected: boolean) => void) => {
+    if (noDb()) return () => { callback(false); };
     const connectedRef = ref(db, '.info/connected');
     const listener = (snap: DataSnapshot) => {
         const connected = !!snap.val();
@@ -186,7 +200,7 @@ export const listenToConnectionStatus = (callback: (connected: boolean) => void)
  * [GETT-Level Quality] Essential for background tracking visibility
  */
 export const updateDriverStatus = async (driverId: string, isOnline: boolean, location?: { lat: number, lng: number }) => {
-    if (!driverId) return;
+    if (!driverId || noDb()) return;
     const updates: any = {};
     updates[`drivers/${driverId}/online`] = isOnline;
     updates[`drivers/${driverId}/last_heartbeat`] = Date.now();
@@ -208,7 +222,7 @@ export const updateDriverStatus = async (driverId: string, isOnline: boolean, lo
 };
 
 export const updateOrderDriverLocation = async (orderId: string, location: { lat: number; lng: number; heading?: number }, driverId?: string) => {
-    if (!orderId) return;
+    if (!orderId || noDb()) return;
     try {
         // Remove TAXI- prefix if present
         const cleanId = String(orderId).toUpperCase().replace(/^TAXI-/, '');
@@ -237,7 +251,7 @@ export const updateOrderDriverLocation = async (orderId: string, location: { lat
  * Listen to real-time message exchange logs for a specific order
  */
 export const listenToOrderMessages = (orderId: string, callback: (messages: Record<string, any>) => void) => {
-    if (!orderId) return () => { };
+    if (!orderId || noDb()) return () => { };
     const messagesRef = ref(db, `order_messages/${orderId}`);
 
     const listener = (snapshot: DataSnapshot) => {
@@ -252,6 +266,7 @@ export const listenToOrderMessages = (orderId: string, callback: (messages: Reco
  * Listen to all recent order message statuses
  */
 export const listenToAllOrderMessages = (callback: (messages: Record<string, any>) => void) => {
+    if (noDb()) return () => { };
     // [FIX IMP-007] Added limitToLast(50) to prevent reading unbounded data.
     // As orders accumulate, this node would grow to MBs without this limit.
     const messagesRef = query(ref(db, 'order_messages'), limitToLast(50));
@@ -269,6 +284,7 @@ export const listenToAllOrderMessages = (callback: (messages: Record<string, any
  * Listen to global system statistics (Revenue, Counts)
  */
 export const listenToStats = (callback: (stats: any) => void) => {
+    if (noDb()) return () => { };
     const systemStatsRef = ref(db, 'system/stats');
     const dashboardStatsRef = ref(db, 'dashboard_stats');
     let latestSystemStats: any = null;
@@ -305,6 +321,7 @@ export const listenToStats = (callback: (stats: any) => void) => {
  * Listen to system settings (public ones)
  */
 export const listenToSettings = (callback: (settings: any) => void) => {
+    if (noDb()) return () => { };
     const settingsRef = ref(db, 'settings');
     const listener = (snapshot: DataSnapshot) => {
         const val = snapshot.val();
@@ -320,6 +337,7 @@ export const listenToSettings = (callback: (settings: any) => void) => {
  * can show a refresh hint instead of silent empty queue.
  */
 export const listenToPendingRides = (callback: (rides: any[]) => void, onTimeout?: () => void) => {
+    if (noDb()) return () => { };
     // Use a simpler query without range constraints that need an index
     // Filter pending/broadcasted on the client side
     const ordersRef = query(
@@ -365,7 +383,7 @@ export const listenToPendingRides = (callback: (rides: any[]) => void, onTimeout
  * Used for auto-redirecting to the ride management view
  */
 export const listenToActiveRideForDriver = (driverPhone: string, callback: (order: Order | null) => void) => {
-    if (!driverPhone) return () => { };
+    if (!driverPhone || noDb()) return () => { };
     
     // We listen to all active orders and filter locally for simplicity and speed
     // as the active_orders list is small (limit 200)
@@ -390,3 +408,18 @@ export const listenToActiveRideForDriver = (driverPhone: string, callback: (orde
     onValue(activeQuery, listener);
     return () => off(activeQuery, 'value', listener);
 };
+
+/**
+ * Listen to passenger live locations
+ */
+export const listenToPassengerLocations = (callback: (locations: Record<string, any>) => void) => {
+    if (noDb()) return () => { };
+    const passengersRef = ref(db, 'passenger_locations');
+    const listener = (snapshot: DataSnapshot) => {
+        const val = snapshot.val();
+        if (val) callback(val);
+    };
+    onValue(passengersRef, listener);
+    return () => off(passengersRef, 'value', listener);
+};
+

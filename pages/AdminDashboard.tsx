@@ -52,8 +52,8 @@ const CreateOrderModal = React.lazy(() => import('../components/CreateOrderModal
 const OrderDetailsModal = React.lazy(() => import('../components/OrderDetailsModal').then(m => ({ default: m.OrderDetailsModal })));
 
 
-import { db } from '../firebase-config';
-import { ref, onValue, off } from 'firebase/database';
+
+
 
 const TabButton: React.FC<{ active: boolean; onClick: () => void; label: string; icon: LucideIcon }> = ({ active, onClick, label, icon: Icon }) => (
   <button
@@ -445,7 +445,7 @@ export const AdminDashboard: React.FC = () => {
     fetchData(true);
 
     // Load listeners via dynamic import
-    import('../services/firebase').then(({ listenToDrivers, listenToActiveOrders, listenToAllOrderMessages, listenToSystemHealth, listenToStats, listenToSettings }) => {
+    import('../services/firebase').then(({ listenToDrivers, listenToActiveOrders, listenToAllOrderMessages, listenToSystemHealth, listenToStats, listenToSettings, listenToPassengerLocations }) => {
       if (!isMounted) return;
 
       // Stats
@@ -562,12 +562,17 @@ export const AdminDashboard: React.FC = () => {
       });
 
       // [PHASE III] Listen to Passenger Live Locations
-      const passengersRef = ref(db, 'passenger_locations');
-      const passengersListener = onValue(passengersRef, (snapshot) => {
-        if (!isMounted) return;
-        const data = snapshot.val();
-        if (data) setPassengerLocations(data);
-      });
+      if (typeof listenToPassengerLocations === 'function') {
+        unsubs.current.passengers = listenToPassengerLocations((data) => {
+          if (!isMounted) return;
+          if (data) setPassengerLocations(data);
+        });
+      }
+
+
+
+
+
 
     }).catch(err => {
       console.error("Firebase Sync Error:", err);
@@ -575,7 +580,7 @@ export const AdminDashboard: React.FC = () => {
 
     return () => {
       isMounted = false;
-      off(ref(db, 'passenger_locations'), 'value');
+
       Object.values(unsubs.current).forEach(unsub => {
         if (typeof unsub === 'function') unsub();
       });
