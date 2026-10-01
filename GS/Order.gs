@@ -457,26 +457,22 @@ const OrderService = {
       const phone = payload.phone;
       
       if (!orderId) return Utils.error('Order not found', 404);
-      // [SECURITY FIX] Add phone validation or basic rate limit check
-      if (!phone) return Utils.error('Phone required for offer details', 401);
 
-// Verify phone belongs to a registered driver (Basic Auth)
-       const normalizedPhone = Utils.normalizePhone(phone);
-       // transformKey optimization: Check if phone exists in Drivers map
-       const driversMap = Utils.getDataMap(Schema.Sheets.DRIVERS, 'phone', { transformKey: k => Utils.normalizePhone(k) });
-       if (!driversMap.has(normalizedPhone)) {
-           return Utils.error('Unauthorized: Driver not registered', 403);
-       }
+      // If phone is provided, check if driver is blocked
+      if (phone) {
+          const normalizedPhone = Utils.normalizePhone(phone);
+          const driversMap = Utils.getDataMap(Schema.Sheets.DRIVERS, 'phone', { transformKey: k => Utils.normalizePhone(k) });
+          const driver = driversMap.get(normalizedPhone);
+          if (driver && driver.status === DriverStatus.BLOCKED) {
+              return Utils.error('Unauthorized: Driver blocked', 403);
+          }
+      }
 
-       const driver = driversMap.get(normalizedPhone);
-       
-       // [SECURITY FIX] Check if driver is blocked
-       if (driver.status === DriverStatus.BLOCKED) {
-           return { success: false, error: 'unauthorized' };
-       }
-
-       const ordersMap = Utils.getDataMap(Schema.Sheets.ORDERS, 'order_id');
-      const order = ordersMap.get(orderId);
+      const ordersMap = Utils.getDataMap(Schema.Sheets.ORDERS, 'order_id');
+      let order = ordersMap.get(orderId);
+      if (!order && !orderId.includes('-')) {
+          order = ordersMap.get(`TAXI-${orderId}`);
+      }
       
       if (!order) return Utils.error('Order not found', 404);
       

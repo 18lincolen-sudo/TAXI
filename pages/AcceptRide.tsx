@@ -44,12 +44,12 @@ export const AcceptRide: React.FC = () => {
         fetchOffer();
     }, [orderId]);
 
-    const fetchOffer = async () => {
+    const fetchOffer = async (overridePhone?: string) => {
         if (!orderId) return;
         try {
             const urlPhone = searchParams.get('phone');
             const storedPhone = localStorage.getItem('driver_phone');
-            const rawPhone = urlPhone || storedPhone || '';
+            const rawPhone = overridePhone || urlPhone || storedPhone || '';
             const phone = rawPhone ? normalizePhone(rawPhone) : '';
 
             const res = await sendToBackend<any>('getOfferDetails', { orderId, phone });
@@ -60,6 +60,12 @@ export const AcceptRide: React.FC = () => {
             console.warn("Failed to load offer map", e);
         }
     };
+
+    useEffect(() => {
+        if (!offerData && phoneNumber && phoneNumber.trim().length >= 9) {
+            fetchOffer(phoneNumber);
+        }
+    }, [phoneNumber, offerData]);
 
     const identifyUser = () => {
         // 1. Check for Telegram WebApp
@@ -243,10 +249,10 @@ export const AcceptRide: React.FC = () => {
                 </div>
 
                 {/* Map Preview */}
-                {(
+                {offerData && (
                     <div className="mb-4 sm:mb-6 rounded-xl overflow-hidden shadow-sm sm:shadow-md border border-gray-200">
                         <DriverMap
-                            apiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''}
+                            apiKey={offerData.google_maps_api_key || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''}
                             pickupLat={offerData.pickupLat}
                             pickupLng={offerData.pickupLng}
                             destLat={offerData.destLat}
