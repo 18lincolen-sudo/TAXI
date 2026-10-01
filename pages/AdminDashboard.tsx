@@ -50,6 +50,7 @@ import { AdminAnalytics } from './AdminAnalytics';
 const LiveMap = React.lazy(() => import('../components/LiveMap').then(m => ({ default: m.LiveMap })));
 const CreateOrderModal = React.lazy(() => import('../components/CreateOrderModal').then(m => ({ default: m.CreateOrderModal })));
 const OrderDetailsModal = React.lazy(() => import('../components/OrderDetailsModal').then(m => ({ default: m.OrderDetailsModal })));
+import { getFirebaseInitStatus, isDbReady } from '../firebase-config';
 
 
 
@@ -74,6 +75,15 @@ export const AdminDashboard: React.FC = () => {
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission().catch(() => {});
     }
+  }, []);
+
+  useEffect(() => {
+    const handleFirebaseInitError = () => {
+      const status = getFirebaseInitStatus();
+      setFirebaseError(status.error || 'שגיאת אתחול Firebase: שירות הנתונים אינו זמין.');
+    };
+    window.addEventListener('firebase-init-error', handleFirebaseInitError);
+    return () => window.removeEventListener('firebase-init-error', handleFirebaseInitError);
   }, []);
 
   // Redux State
@@ -106,6 +116,12 @@ export const AdminDashboard: React.FC = () => {
   const [expiryAlerts, setExpiryAlerts] = useState<any[]>([]);
   const [passengerLocations, setPassengerLocations] = useState<Record<string, any>>({});
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' | 'warning' } | null>(null);
+  const [firebaseError, setFirebaseError] = useState<string | null>(() => {
+    const status = getFirebaseInitStatus();
+    return status.status === 'ready' && isDbReady()
+      ? null
+      : status.error || 'שגיאת אתחול Firebase: שירות הנתונים אינו זמין.';
+  });
 
   // AI State
   const [aiCommand, setAiCommand] = useState('');
@@ -441,6 +457,15 @@ export const AdminDashboard: React.FC = () => {
     else if (currentHash.includes('publish')) setActiveTab('heatmap');
     else if (currentHash === 'admin/drivers' || currentHash === 'drivers') setActiveTab('drivers');
     
+    // Verify Firebase initialization before loading listeners
+    const fbStatus = getFirebaseInitStatus();
+    if (fbStatus.status !== 'ready' || !isDbReady()) {
+      console.error("❌ [AdminDashboard] Firebase initialization failed. Halting Firebase listeners:", fbStatus.error);
+      setFirebaseError(fbStatus.error || 'שגיאת אתחול Firebase: שירות הנתונים בזמן אמת אינו זמין.');
+      return;
+    }
+
+    setFirebaseError(null);
     // Initial Fetch (History + State)
     fetchData(true);
 
@@ -585,14 +610,40 @@ export const AdminDashboard: React.FC = () => {
         if (typeof unsub === 'function') unsub();
       });
     };
-  }, [fetchData]);
+  }, [fetchData, firebaseError]);
 
 
 
+
+  if (firebaseError) {
+    return (
+      <main className="min-h-screen bg-slate-950 px-4 py-12 text-red-100" dir="rtl" role="alert">
+        <section className="mx-auto flex max-w-2xl items-start gap-4 border border-red-500/50 bg-red-950/70 p-6 shadow-lg">
+          <XCircle className="mt-1 h-7 w-7 shrink-0 text-red-400" />
+          <div>
+            <h1 className="text-xl font-bold text-red-200">שגיאת מערכת — שירות Firebase אינו פעיל</h1>
+            <p className="mt-2 text-sm text-red-200/80">לוח הניהול נעצר כדי למנוע שימוש בשירות Firebase שלא אותחל כראוי.</p>
+            <p className="mt-2 break-words text-xs text-red-300/80">{firebaseError}</p>
+          </div>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 relative font-sans selection:bg-indigo-500 selection:text-slate-900" dir="rtl">
       <div className="mx-auto w-full max-w-[1580px] px-4 sm:px-6 lg:px-8 py-4">
+        {/* Firebase Initialization System Error Alert */}
+        {firebaseError && (
+          <div className="mb-6 bg-red-950/80 border border-red-500/50 rounded-2xl p-4 text-red-200 flex items-center gap-3 shadow-lg" dir="rtl">
+            <XCircle className="w-6 h-6 text-red-400 shrink-0" />
+            <div className="flex-1">
+              <div className="font-bold text-red-300">שגיאת מערכת — שירות Firebase אינו פעיל</div>
+              <div className="text-xs text-red-300/80 mt-0.5">{firebaseError}</div>
+            </div>
+          </div>
+        )}
+
         {/* Live Operational Ticker */}
         <div className="sticky top-4 z-20 mb-10 admin-card" dir="rtl">
           <div className="flex flex-wrap gap-3 py-3 px-4 sm:px-6 items-center justify-start min-w-0">

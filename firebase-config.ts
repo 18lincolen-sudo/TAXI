@@ -13,75 +13,110 @@
 // Replace these values with your Firebase project configuration
 const defaultProjectId = 'taxibot-ce8d1';
 const defaultDatabaseURL = 'https://taxibot-ce8d1-default-rtdb.europe-west1.firebasedatabase.app';
+const defaultApiKey = 'AIzaSyDKAoRrlJSMbnESdvPhMyuTsZvoneuAdKc';
+const defaultAuthDomain = 'taxibot-ce8d1.firebaseapp.com';
+const defaultStorageBucket = 'taxibot-ce8d1.firebasestorage.app';
+const defaultMessagingSenderId = '198426260148';
+const defaultAppId = '1:198426260148:web:8d6c6befd202604f92dde1';
+const defaultMeasurementId = 'G-HRV4D66FFS';
 
 export const firebaseConfig = {
-    apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
-    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || `${defaultProjectId}.firebaseapp.com`,
+    apiKey: import.meta.env.VITE_FIREBASE_API_KEY || defaultApiKey,
+    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || defaultAuthDomain,
     databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL || defaultDatabaseURL,
     projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || defaultProjectId,
-    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || `${defaultProjectId}.firebasestorage.app`,
-    messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-    appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
-    measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || ''
+    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || defaultStorageBucket,
+    messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || defaultMessagingSenderId,
+    appId: import.meta.env.VITE_FIREBASE_APP_ID || defaultAppId,
+    measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || defaultMeasurementId
 };
 
 // VAPID Key for Push Notifications (Cloud Messaging > Web Push certificates)
 export const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY || '';
 
-import { initializeApp, getApps, getApp } from "firebase/app";
+import { initializeApp, getApps } from "firebase/app";
 import { getDatabase, Database } from "firebase/database";
 import { getAuth, signInWithCustomToken, Auth } from "firebase/auth";
 
-let app: any;
-let db: Database;
-let auth: Auth;
+export type FirebaseInitStatus = 'initializing' | 'ready' | 'error';
+export interface FirebaseInitResult {
+    status: FirebaseInitStatus;
+    error: string | null;
+}
 
-// --- App & RTDB initialisation ---
-// Keep DB and Auth separate: RTDB works without an apiKey (anonymous access),
-// but getAuth() throws auth/invalid-api-key when apiKey is empty.
+let app: any = null;
+let db: Database = null as unknown as Database;
+let auth: Auth = null as unknown as Auth;
+let initStatus: FirebaseInitStatus = 'initializing';
+let initError: string | null = null;
+
 try {
-    app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-} catch (e) {
-    console.warn("⚠️ [Firebase] initializeApp failed, using fallback app:", e);
-    try {
-        // Named fallback so we never clash with a '[DEFAULT]' app created elsewhere
-        app = getApps().find(a => a.name === 'fallback-app') ||
-              initializeApp({ projectId: defaultProjectId, databaseURL: defaultDatabaseURL }, 'fallback-app');
-    } catch (fe) {
-        console.error("⚠️ [Firebase] Fallback initializeApp also failed:", fe);
-        app = null;
+    const requiredFields = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'] as const;
+    const missingFields = requiredFields.filter(field => !firebaseConfig[field]?.trim());
+    if (missingFields.length > 0) {
+        throw new Error(`Missing Firebase configuration: ${missingFields.join(', ')}.`);
     }
-}
 
-// RTDB – never assign a plain {} stub; if we can't get a real Database, keep it undefined
-// and guard every consumer with isDbReady()
-try {
-    db = app ? getDatabase(app) : (null as unknown as Database);
-} catch (e) {
-    console.error("⚠️ [Firebase] getDatabase failed:", e);
+    const existingApp = getApps().find(candidate => candidate.name === '[DEFAULT]');
+    if (existingApp) {
+        const mismatchedField = (Object.keys(firebaseConfig) as Array<keyof typeof firebaseConfig>)
+            .find(field => existingApp.options[field] !== firebaseConfig[field]);
+        if (mismatchedField) {
+            throw new Error(`Existing Firebase app configuration does not match ${mismatchedField}.`);
+        }
+    }
+
+    app = existingApp || initializeApp(firebaseConfig);
+    db = getDatabase(app);
+    auth = getAuth(app);
+    initStatus = 'ready';
+} catch (e: any) {
+    console.error("❌ [Firebase] Critical Initialization Error:", e);
+    initStatus = 'error';
+    initError = e?.message || String(e);
+    app = null;
     db = null as unknown as Database;
-}
-
-// Auth – allowed to fail when apiKey is absent (driver app doesn't require auth)
-try {
-    auth = app ? getAuth(app) : (null as unknown as Auth);
-} catch (e) {
-    console.warn("⚠️ [Firebase] getAuth failed (apiKey missing?). Auth disabled:", (e as any)?.message || e);
     auth = null as unknown as Auth;
 }
 
 export { app, db, auth };
 
+/** Returns detailed initialization status and error if any. */
+export const getFirebaseInitStatus = (): FirebaseInitResult => ({
+    status: initStatus,
+    error: initError
+});
+
 /** Returns true only when the Realtime Database was initialised successfully. */
 export const isDbReady = (): boolean =>
-    db != null && typeof (db as any)._checkNotDeleted === 'function';
+    initStatus === 'ready' && db != null;
+
+/** Returns true only when Firebase Auth is ready. */
+export const isAuthReady = (): boolean =>
+    initStatus === 'ready' && auth != null;
 
 export const authenticateFirebase = async (customToken: string): Promise<boolean> => {
+    if (!auth || initStatus !== 'ready') {
+        console.warn("⚠️ [Firebase] Cannot authenticate: Firebase Auth is not initialized");
+        return false;
+    }
     try {
         await signInWithCustomToken(auth, customToken);
         console.log("Firebase Authenticated Securely via Custom Token");
         return true;
     } catch (e: any) {
+        if (e?.code === 'auth/invalid-api-key') {
+            initStatus = 'error';
+            initError = 'Firebase rejected the configured API key (auth/invalid-api-key).';
+            app = null;
+            db = null as unknown as Database;
+            auth = null as unknown as Auth;
+            console.error("❌ [Firebase] Initialization marked failed after invalid API key response.");
+            if (typeof window !== 'undefined') {
+                window.dispatchEvent(new Event('firebase-init-error'));
+            }
+            return false;
+        }
         if (e?.code === 'auth/identity-toolkit-api-has-not-been-used-in-project' || 
             e?.message?.includes('identity-toolkit-api') ||
             e?.message?.includes('403')) {
@@ -96,5 +131,5 @@ export const authenticateFirebase = async (customToken: string): Promise<boolean
 
 // Check if Firebase is configured
 export const isFirebaseConfigured = () => {
-    return !!firebaseConfig.apiKey && !!vapidKey;
+    return initStatus === 'ready' && !!firebaseConfig.apiKey;
 };

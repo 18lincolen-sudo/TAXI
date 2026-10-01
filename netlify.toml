@@ -1,6 +1,6 @@
 [build]
   command = "npm run build:all"
-  publish = "dist"
+  publish = "dist/admin"
 
 [build.environment]
   # Firebase client-side config is public by design — safe to exclude from secrets scanning

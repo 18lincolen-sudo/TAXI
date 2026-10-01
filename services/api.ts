@@ -1,5 +1,6 @@
 import { ApiResponse, Order, Driver, LoginPayload, DashboardStats, SystemSettings } from '../types';
 import { normalizeResponseKeys, toSnakeCaseLite } from '../utils/apiUtils';
+import { auth, isAuthReady } from '../firebase-config';
 
 /* ============================================================================
    TELEGRAM ALERT THROTTLE
@@ -212,14 +213,12 @@ export const sendToBackend = async <T>(
     let token = providedToken || localStorage.getItem('taxi_auth_token') || '';
 
     if (!providedToken && !token.startsWith('adm_')) {
-      try {
-        const { getAuth } = await import('firebase/auth');
-        const auth = getAuth();
-        if (auth.currentUser) {
+      if (isAuthReady() && auth.currentUser) {
+        try {
           token = await auth.currentUser.getIdToken();
+        } catch {
+          token = token || localStorage.getItem('taxi_driver_token') || localStorage.getItem('taxi_passenger_token') || '';
         }
-      } catch (e) {
-        token = token || localStorage.getItem('taxi_driver_token') || localStorage.getItem('taxi_passenger_token') || '';
       }
     }
 
@@ -459,15 +458,12 @@ if (typeof window !== 'undefined') {
     // Delay slightly so auth states settle
     setTimeout(async () => {
       try {
-        const { getAuth } = await import('firebase/auth');
-        const auth = getAuth();
-        // Only init session if no Firebase user already authenticated
-        if (!auth.currentUser) {
+        // Only initialize a session when the shared Firebase app is healthy.
+        if (isAuthReady() && !auth.currentUser) {
           initializeFirebaseSession();
         }
       } catch {
-        // Fallback: always try to init if auth import fails
-        initializeFirebaseSession();
+        // Firebase initialization errors are surfaced by the shared config status.
       }
     }, 1000);
   });
