@@ -10,6 +10,7 @@
     "dev:admin": "vite --mode admin --open /admin.html",
     "build": "vite build --mode passenger",
     "build:all": "npm run build:passenger && npm run build:driver && npm run build:admin",
+    "build:netlify": "node scripts/netlify-build.mjs",
     "build:passenger": "vite build --mode passenger",
     "build:driver": "vite build --mode driver",
     "build:admin": "vite build --mode admin",

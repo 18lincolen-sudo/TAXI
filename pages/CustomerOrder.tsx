@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { sendToBackend, calculatePrice, getSystemSettings } from '../services/passengerApi';
+import { sendToBackend, calculatePrice, getSystemSettings, getOrderStatus } from '../services/passengerApi';
 import { normalizePhone } from '../utils/phone';
 import { CreateOrderPayload, SystemSettings } from '../types';
 import { User, Phone, Calendar, Clock, ArrowRight, CheckCircle, XCircle, Car, Search, Loader2, DollarSign, Users, Briefcase, Plane, CreditCard, MapPin } from 'lucide-react';
@@ -117,26 +117,32 @@ export const CustomerOrder: React.FC = () => {
         });
     }, []);
 
-    // Listen for order status updates after successful order creation
+    // Passenger order access is phone-verified by GAS. Do not subscribe to
+    // active_orders directly because passenger Firebase claims cannot read it.
     useEffect(() => {
         if (!orderId || status !== 'success') return;
 
-        let unsubscribe: (() => void) | undefined;
-        let isMounted = true;
-
-        import('../services/firebase').then(({ listenToOrder }) => {
-            if (!isMounted) return;
-            unsubscribe = listenToOrder(orderId, (updatedOrder) => {
-                if (!isMounted || !updatedOrder) return;
-                if (updatedOrder.status) {
-                    setOrderStatus(updatedOrder.status);
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const poll = async () => {
+            let terminal = false;
+            try {
+                const response = await getOrderStatus(orderId);
+                if (!stopped && response.ok && response.data?.status) {
+                    setOrderStatus(String(response.data.status));
+                    terminal = ['completed', 'cancelled'].includes(String(response.data.status).toLowerCase());
                 }
-            });
-        });
+            } catch {
+                // Keep the last known order state and retry on the next tick.
+            } finally {
+                if (!stopped && !terminal) timer = setTimeout(poll, 10000);
+            }
+        };
+        void poll();
 
         return () => {
-            isMounted = false;
-            if (unsubscribe) unsubscribe();
+            stopped = true;
+            if (timer) clearTimeout(timer);
         };
     }, [orderId, status]);
 

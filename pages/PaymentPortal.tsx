@@ -2,7 +2,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { sendToBackend, markPaymentCompleted, toCamelCase } from '../services/adminApi';
-import { listenToOrder } from '../services/firebase';
 import { Toast } from '../components/Toast';
 import {
     CheckCircle,
@@ -202,24 +201,8 @@ export const PaymentPortal: React.FC = () => {
 
         schedulePoll();
 
-        // FIREBASE LISTENER: Replaces polling for instant updates and avoids "Order not found" race conditions
-        const unsubscribe = listenToOrder(orderId, (order) => {
-            if (order) {
-                const rawStatus = String(order.paymentCompleted || (order as any).paymentStatus || '').toLowerCase();
-                const isPaid = (order.paymentCompleted === true || rawStatus === 'true' || rawStatus === 'yes');
-
-                if (isPaid) {
-                    setStatus('success');
-                } else if (rawStatus === 'waiting_approval') {
-                    // Update state to waiting (yellow clock) without full reload
-                    setStatus((prev) => (prev !== 'success' ? 'waiting_approval' : prev));
-                }
-            }
-        });
-
         return () => {
             clearTimeout(timeoutId);
-            unsubscribe();
         };
     }, [orderId, phone, searchParams, status, activePhone, navigate]);
 

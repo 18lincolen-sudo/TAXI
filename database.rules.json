@@ -3,6 +3,10 @@
         ".read": false,
         ".write": false,
         "active_orders": {
+            // Only admins may list all active orders. Drivers are authorized at
+            // an individual order node below; passengers use the phone-checked GAS API.
+            ".read": "auth != null && auth.token.admin === true",
+            ".write": "auth != null && auth.token.admin === true",
             ".indexOn": ["status", "driver_id"],
             "$orderId": {
                 // [FIX C04] Drivers can only read their OWN assigned order, admins read all
@@ -37,6 +41,8 @@
             }
         },
         "order_messages": {
+            ".read": "auth != null && auth.token.admin === true",
+            ".write": "auth != null && auth.token.admin === true",
             "$orderId": {
                 ".read": "auth != null && auth.token.admin === true",
                 ".write": "auth != null && auth.token.admin === true"
@@ -58,6 +64,8 @@
             ".write": "auth != null && auth.token.admin === true"
         },
         "passenger_locations": {
+            ".read": "auth != null && auth.token.admin === true",
+            ".write": "auth != null && auth.token.admin === true",
             "$phone": {
                 ".read": "auth != null && auth.token.admin === true",
                 ".write": "auth != null && auth.token.admin === true"

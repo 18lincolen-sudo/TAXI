@@ -66,6 +66,8 @@ export const KEY_MAP: Record<string, string> = {
     driver_name: 'driverName',
     driverphone: 'driverPhone',
     driver_phone: 'driverPhone',
+    driverlocation: 'driverLocation',
+    driver_location: 'driverLocation',
     drivercarplate: 'driverCarPlate',
     driver_car_plate: 'driverCarPlate',
     pickupnotes: 'pickupNotes',

@@ -2,7 +2,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { getOrderStatus, cancelOrder } from '../services/passengerApi';
-import { listenToOrder } from '../services/firebase';
 import { OrderStatusResponse } from '../types'; // This matches RideDetailsData
 import { LiveMap } from '../components/LiveMap';
 import { Loader2, Car, User, Clock, CheckCircle, Search, MapPin, XCircle, Home, Phone, Shield, Share2 } from 'lucide-react';
@@ -68,22 +67,28 @@ export const OrderStatus: React.FC = () => {
     const [trackingPhone, setTrackingPhone] = useState(() => localStorage.getItem('taxi_passenger_phone') || '');
 
     // Fetch Initial Data
-    const fetchStatus = async (id: string, phone = searchParams.get('phone') || trackingPhone) => {
+    const fetchStatus = async (id: string, phone = searchParams.get('phone') || trackingPhone, silent = false) => {
         if (!id) return;
-        setStatus('loading');
+        if (!silent) setStatus('loading');
         try {
             const res = await getOrderStatus(id, phone);
             if (res.ok && res.data) {
                 setData(res.data);
                 setStatus('idle');
+                return res.data;
             } else {
-                setStatus('error');
-                setErrorMsg(res.error || 'הזמנה לא נמצאה');
+                if (!silent) {
+                    setStatus('error');
+                    setErrorMsg(res.error || 'הזמנה לא נמצאה');
+                }
             }
         } catch (e) {
-            setStatus('error');
-            setErrorMsg('שגיאת תקשורת');
+            if (!silent) {
+                setStatus('error');
+                setErrorMsg('שגיאת תקשורת');
+            }
         }
+        return null;
     };
 
     useEffect(() => {
@@ -95,30 +100,23 @@ export const OrderStatus: React.FC = () => {
         }
     }, [urlOrderId, searchParams.get('phone')]);
 
-    // Real-time Updates
+    // Poll the phone-verified backend endpoint; passenger Firebase claims do
+    // not grant direct access to active_orders.
     useEffect(() => {
-        if (!orderId || status === 'error') return;
-
-        // Subscribe to Firebase
-        const unsubscribe = listenToOrder(orderId, (updatedOrder) => {
-            if (updatedOrder) {
-                // Merge firebase data with existing data
-                setData((prev: any) => ({
-                    ...prev,
-                    ...updatedOrder,
-                    // Ensure lat/lngs are preserved if missing in update
-                    pickupLat: updatedOrder.pickupLat || prev?.pickupLat,
-                    pickupLng: updatedOrder.pickupLng || prev?.pickupLng,
-                    destinationLat: updatedOrder.destinationLat || prev?.destinationLat,
-                    destinationLng: updatedOrder.destinationLng || prev?.destinationLng,
-                    driver: { ...prev?.driver, ...updatedOrder.driver }, // Merge driver details
-                    driverLocation: updatedOrder.driverLocation || prev?.driverLocation
-                }));
-            }
-        });
-
-        return () => unsubscribe();
-    }, [orderId, status]);
+        if (!orderId || !trackingPhone) return;
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const poll = async () => {
+            const updated = await fetchStatus(orderId, trackingPhone, true);
+            const terminal = ['completed', 'cancelled'].includes(String(updated?.status || '').toLowerCase());
+            if (!stopped && !terminal) timer = setTimeout(poll, 10000);
+        };
+        timer = setTimeout(poll, 10000);
+        return () => {
+            stopped = true;
+            if (timer) clearTimeout(timer);
+        };
+    }, [orderId, trackingPhone]);
 
     const handleManualSearch = (e: React.FormEvent) => {
         e.preventDefault();

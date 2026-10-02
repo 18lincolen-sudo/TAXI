@@ -4,7 +4,9 @@ import { Provider } from 'react-redux';
 import { store } from '../store';
 import { PassengerApp } from '../apps/PassengerApp';
 import '../index.css';
+import { installChunkLoadRecovery } from '../utils/chunkLoadRecovery';
 
+installChunkLoadRecovery();
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error("Could not find root element");
 

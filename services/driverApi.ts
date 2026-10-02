@@ -42,6 +42,12 @@ export const driverApi = {
     return sendToBackend('getDriverPortalData', { page, limit }, { token });
   },
 
+  /** List only dispatchable rides for an authenticated active driver. */
+  getAvailableRides: (): Promise<ApiResponse<{ items: Order[] }>> => {
+    const token = getDriverToken();
+    return sendToBackend('getAvailableRides', {}, { token });
+  },
+
   /**
    * Update driver's real-time location
    */
@@ -112,6 +118,7 @@ export const registerDriver = driverApi.register;
 export const requestOTP = driverApi.requestOTP;
 export const verifyOTP = driverApi.verifyOTP;
 export const getDriverPortalData = driverApi.getPortalData;
+export const getAvailableRides = driverApi.getAvailableRides;
 export const updateDriverLocation = driverApi.updateLocation;
 export const updateDriverStatus = driverApi.updateStatus;
 export const acceptRideByPhone = driverApi.acceptRide;

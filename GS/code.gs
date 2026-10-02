@@ -573,7 +573,8 @@ const ActionHandlers = {
   },
   'registerDriverSelf': (p, s, t) => DriverService.register(p, DriverStatus.PENDING), // @deprecated alias: use registerDriver
   'registerDriverAndAssignOrder': (p, s, t) => DriverService.registerAndAssign(p, s),
-  'getDriverPortalData': (p, s) => DriverService.getPortalData(p.token),
+  'getDriverPortalData': (p, s, t) => DriverService.getPortalData(t || p.token, p),
+  'getAvailableRides': (p, s, t) => DriverService.getAvailableRides(t || p.token),
   'updateLocation': (p, s) => DriverService.updateLocation(p),
   'updateDriverLocation': (p, s) => DriverService.updateLocation(p), // @deprecated alias: use updateLocation
   'linkTelegram': (p, s) => DriverService.linkTelegram(p.phone, p.telegramData),
@@ -1404,7 +1405,7 @@ function doPost(e) {
         'updateLocation', 'acceptOrder', 'acceptRideByPhone', 'acceptByTelegramWebApp',
         'completeOrder', 'submitRating', 'updateOrder',
         'getPaymentInfo', 'getOrderDetails', 'getOfferDetails', 'markPayment', 'markPaymentCompleted', 
-        'getDriverPortalData', 'updateDriverProfile', 'resendOrderDetails',
+        'getDriverPortalData', 'getAvailableRides', 'updateDriverProfile', 'resendOrderDetails',
         'linkTelegram', 'getNews', 'whatsappWebhook',
         'testConnection', 'loginAdmin', 'loginDriver', 'getOrderStatus',
         'driverStatus', 'loginWithToken', 'driverLoginWithToken',

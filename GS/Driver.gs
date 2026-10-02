@@ -448,6 +448,34 @@ const DriverService = {
     });
   },
 
+  getAvailableRides: (token) => {
+    if (!token || !Utils.checkAuth(token, 'driver', SettingsService.getMap())) {
+      return Utils.error('Unauthorized: valid driver session required', 401);
+    }
+
+    const driverId = String(token).split('_')[1] || '';
+    const driver = Utils.getDataMap('Drivers', 'driver_id').get(driverId);
+    if (!driver || String(driver.status || '').toLowerCase() !== DriverStatus.ACTIVE) {
+      return Utils.error('Driver is not active', 403);
+    }
+
+    const orders = Utils.getLiteData('Orders', [
+      'order_id', 'driver_id', 'status', 'pickup_address', 'destination_address',
+      'pickup_datetime', 'pickup_lat', 'pickup_lng', 'destination_lat',
+      'destination_lng', 'price', 'passengers', 'luggage', 'payment_method', 'created_at'
+    ]);
+    const rides = orders
+      .filter(order => {
+        const status = String(order.status || '').toLowerCase();
+        return !order.driver_id && (status === 'pending' || status === 'broadcasted');
+      })
+      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+      .slice(0, 100)
+      .map(Utils.toSnakeCase);
+
+    return Utils.json({ ok: true, data: { items: rides } });
+  },
+
   updateLocation: (payload) => {
     if (!Utils.validateLatLng(payload.lat, payload.lng)) {
         return Utils.json({ ok: false, error: 'Invalid Coordinates' });

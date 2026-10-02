@@ -1,5 +1,5 @@
 ﻿import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate, useParams } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -13,7 +13,6 @@ import { RateRide } from '../pages/RateRide';
 const CustomerOrder = lazy(() => import('../pages/CustomerOrder').then(m => ({ default: m.CustomerOrder })));
 const OrderStatus = lazy(() => import('../pages/OrderStatus').then(m => ({ default: m.OrderStatus })));
 const PassengerProfile = lazy(() => import('../pages/PassengerProfile').then(m => ({ default: m.PassengerProfile })));
-const RideDetails = lazy(() => import('../pages/RideDetails').then(m => ({ default: m.RideDetails })));
 const PrivacyPolicy = lazy(() => import('../pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
 const SmartUIPreview = lazy(() => import('../pages/SmartUIPreview').then(m => ({ default: m.SmartUIPreview })));
 const CompareTaxis = lazy(() => import('../pages/CompareTaxis').then(m => ({ default: m.CompareTaxis })));
@@ -70,6 +69,12 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 };
 
 const OrderRouteRedirect = () => <Navigate to={PASSENGER_ROUTES.order} replace />;
+
+const PassengerRideDetailsRedirect: React.FC = () => {
+    const { orderId } = useParams<{ orderId: string }>();
+    if (!orderId) return <Navigate to={PASSENGER_ROUTES.profile} replace />;
+    return <Navigate to={`${PASSENGER_ROUTES.trackOrder}?orderId=${encodeURIComponent(orderId)}`} replace />;
+};
 
 // ==========================================
 // REDESIGNED: Passenger Landing Page (Native Mobile UX)
@@ -395,7 +400,7 @@ export const PassengerApp: React.FC = () => {
                                 <Route path={PASSENGER_ROUTES.trackOrder} element={<ProtectedRoute><OrderStatus /></ProtectedRoute>} />
                                 <Route path={PASSENGER_ROUTES.profile} element={<ProtectedRoute><PassengerProfile /></ProtectedRoute>} />
                                 <Route path={PASSENGER_ROUTES.rateRide} element={<ProtectedRoute><RateRide /></ProtectedRoute>} />
-                                <Route path={PASSENGER_ROUTES.rideDetails} element={<ProtectedRoute><RideDetails /></ProtectedRoute>} />
+                                <Route path={PASSENGER_ROUTES.rideDetails} element={<ProtectedRoute><PassengerRideDetailsRedirect /></ProtectedRoute>} />
                                 <Route path={PASSENGER_ROUTES.privacyPolicy} element={<PrivacyPolicy />} />
                                 <Route path={PASSENGER_ROUTES.smartPreview} element={<SmartUIPreview />} />
                                 {/* SEO Public Routes */}

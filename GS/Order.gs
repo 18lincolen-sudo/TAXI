@@ -636,6 +636,11 @@ const OrderService = {
     const driver = order.driver_id
       ? Utils.getDataMap(Schema.Sheets.DRIVERS, 'driver_id').get(order.driver_id)
       : null;
+    let driverLocation = null;
+    if (order.driver_id && ['assigned', 'confirmed', 'arrived', 'on_route', 'in_progress', 'waiting_approval'].includes(String(order.status || '').toLowerCase())) {
+      const locationResult = Firebase.get(`${Utils.getFirebaseOrderPath(order.order_id || order.orderId || order.orderid)}/driver_location`);
+      if (locationResult && locationResult.ok) driverLocation = locationResult.data;
+    }
     const safeOrder = {
       order_id: order.order_id || order.orderid,
       status: order.status,
@@ -647,6 +652,7 @@ const OrderService = {
       pickup_lng: order.pickup_lng || order.pickuplng,
       destination_lat: order.destination_lat || order.destinationlat,
       destination_lng: order.destination_lng || order.destinationlng,
+      driver_location: driverLocation,
       price: order.price,
       payment_method: order.payment_method || order.paymentmethod,
       payment_completed: String(order.payment_completed || order.paymentcompleted || '').toLowerCase() === 'true',

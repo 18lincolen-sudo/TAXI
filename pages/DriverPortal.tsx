@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getDriverPortalData, sendToBackend, acceptRideByPhone, updateDriverProfile } from '../services/driverApi';
+import { getDriverPortalData, getAvailableRides, sendToBackend, acceptRideByPhone, updateDriverProfile } from '../services/driverApi';
 import { Toast } from '../components/Toast';
 import { DriverPortalData, Order, Driver } from '../types';
 import { LiquidSwipe } from '../components/LiquidSwipe';
@@ -51,7 +51,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
 
   // Queue State
   const [pendingRides, setPendingRides] = useState<Order[]>([]);
-  const [firebaseQueueTimeout, setFirebaseQueueTimeout] = useState(false);
+  const [queueFetchFailed, setQueueFetchFailed] = useState(false);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
 
   // Edit Mode State
@@ -88,47 +88,60 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
     return () => { isMounted = false; };
   }, [navigate]);
 
-  // Pending Rides via Firebase (primary)
+  // Pending rides are fetched through GAS so Firebase does not need to expose
+  // a root-level list of unassigned orders to every driver.
   useEffect(() => {
     if (!isOnline || !data?.driver?.driverId) return;
 
-    let unsub = () => {};
-    import('../services/firebase').then(({ listenToPendingRides }) => {
-      unsub = listenToPendingRides(
-        (rides) => {
-          setPendingRides(rides);
-          setFirebaseQueueTimeout(false);
-        },
-        () => {
-          setFirebaseQueueTimeout(true);
-        }
-      );
-    });
-
-    return () => unsub();
-  }, [isOnline, data?.driver?.driverId]);
-
-  // GAS fallback: poll pending rides when Firebase times out
-  useEffect(() => {
-    if (!isOnline || !data?.driver?.driverId || !firebaseQueueTimeout) return;
-
-    let timer: any;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       try {
-        const { getDriverPortalData } = await import('../services/driverApi');
+        const res = await getAvailableRides();
+        if (stopped) return;
+        if (res.ok && res.data) {
+          setPendingRides(res.data.items || []);
+          setQueueFetchFailed(false);
+        } else {
+          setQueueFetchFailed(true);
+        }
+      } catch {
+        if (!stopped) setQueueFetchFailed(true);
+      }
+      if (!stopped) timer = setTimeout(poll, 15000);
+    };
+    void poll();
+
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [isOnline, data?.driver?.driverId]);
+
+  // Keep the assigned ride card in sync through the authenticated driver API.
+  useEffect(() => {
+    if (!data?.driver?.driverId) return;
+
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
         const res = await getDriverPortalData(1, 50);
-        if (res.ok && res.data?.recentRides) {
-          const pendingOnly = res.data.recentRides.filter((r: any) =>
-            ['pending', 'broadcasted', 'assigned'].includes((r.status || '').toLowerCase())
+        if (!stopped && res.ok && res.data?.recentRides) {
+          const active = res.data.recentRides.find((ride: any) =>
+            ['assigned', 'confirmed', 'on_route', 'arrived', 'in_progress', 'waiting_approval'].includes(String(ride.status || '').toLowerCase())
           );
-          setPendingRides(pendingOnly);
+          setActiveRide(active || null);
         }
       } catch { /* ignore poll errors */ }
-      timer = setTimeout(poll, 15000);
+      if (!stopped) timer = setTimeout(poll, 15000);
     };
-    poll();
-    return () => clearTimeout(timer);
-  }, [isOnline, data?.driver?.driverId, firebaseQueueTimeout]);
+    void poll();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [data?.driver?.driverId]);
 
   const handleAcceptRide = async (orderId: string) => {
     if (!data?.driver?.phone) return;
@@ -230,18 +243,6 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
       syncStatus();
     }
   }, [data?.driver?.driverId, isOnline, syncStatus]);
-
-  // Active Ride Listener
-  useEffect(() => {
-    if (!data?.driver?.phone) return;
-    let unsub = () => {};
-    import('../services/firebase').then(({ listenToActiveRideForDriver }) => {
-      unsub = listenToActiveRideForDriver(data.driver.phone, (order) => {
-        setActiveRide(order);
-      });
-    });
-    return () => unsub();
-  }, [data?.driver?.phone]);
 
   // Connection Status (Offline/Online)
   const [isConnected, setIsConnected] = useState(true);
@@ -563,9 +564,9 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
 
             {pendingRides.length === 0 ? (
                 <div className="text-center p-12 bg-white rounded-2xl border border-dashed border-slate-200 shadow-xs mt-4">
-                    {firebaseQueueTimeout && (
+                    {queueFetchFailed && (
                         <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-bold">
-                            ⚠️ חיבור נתונים איטי — מציג נסיעות מגיבוי
+                            ⚠️ לא ניתן כרגע לטעון נסיעות זמינות. ננסה שוב בקרוב.
                         </div>
                     )}
                     <div className="w-16 h-16 rounded-full bg-slate-50 flex items-center justify-center mx-auto mb-4 border border-slate-100">

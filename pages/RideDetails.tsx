@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import { sendToBackend, markPaymentCompleted, toCamelCase, compareIds } from '../services/adminApi'; // Added markPaymentCompleted
+import { sendToBackend, markPaymentCompleted, compareIds } from '../services/adminApi'; // Added markPaymentCompleted
 import { RideDetailsData } from '../types';
 import { hapticFeedback } from '../utils/haptics';
 import { ImpactStyle } from '@capacitor/haptics';
@@ -130,64 +130,18 @@ export const RideDetails: React.FC = () => {
         return () => clearInterval(intervalId);
     }, [data?.updatedAt, data?.paymentCompleted, orderId]);
 
-    // Firebase Real-time Listener
+    // Use the phone-verified GAS endpoint; direct active_orders reads are limited to admins and assigned drivers.
     useEffect(() => {
         if (!orderId) return;
         let isMounted = true;
-        let unsubFunc: (() => void) | undefined;
-
-        // Subscribe to Firebase updates
-        import('../services/firebase').then(({ listenToOrder }) => {
-            if (!isMounted) return;
-            unsubFunc = listenToOrder(orderId, (updatedOrder) => {
-                if (!isMounted) return;
-
-                if (updatedOrder) {
-                    const val = toCamelCase(updatedOrder);
-                    console.log("Firebase Update:", val.status, val.paymentCompleted);
-                    // [GUARD] Logic: Do not let older Firebase data overwrite state if we just updated it locally
-                    // We check if the incoming status is "behind" or older than our current local state's updatedAt
-                    setData(prev => {
-                        const incomingUpdateTime = val.updatedAt ? new Date(val.updatedAt).getTime() : 0;
-                        const currentUpdateTime = prev?.updatedAt ? new Date(prev.updatedAt).getTime() : 0;
-
-                        // If Firebase data is strictly older than what we already have, ignore the status/payment fields
-                        const isStale = incomingUpdateTime > 0 && currentUpdateTime > 0 && incomingUpdateTime < currentUpdateTime;
-
-                        // Also, if we are 'waiting_approval' locally and Firebase says 'assigned', it's likely a race condition
-                        const isStatusRegression = (prev?.status === 'waiting_approval' && val.status === 'assigned');
-
-                        if (isStale || isStatusRegression) {
-                            console.log("Ignoring stale Firebase update to prevent UI flip-back");
-                            return prev;
-                        }
-
-                        return ({
-                            ...(prev || {}),
-                            ...val,
-                            orderId: orderId!,
-                            serverTime: Date.now(),
-                            paymentPhone: prev?.paymentPhone || val.paymentPhone,
-                            paypalEmail: prev?.paypalEmail || val.paypalEmail
-                        } as RideDetailsData);
-                    });
-                    setLoading(false);
-                    setError(null);
-                } else {
-                    // Only show error if we aren't initially loading
-                    if (!loading && data) setError('ההזמנה לא נמצאה או נמחקה.');
-                }
-            });
-        });
-
-        // [FALLBACK] Polling for cases where Firebase might disconnect or fail
+        // Poll while ride details may still change, using the authorized GAS endpoint.
         const pollInterval = setInterval(() => {
             // Use logical check to see if we still need to wait
             const currentPhone = getDriverPhone();
 
             // We use the stale data check only to see if we should fetch
             setData(currentData => {
-                if (currentData && (currentData.status === 'assigned' || currentData.status === 'waiting_approval')) {
+                if (currentData && ['assigned', 'confirmed', 'waiting_approval', 'arrived', 'on_route', 'in_progress', 'paid'].includes(String(currentData.status || '').toLowerCase())) {
                     // Since we can't cleanly do async inside setState without a stale closure
                     // We just trigger a re-fetch and set it in the next tick
                     setTimeout(() => {
@@ -204,7 +158,7 @@ export const RideDetails: React.FC = () => {
             });
         }, 10000); // 10 seconds fallback
 
-        // Initial Fetch for non-firebase fields (Payment Config)
+        // Initial fetch includes payment configuration and the current ride state.
         if (!data) {
             sendToBackend<RideDetailsData>('getOrderDetails', { orderId, phone: getDriverPhone() })
                 .then(res => {
@@ -218,7 +172,7 @@ export const RideDetails: React.FC = () => {
                     } else {
                         if (isMounted) {
                             if (res.error?.includes('Unauthorized')) setError('אין לך הרשאה לצפות בהזמנה זו.');
-                            else if (!unsubFunc) setError(res.error || 'שגיאה בטעינת הנתונים'); // Only set error if firebase hasn't kicked in
+                            else setError(res.error || 'Ride details could not be loaded.');
                             setLoading(false);
                         }
                     }
@@ -228,7 +182,6 @@ export const RideDetails: React.FC = () => {
         // Cleanup
         return () => {
             isMounted = false;
-            if (unsubFunc) unsubFunc();
             clearInterval(pollInterval);
         };
     }, [orderId]);
