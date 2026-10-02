@@ -11,6 +11,7 @@ const DriverPortal = lazy(() => import('../pages/DriverPortal').then(m => ({ def
 const DriverRegistration = lazy(() => import('../pages/DriverRegistration').then(m => ({ default: m.DriverRegistration })));
 const AcceptRide = lazy(() => import('../pages/AcceptRide').then(m => ({ default: m.AcceptRide })));
 const CompleteRide = lazy(() => import('../pages/CompleteRide').then(m => ({ default: m.CompleteRide })));
+const PaymentPortal = lazy(() => import('../pages/PaymentPortal').then(m => ({ default: m.PaymentPortal })));
 const NotFound = lazy(() => import('../pages/NotFound').then(m => ({ default: m.NotFound })));
 
 const LoadingSpinner = () => (
@@ -75,7 +76,8 @@ export const DriverApp: React.FC = () => {
                             <Route path={DRIVER_ROUTES.register} element={<DriverRegistration />} />
                             <Route path={DRIVER_ROUTES.acceptRide} element={<AcceptRide />} />
                             <Route path={DRIVER_ROUTES.completeRide} element={<CompleteRide />} />
-                            <Route path={DRIVER_ROUTES.rideDetails} element={<NotFound />} />
+                            <Route path={DRIVER_ROUTES.rideDetails} element={<CompleteRide />} />
+                            <Route path={DRIVER_ROUTES.payment} element={<PaymentPortal />} />
                             <Route path="*" element={<Navigate to={DRIVER_ROUTES.home} replace />} />
                         </Routes>
                     </Suspense>

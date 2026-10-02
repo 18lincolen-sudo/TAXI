@@ -40,8 +40,8 @@ export const passengerApi = {
   /**
    * Get current status of an order
    */
-  getOrderStatus: (orderId: string): Promise<ApiResponse<Order>> =>
-    sendToBackend('getOrderStatus', { orderId }),
+  getOrderStatus: (orderId: string, phone?: string): Promise<ApiResponse<Order>> =>
+    sendToBackend('getOrderStatus', { orderId, phone: phone || localStorage.getItem('taxi_passenger_phone') || '' }),
 
   /**
    * Cancel an existing order

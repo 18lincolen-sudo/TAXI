@@ -190,7 +190,7 @@ const NotificationService = {
     const orderId = NotificationService._getOrderIdFromOrder(order);
     let appUrl = (settings['DRIVER_APP_URL'] || 'https://taxipro-il.netlify.app').split('#')[0];
     if (!appUrl.endsWith('/')) appUrl += '/';
-    const rideLink = `${appUrl}#/ride/${orderId || ''}?phone=${encodeURIComponent(Utils.normalizePhone(driver.phone))}`;
+    const rideLink = `${appUrl}#/complete-ride?orderId=${encodeURIComponent(orderId || '')}&phone=${encodeURIComponent(Utils.normalizePhone(driver.phone))}`;
     const message = MessageTemplates.RIDE_APPROVED_MASKED(orderId, order.customer_name, order.pickup_address, order.destination_address, order.price, 0, Utils.formatDateTime(order.pickup_datetime));
 
     let whatsappRes = driver.phone ? NotificationService._sendToWhatsApp(message + `\n\n👇 *פרטים ותשלום:*\n${rideLink}`, settings, driver.phone, orderId, 'driver') : { ok: false };
@@ -316,7 +316,7 @@ const NotificationService = {
     
     let appUrl = (settings['DRIVER_APP_URL'] || 'https://taxipro-il.netlify.app').split('#')[0];
     if (!appUrl.endsWith('/')) appUrl += '/';
-    const rideLink = `${appUrl}#/ride/${orderId || ''}?phone=${encodeURIComponent(Utils.normalizePhone(driver.phone))}`;
+    const rideLink = `${appUrl}#/complete-ride?orderId=${encodeURIComponent(orderId || '')}&phone=${encodeURIComponent(Utils.normalizePhone(driver.phone))}`;
     
     const message = MessageTemplates.RIDE_APPROVED(
       orderId, 
@@ -349,6 +349,16 @@ const NotificationService = {
     return NotificationService._sendWithRetry('ride_completed_wa', () => 
       NotificationService._sendToWhatsApp(message, settings, driver.phone, orderId, 'driver')
     , 2, 500);
+  },
+
+  sendRideCompletedToCustomer: (order, driver, settings) => {
+    const orderId = NotificationService._getOrderIdFromOrder(order);
+    const customerPhone = order.customer_phone || order.customerphone || order.customerPhone;
+    if (!customerPhone) return { ok: false, error: 'Missing customer phone for completion notification' };
+    const message = `✅ הנסיעה ${orderId || ''} הסתיימה. תודה שבחרתם בנו!` +
+      (driver && driver.driver_name ? `\nהנהג: ${driver.driver_name}` : '');
+    return NotificationService._sendWithRetry('ride_completed_customer_wa', () =>
+      NotificationService._sendToWhatsApp(message, settings, customerPhone, orderId, 'passenger'), 2, 500);
   },
   
   sendDriverArrived: (order, driver, settings) => {

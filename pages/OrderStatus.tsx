@@ -65,13 +65,14 @@ export const OrderStatus: React.FC = () => {
     const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle');
     const [errorMsg, setErrorMsg] = useState('');
     const [isCancelling, setIsCancelling] = useState(false);
+    const [trackingPhone, setTrackingPhone] = useState(() => localStorage.getItem('taxi_passenger_phone') || '');
 
     // Fetch Initial Data
-    const fetchStatus = async (id: string) => {
+    const fetchStatus = async (id: string, phone = searchParams.get('phone') || trackingPhone) => {
         if (!id) return;
         setStatus('loading');
         try {
-            const res = await getOrderStatus(id);
+            const res = await getOrderStatus(id, phone);
             if (res.ok && res.data) {
                 setData(res.data);
                 setStatus('idle');
@@ -88,9 +89,11 @@ export const OrderStatus: React.FC = () => {
     useEffect(() => {
         if (urlOrderId) {
             setOrderId(urlOrderId);
-            fetchStatus(urlOrderId);
+            const phone = searchParams.get('phone') || localStorage.getItem('taxi_passenger_phone') || '';
+            setTrackingPhone(phone);
+            fetchStatus(urlOrderId, phone);
         }
-    }, [urlOrderId]);
+    }, [urlOrderId, searchParams.get('phone')]);
 
     // Real-time Updates
     useEffect(() => {
@@ -119,7 +122,9 @@ export const OrderStatus: React.FC = () => {
 
     const handleManualSearch = (e: React.FormEvent) => {
         e.preventDefault();
-        setSearchParams({ orderId });
+        const phone = trackingPhone.trim();
+        if (phone) localStorage.setItem('taxi_passenger_phone', phone);
+        setSearchParams(phone ? { orderId, phone } : { orderId });
     };
 
     const handleCancelOrder = async () => {
@@ -188,6 +193,14 @@ export const OrderStatus: React.FC = () => {
                                 placeholder="מספר הזמנה (לדוגמה 1020)"
                                 value={orderId}
                                 onChange={e => setOrderId(e.target.value)}
+                            />
+                            <input
+                                className="w-full px-4 py-3.5 bg-slate-50 border border-slate-300 rounded-xl outline-none focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition font-bold text-center text-base text-slate-900"
+                                placeholder="טלפון שהוזן בהזמנה"
+                                inputMode="tel"
+                                autoComplete="tel"
+                                value={trackingPhone}
+                                onChange={e => setTrackingPhone(e.target.value)}
                             />
                             <button type="submit" className="btn-primary w-full py-3.5 text-base font-semibold shadow-md">
                                 {status === 'loading' ? <Loader2 className="animate-spin mx-auto" /> : 'חפש הזמנה'}
@@ -267,9 +280,11 @@ export const OrderStatus: React.FC = () => {
                                             <span className="text-slate-400 text-[10px] font-black">({(data.driver.averageRating || 5).toFixed(1)})</span>
                                         </div>
                                     </div>
-                                    <a href={`tel:${data.driver.phone}`} className="w-12 h-12 bg-success hover:bg-success/90 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-success/20 transition-all active:scale-95">
-                                        <Phone size={22} />
-                                    </a>
+                                    {data.driver.phone && (
+                                        <a href={`tel:${data.driver.phone}`} aria-label="התקשר לנהג" className="w-12 h-12 bg-success hover:bg-success/90 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-success/20 transition-all active:scale-95">
+                                            <Phone size={22} />
+                                        </a>
+                                    )}
                                 </div>
                             ) : (
                                 <div className="mb-6">

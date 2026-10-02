@@ -252,6 +252,7 @@ export const CustomerOrder: React.FC = () => {
               price: finalPrice,
               customerPhone: normalizedPhone,
             };
+            localStorage.setItem('taxi_passenger_phone', normalizedPhone);
             const res = await sendToBackend<{ orderId: string }>('createOrder', payload);
             if (res.ok && res.data) {
                 setStatus('success');

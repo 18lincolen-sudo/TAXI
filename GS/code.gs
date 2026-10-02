@@ -526,8 +526,8 @@ const ActionHandlers = {
   // Orders
   'createOrder': (p, s) => OrderService.create(p, s),
   'getOrders': (p, s) => OrderService.getAll(p),
-  'getOrder': (p, s) => OrderService.getOne(p.orderId || p.order_id),
-  'getOrderStatus': (p, s) => OrderService.getOne(p.orderId || p.order_id), // @deprecated alias: use getOrder
+  'getOrder': (p, s, t) => OrderService.getOne(p.orderId || p.order_id, p.phone, t, s),
+  'getOrderStatus': (p, s, t) => OrderService.getOne(p.orderId || p.order_id, p.phone, t, s), // @deprecated alias: use getOrder
   'updateOrder': (p, s) => OrderService.update(p, s),
   'cancelOrder': (p, s) => OrderService.cancel(p, s),
   'acceptOrder': (p, s) => OrderService.acceptByPhone(p, s),   // @deprecated alias: use acceptRideByPhone
@@ -1399,7 +1399,6 @@ function doPost(e) {
     const publicActions = [
         'driverLogin', 'registerDriver', 'registerDriverSelf', 'registerDriverAndAssignOrder',
         'createOrder', 'searchAddress', 'calculatePrice', 'getSystemSettings',
-        'getSystemHealth',
         'adminLogin', 'ackNotification', 'checkAuth', 'refreshAdminToken',
         'requestOTP', 'verifyOTP', 'loginWithGoogle',
         'updateLocation', 'acceptOrder', 'acceptRideByPhone', 'acceptByTelegramWebApp',

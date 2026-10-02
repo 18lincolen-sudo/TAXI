@@ -600,9 +600,9 @@ const OrderService = {
   /**
    * Alias for getStatus - used by ActionHandlers and Dashboard
    */
-  getOne: (orderId) => OrderService.getStatus(orderId),
+  getOne: (orderId, phone, authToken, settings) => OrderService.getStatus(orderId, phone, authToken, settings),
 
-  getStatus: (orderId) => {
+  getStatus: (orderId, phone, authToken, settings) => {
     if (!orderId) return Utils.error('Invalid ID');
     const lookupId = String(orderId).trim();
     
@@ -613,7 +613,7 @@ const OrderService = {
     // [COMPAT] Try without DASH if first lookup falls
     if (!order && !lookupId.includes('-')) {
         const withDash = ordersMap.get(`TAXI-${lookupId}`);
-        if (withDash) return OrderService.getStatus(`TAXI-${lookupId}`);
+        if (withDash) return OrderService.getStatus(`TAXI-${lookupId}`, phone, authToken, settings);
     }
 
     if (!order) {
@@ -621,21 +621,44 @@ const OrderService = {
         return Utils.error('הזמנה לא נמצאה', 404);
     }
 
-    if (order.driver_id) {
-      const driversMap = Utils.getDataMap(Schema.Sheets.DRIVERS, 'driver_id');
-      const driver = driversMap.get(order.driver_id);
-      if (driver) {
-        order.driverPhone = driver.phone;
-        order.driverCarPlate = driver.taxi_plate_number;
-      }
-    }
-    
-    // COMPAT: Ensure updated_at exists (frontend expects it with underscore)
-    if (!order.updated_at && order.updatedat) {
-        order.updated_at = order.updatedat;
-    }
+    const token = authToken || '';
+    const isAdmin = token && Utils.checkAuth(token, 'admin', settings || SettingsService.getMap());
+    const inputPhone = Utils.normalizePhone(phone || '');
+    const customerPhone = Utils.normalizePhone(order.customer_phone || order.customerphone || '');
+    const driverPhone = Utils.normalizePhone(order.driver_phone || order.driverphone || '');
+    const isOrderParty = !!inputPhone && (inputPhone === customerPhone || inputPhone === driverPhone);
+    if (!isAdmin && !isOrderParty) return Utils.error('Unauthorized order lookup', 403);
 
-    return Utils.json({ ok: true, data: order });
+    // Preserve the full dashboard record for authenticated admins.
+    if (isAdmin) return Utils.json({ ok: true, data: order });
+
+    // Public tracking endpoint: expose ride progress without direct contact details.
+    const driver = order.driver_id
+      ? Utils.getDataMap(Schema.Sheets.DRIVERS, 'driver_id').get(order.driver_id)
+      : null;
+    const safeOrder = {
+      order_id: order.order_id || order.orderid,
+      status: order.status,
+      updated_at: order.updated_at || order.updatedat || order.created_at || order.createdat,
+      pickup_datetime: order.pickup_datetime || order.pickupdatetime,
+      pickup_address: order.pickup_address || order.pickupaddress,
+      destination_address: order.destination_address || order.destinationaddress,
+      pickup_lat: order.pickup_lat || order.pickuplat,
+      pickup_lng: order.pickup_lng || order.pickuplng,
+      destination_lat: order.destination_lat || order.destinationlat,
+      destination_lng: order.destination_lng || order.destinationlng,
+      price: order.price,
+      payment_method: order.payment_method || order.paymentmethod,
+      payment_completed: String(order.payment_completed || order.paymentcompleted || '').toLowerCase() === 'true',
+      driver: driver ? {
+        name: driver.driver_name,
+        carModel: driver.car_model || driver.carmodel,
+        plateNumber: driver.taxi_plate_number || driver.taxiplatenumber,
+        phone: inputPhone === customerPhone ? driver.phone : undefined,
+        averageRating: Number(driver.average_rating || driver.averagerating || 5)
+      } : null
+    };
+    return Utils.json({ ok: true, data: safeOrder });
   },
 
   update: (payload, settings) => {
@@ -1154,7 +1177,8 @@ const OrderService = {
           
           // 2. Secondary Notifications
           try { NotificationService.sendOrderTakenInGroup(freshDriver, mappedOrder, settings); } catch (e) {}
-          try { NotificationService.sendToCustomer(mappedOrder, freshDriver, settings); } catch (e) {}
+          // Customer receives the driver's identity and full ride details only
+          // after payment has been approved (markPaymentCompleted).
 
           Utils.log("AUDIT", "DriverAssignedToOrder", { action: 'DriverAssignedToOrder', orderId, driverId: driver.driver_id });
           return Utils.json({ ok: true, driverPhone: driver.phone, notificationStatus: 'ok' });
@@ -1679,6 +1703,20 @@ const OrderService = {
                    error: e.toString() 
                });
            }
+
+           try {
+               const customerResult = NotificationService._sendWithRetry(
+                   'sendToCustomer',
+                   () => NotificationService.sendToCustomer(order, driverObj, settings),
+                   3,
+                   400
+               );
+               if (customerResult && customerResult.ok === false) {
+                   Utils.log('ERROR', 'Passenger notification failed after payment approval', { orderId, error: customerResult.error });
+               }
+           } catch (e) {
+               Utils.log('ERROR', 'Passenger notification failed after retries', { orderId, error: e.toString() });
+           }
            
            return Utils.json({ ok: true, message: 'תשלום אושר בהצלחה' });
       } else {
@@ -1957,6 +1995,14 @@ const OrderService = {
                2,
                500
            );
+           try {
+               const passengerResult = NotificationService.sendRideCompletedToCustomer(order, driverObj, settings);
+               if (passengerResult && passengerResult.ok === false) {
+                   Utils.log('ERROR', 'Passenger completion notification failed', { orderId, error: passengerResult.error });
+               }
+           } catch (notifyError) {
+               Utils.log('ERROR', 'Passenger completion notification threw', { orderId, error: notifyError.toString() });
+           }
 } catch (e) {
             Utils.log("WARN", "Failed to send ride completion notification", e.toString());
         }

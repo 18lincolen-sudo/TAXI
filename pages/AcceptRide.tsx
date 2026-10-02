@@ -19,6 +19,7 @@ export const AcceptRide: React.FC = () => {
 
     // Offer Data for Map
     const [offerData, setOfferData] = useState<any>(null);
+    const [offerLoadState, setOfferLoadState] = useState<'loading' | 'loaded' | 'unavailable'>('loading');
 
     // State for User Identity
     const [identityType, setIdentityType] = useState<'telegram' | 'phone' | null>(null);
@@ -47,6 +48,7 @@ export const AcceptRide: React.FC = () => {
 
     const fetchOffer = async (overridePhone?: string) => {
         if (!orderId) return;
+        setOfferLoadState('loading');
         try {
             const urlPhone = searchParams.get('phone');
             const storedPhone = localStorage.getItem('driver_phone');
@@ -54,12 +56,21 @@ export const AcceptRide: React.FC = () => {
             const phone = rawPhone ? normalizePhone(rawPhone) : '';
 
             const res = await sendToBackend<any>('getOfferDetails', { orderId, phone });
-            if (res.ok && res.data) {
-                setOfferData(res.data);
-            }
-        } catch (e) {
-            console.warn("Failed to load offer map", e);
+            const data = res.data && typeof res.data === 'object' && !Array.isArray(res.data) ? res.data : null;
+            setOfferData(res.ok ? data : null);
+            setOfferLoadState(res.ok && data ? 'loaded' : 'unavailable');
+        } catch {
+            // Avoid logging response payloads, which can contain ride or driver details.
+            console.warn('[AcceptRide] Offer details could not be loaded');
+            setOfferData(null);
+            setOfferLoadState('unavailable');
         }
+    };
+
+    const toCoordinate = (value: unknown): number | undefined => {
+        if (value === null || value === undefined || value === '') return undefined;
+        const coordinate = typeof value === 'number' ? value : Number(value);
+        return Number.isFinite(coordinate) ? coordinate : undefined;
     };
 
     useEffect(() => {
@@ -254,17 +265,29 @@ export const AcceptRide: React.FC = () => {
                     <div className="mb-4 sm:mb-6 rounded-xl overflow-hidden shadow-sm sm:shadow-md border border-gray-200">
                         <DriverMap
                             apiKey={offerData.google_maps_api_key || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''}
-                            pickupLat={offerData.pickupLat}
-                            pickupLng={offerData.pickupLng}
-                            destLat={offerData.destLat}
-                            destLng={offerData.destLng}
+                            pickupLat={toCoordinate(offerData.pickupLat)}
+                            pickupLng={toCoordinate(offerData.pickupLng)}
+                            destLat={toCoordinate(offerData.destinationLat ?? offerData.destLat)}
+                            destLng={toCoordinate(offerData.destinationLng ?? offerData.destLng)}
                             showUserLocation={false}
                             className="h-36 sm:h-40"
                         />
                         <div className="bg-gray-50 p-2 sm:p-3 text-[11px] sm:text-xs text-gray-500 flex flex-col sm:flex-row gap-1 sm:gap-0 justify-between sm:items-center">
-                            <span className="flex items-center gap-1"><MapPin size={12} className="text-blue-500" /> {offerData.pickup_address}</span>
-                            <span className="flex items-center gap-1"><MapPin size={12} className="text-red-500" /> {offerData.destination_address}</span>
+                            <span className="flex items-center gap-1"><MapPin size={12} className="text-blue-500" /> {offerData.pickupAddress || offerData.pickup_address || 'כתובת האיסוף לא זמינה'}</span>
+                            <span className="flex items-center gap-1"><MapPin size={12} className="text-red-500" /> {offerData.destinationAddress || offerData.destination_address || 'כתובת היעד לא זמינה'}</span>
                         </div>
+                    </div>
+                )}
+                {offerLoadState === 'unavailable' && (
+                    <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+                        <p>פרטי המסלול אינם זמינים כרגע. אפשר להמשיך באישור הנסיעה.</p>
+                        <button
+                            type="button"
+                            onClick={() => fetchOffer(phoneNumber)}
+                            className="mt-2 font-bold underline underline-offset-2"
+                        >
+                            נסה לטעון שוב
+                        </button>
                     </div>
                 )}
 

@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { completeOrder, markPaymentCompleted, sendToBackend, getSystemSettings } from '../services/driverApi';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { markPaymentCompleted, sendToBackend, getSystemSettings } from '../services/driverApi';
 import { DRIVER_ROUTES } from '../config/routes';
 import { Check, CheckCircle, Loader2, XCircle, Clock, MapPin, DollarSign, Smartphone, CreditCard, ExternalLink, ShieldCheck, Info, Sparkles, Copy } from 'lucide-react';
 import { Toast } from '../components/Toast';
@@ -26,8 +26,9 @@ const getGreeting = () => {
 
 export const CompleteRide: React.FC = () => {
     const [searchParams] = useSearchParams();
+    const { orderId: routeOrderId } = useParams<{ orderId: string }>();
     const navigate = useNavigate();
-    const orderId = searchParams.get('orderId');
+    const orderId = searchParams.get('orderId') || routeOrderId;
     const phone = searchParams.get('phone');
 
     const [status, setStatus] = useState<'confirming' | 'submitting' | 'success' | 'payment_required' | 'error' | 'waiting_approval'>('confirming');
@@ -60,16 +61,22 @@ export const CompleteRide: React.FC = () => {
                 });
 
                 // We use 'getOrderStatus' which aligns with backend
-                const res = await sendToBackend<any>('getOrderStatus', { orderId });
+                const res = await sendToBackend<any>('getOrderDetails', { orderId, phone });
                 if (res.ok && res.data) {
                     setOrderStatus(res.data.status?.toLowerCase() || '');
+                    if (res.data.status?.toLowerCase() === 'waiting_approval') setStatus('waiting_approval');
 
                     // Logic: If completed -> show finance. If on_route/confirmed -> show actions.
                     if (res.data.status === 'completed') {
-                        setCompletionData(res.data); // Assuming we can get summary? 
-                        // Actually order object might not have full finance computed unless we calc it?
-                        // Let's rely on user action or re-fetching if 'completed'.
-                        // For now, if completed, we might just say "Already Completed".
+                        setCompletionData(res.data);
+                        setFinanceData({
+                            fullPrice: res.data.price,
+                            commission: res.data.commission,
+                            driverProfit: res.data.driver_profit,
+                            totalRides: res.data.total_rides,
+                            totalRevenue: res.data.total_revenue
+                        });
+                        setStatus('success');
                     }
                 }
             } catch (e) {
@@ -87,10 +94,10 @@ export const CompleteRide: React.FC = () => {
             const res = await sendToBackend<any>('updateOrder', {
                 orderId,
                 phone,
-                updates: { status: 'on_route' }
+                updates: { status: 'in_progress' }
             });
             if (res.ok) {
-                setOrderStatus('on_route');
+                setOrderStatus('in_progress');
                 setStatus('confirming'); // Go back to main screen but now status is on_route
             } else {
                 setErrorMessage('שגיאה בעדכון סטטוס יציאה');
@@ -98,6 +105,24 @@ export const CompleteRide: React.FC = () => {
             }
         } catch (e) {
             setErrorMessage('שגיאת תקשורת');
+            setStatus('error');
+        }
+    };
+
+    const handleArrived = async () => {
+        if (!orderId || !phone) return;
+        setStatus('submitting');
+        try {
+            const res = await sendToBackend<any>('updateOrder', { orderId, phone, updates: { status: 'arrived' } });
+            if (res.ok) {
+                setOrderStatus('arrived');
+                setStatus('confirming');
+            } else {
+                setErrorMessage(res.error || 'עדכון הגעה נכשל');
+                setStatus('error');
+            }
+        } catch {
+            setErrorMessage('שגיאת תקשורת בעדכון ההגעה');
             setStatus('error');
         }
     };
@@ -110,12 +135,9 @@ export const CompleteRide: React.FC = () => {
             const res = await sendToBackend<any>('completeOrder', { orderId, phone });
 
             if (res.ok) {
-                if ((window as any).Telegram?.WebApp) {
-                    (window as any).Telegram.WebApp.close();
-                } else {
-                    window.close();
-                    navigate(DRIVER_ROUTES.portal);
-                }
+                setCompletionData(res.data || null);
+                setFinanceData(res.data || null);
+                setStatus('success');
             } else {
                 if (res.error?.includes('ממתין')) {
                     setStatus('confirming');
@@ -155,9 +177,13 @@ export const CompleteRide: React.FC = () => {
                 // Auto-advance if payment completed
                 if (status === 'waiting_approval') {
                     // Check if status changed to 'paid' or 'completed'
-                    if (updatedOrder.paymentCompleted || updatedOrder.status === 'paid' || updatedOrder.status === 'completed') {
+                    if (updatedOrder.status === 'completed') {
                         setStatus('success');
-                        setCompletionData(updatedOrder); // Assuming order has finance data attached now
+                        setCompletionData(updatedOrder);
+                        setFinanceData(updatedOrder);
+                    } else if (updatedOrder.paymentCompleted || updatedOrder.status === 'paid') {
+                        setOrderStatus('paid');
+                        setStatus('confirming');
                     }
                 }
             });
@@ -234,7 +260,24 @@ export const CompleteRide: React.FC = () => {
                     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 text-center">
 
                         {/* START RIDE BUTTON - Show if Confirmed or Pending */}
-                        {(orderStatus === 'confirmed' || orderStatus === 'pending') && (
+                        {orderStatus === 'assigned' && (
+                            <div className="mb-8 p-6 surface-card rounded-[2rem] border border-slate-100">
+                                <h2 className="text-2xl font-black text-slate-900 mb-2">אשר את התשלום</h2>
+                                <p className="text-gray-500 mb-5">לאחר אישור התשלום יופיעו פרטי הנסיעה ופעולות הנהג.</p>
+                                <button onClick={() => navigate(`/payment?orderId=${encodeURIComponent(orderId || '')}&phone=${encodeURIComponent(phone || '')}`)} className="btn-accent w-full h-16 rounded-2xl font-bold text-xl flex items-center justify-center gap-3">
+                                    <DollarSign /> מעבר לתשלום
+                                </button>
+                            </div>
+                        )}
+                        {orderStatus === 'paid' && (
+                            <div className="mb-8 p-6 surface-card rounded-[2rem] border border-slate-100">
+                                <h2 className="text-2xl font-black text-slate-900 mb-2">הגעת לאיסוף?</h2>
+                                <button onClick={handleArrived} className="btn-accent w-full h-16 rounded-2xl font-bold text-xl flex items-center justify-center gap-3">
+                                    <MapPin /> הגעתי
+                                </button>
+                            </div>
+                        )}
+                        {orderStatus === 'arrived' && (
                             <div className="mb-8 p-6 surface-card rounded-[2rem] border border-slate-100">
                                 <h2 className="text-2xl font-black text-slate-900 mb-2">יצאת לדרך?</h2>
                                 <p className="text-gray-500 mb-6 font-medium">עדכן יציאה כדי למנוע ביטול נסיעה</p>
@@ -249,7 +292,7 @@ export const CompleteRide: React.FC = () => {
                         )}
 
                         {/* COMPLETE RIDE SECTION - Only visible when ON_ROUTE */}
-                        {orderStatus === 'on_route' && (
+                        {orderStatus === 'in_progress' && (
                     <div className="mb-8 animate-in slide-in-from-bottom duration-500">
                         <p className="text-sm text-slate-500 font-medium mb-4">{getGreeting()}</p>
                         <div className="w-20 h-20 bg-yellow-100 rounded-full flex items-center justify-center mx-auto mb-6">
@@ -359,7 +402,7 @@ export const CompleteRide: React.FC = () => {
 
                 {status === 'success' && (
                     <InvoiceCard
-                        orderId={orderId}
+                        orderId={orderId || null}
                         paymentMethod={paymentMethod}
                         financeData={financeData}
                         onClose={() => {

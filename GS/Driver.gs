@@ -224,6 +224,13 @@ const DriverService = {
   },
 
   registerAndAssign: (payload, settings) => {
+    const hasValue = (keys) => keys.some(k => String(payload[k] || '').trim());
+    if (!hasValue(['driver_name', 'driverName']) || !payload.phone ||
+        !hasValue(['service_area', 'serviceArea']) || !hasValue(['license_number', 'licenseNumber']) ||
+        !hasValue(['taxi_plate_number', 'taxiPlateNumber'])) {
+      return Utils.error('Registration details are incomplete', 400);
+    }
+
     // 1. Register with ACTIVE status
     const regRes = JSON.parse(DriverService.register(payload, DriverStatus.ACTIVE).getContent());
     
@@ -246,13 +253,39 @@ const DriverService = {
         return Utils.json({ ok: false, error: 'DRIVER_NOT_ACTIVE' });
     }
 
+    // Re-read persisted driver data before granting active status or assigning.
+    Utils.clearCache('Drivers');
+    const persisted = Utils.getDataMap('Drivers', 'phone', { transformKey: k => Utils.normalizePhone(k) })
+      .get(Utils.normalizePhone(payload.phone));
+    if (!persisted || !persisted.driver_id ||
+        String(persisted.status || '').toUpperCase() !== String(DriverStatus.ACTIVE).toUpperCase() ||
+        !Utils.normalizePhone(persisted.phone)) {
+      return Utils.json({ ok: false, error: 'DRIVER_REGISTRATION_NOT_PERSISTED' });
+    }
+    driverObj = persisted;
+    const sessionSecret = driverObj.session_secret || '';
+    if (!sessionSecret || sessionSecret === '[HIDDEN]') {
+      return Utils.json({ ok: false, error: 'DRIVER_SESSION_NOT_READY' });
+    }
+
     // 2. Direct Assignment
     const oid = payload.orderId || payload.order_id;
     if (oid) {
       // [FIX] Ensure driverObj is normalized to snake_case before assignment 
       // to avoid property name mismatch (camelCase driverId vs snake_case driver_id)
       const normalizedDriver = Utils.toSnakeCase(driverObj);
-      return OrderService.assignDriverToOrder(oid, normalizedDriver, settings);
+      const assignment = OrderService.assignDriverToOrder(oid, normalizedDriver, settings);
+      try {
+        const result = JSON.parse(assignment.getContent());
+        if (!result.ok) return Utils.json(result);
+        result.data = Object.assign({}, result.data || {}, {
+          driver_id: driverObj.driver_id,
+          token: `drv_${driverObj.driver_id}_${sessionSecret}`
+        });
+        return Utils.json(result);
+      } catch (e) {
+        return assignment;
+      }
     }
     
     return Utils.json({ ok: true, data: driverObj });
