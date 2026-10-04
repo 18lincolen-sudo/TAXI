@@ -2,6 +2,84 @@
 @tailwind components;
 @tailwind utilities;
 
+@keyframes taxi-loading-drive-ltr {
+  0% { transform: translateX(0); }
+  78%, 100% { transform: translateX(190px); }
+}
+
+@keyframes taxi-loading-drive-rtl {
+  0% { transform: translateX(0) scaleX(-1); }
+  78%, 100% { transform: translateX(-190px) scaleX(-1); }
+}
+
+@keyframes taxi-loading-fill {
+  0% { transform: scaleX(0.02); }
+  78%, 100% { transform: scaleX(0.8); }
+}
+
+.taxi-loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+}
+
+.taxi-loading-light { background: #fff; color: #475569; }
+.taxi-loading-dark { background: #0f172a; color: #cbd5e1; }
+
+.taxi-loading-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.taxi-progress-track {
+  position: relative;
+  width: 15rem;
+  height: 2.5rem;
+  overflow: hidden;
+  border-bottom: 3px dashed #94a3b8;
+}
+
+.taxi-progress-fill {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: -3px;
+  width: 100%;
+  height: 3px;
+  background: #facc15;
+  transform: scaleX(0.02);
+  transform-origin: left center;
+  animation: taxi-loading-fill 2s cubic-bezier(.18,.68,.32,1) forwards;
+}
+
+.taxi-progress-car {
+  position: absolute;
+  left: 0;
+  bottom: 0.05rem;
+  width: 3.25rem;
+  height: 2.2rem;
+  animation: taxi-loading-drive-ltr 2s cubic-bezier(.18,.68,.32,1) forwards;
+  will-change: transform;
+}
+
+.taxi-loading-screen[dir="rtl"] .taxi-progress-fill { transform-origin: right center; }
+.taxi-loading-screen[dir="rtl"] .taxi-progress-car {
+  left: auto;
+  right: 0;
+  animation-name: taxi-loading-drive-rtl;
+}
+
+.taxi-loading-label { margin: 0; font-size: 0.875rem; font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  .taxi-progress-car,
+  .taxi-progress-fill { animation-duration: 0.01ms; }
+}
+
 /* ============================================
    PIXEL DESIGN SYSTEM - TAXI EXPRESS
    Premium, Dark-First, Responsive, RTL-Ready

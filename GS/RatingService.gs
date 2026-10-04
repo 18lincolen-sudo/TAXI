@@ -115,8 +115,13 @@ const RideRatingService = {
           const driverRowIndex = driverIdColumn >= 0
             ? driverData.findIndex((row, index) => index > 0 && Utils.compareIds(row[driverIdColumn], driverId)) + 1
             : 0;
+          if (driverRowIndex > 1) Utils.queueFirebaseRowSync(sheet, driverRowIndex);
           if (driverRowIndex > 1 && averageColumn >= 0) sheet.getRange(driverRowIndex, averageColumn + 1).setValue(average);
           if (driverRowIndex > 1 && totalColumn >= 0) sheet.getRange(driverRowIndex, totalColumn + 1).setValue(ratings.length);
+          if (driverRowIndex > 1) {
+            Utils.clearCache(Schema.Sheets.DRIVERS);
+            Utils.syncFirebaseRow(sheet, driverRowIndex);
+          }
           if (driverRowIndex <= 1) Utils.log('WARN', 'RatingAverageDriverRowMissing', { driverId });
         }
       }

@@ -106,7 +106,15 @@ const driverStats = statsMap[driverId] || {
 
       // Write updated data back to sheet
       if (updatedCount > 0) {
+        for (let rowIndex = 1; rowIndex < driverData.length; rowIndex++) {
+          if (driverData[rowIndex][driverIdIndex]) Utils.queueFirebaseRowSync(driversSheet, rowIndex + 1);
+        }
         driversSheet.getDataRange().setValues(driverData);
+        SpreadsheetApp.flush();
+        Utils.clearCache('Drivers');
+        for (let rowIndex = 1; rowIndex < driverData.length; rowIndex++) {
+          if (driverData[rowIndex][driverIdIndex]) Utils.syncFirebaseRow(driversSheet, rowIndex + 1);
+        }
         result.success = true;
         result.updatedCount = updatedCount;
         result.details = {
@@ -246,7 +254,11 @@ const result = {
                 if (totalRevenueIndex !== -1) allData[i][totalRevenueIndex] = result.stats.totalRevenue;
                 if (avgRatingIndex !== -1) allData[i][avgRatingIndex] = result.stats.averageRating;
 
+                Utils.queueFirebaseRowSync(driversSheet, i + 1);
                 driversSheet.getDataRange().setValues(allData);
+                SpreadsheetApp.flush();
+                Utils.clearCache('Drivers');
+                Utils.syncFirebaseRow(driversSheet, i + 1);
                 break;
               }
             }

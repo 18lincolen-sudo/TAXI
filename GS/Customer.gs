@@ -152,8 +152,6 @@ const CustomerService = {
           if (orderPayload.session_secret) updates['session_secret'] = orderPayload.session_secret;
           
           Utils.updateRow(sheet, rowIndex, updates);
-          
-          try { CacheService.getScriptCache().remove('data_Customers'); if (Utils._memCache) Utils._memCache['Customers'] = null; } catch (e) {}
         }
       }
     } catch (e) {

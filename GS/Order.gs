@@ -591,11 +591,11 @@ const OrderService = {
       if (rowIndex <= 1) return false;
       
       const current = parseInt(data[rowIndex-1][ridesIdx]) || 0;
+      Utils.queueFirebaseRowSync(sheet, rowIndex);
       sheet.getRange(rowIndex, ridesIdx + 1).setValue(current + 1);
       
-      // Clear Cache
-      try { CacheService.getScriptCache().remove('data_Drivers_0'); } catch(e){}
-      if (Utils._memCache) Utils._memCache['Drivers'] = null;
+      Utils.clearCache('Drivers');
+      Utils.syncFirebaseRow(sheet, rowIndex);
       
       return true;
   },

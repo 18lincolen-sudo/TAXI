@@ -94,8 +94,8 @@ const DriverService = {
     }
 
 
-    // Proceed with atomic append under a short lock
-    // [FIX #19] Removed redundant phone re-check inside the lock since we already checked above with getDataMap
+    // Check again under the lock so concurrent registration requests cannot
+    // create two records for the same normalized phone number.
     try {
       return Utils.withLock(30000, () => {
         let sheet = Utils.getSS().getSheetByName('Drivers');
@@ -104,6 +104,18 @@ const DriverService = {
             setupSystem();
             sheet = Utils.getSS().getSheetByName('Drivers');
             if (!sheet) return Utils.json({ ok: false, error: 'System Error: Drivers DB missing' });
+        }
+
+        const freshDrivers = Utils.getData('Drivers', true);
+        const existingDriver = freshDrivers.find(driver =>
+          Utils.normalizePhone(driver.phone) === safePhone
+        );
+        if (existingDriver) {
+          return Utils.json({
+            ok: false,
+            error: 'DRIVER_ALREADY_REGISTERED',
+            message: 'Driver already registered'
+          });
         }
         
         const headers = sheet.getDataRange().getValues()[0].map(Utils.normalizeHeader);
@@ -240,8 +252,9 @@ const DriverService = {
         driverObj = regRes.data;
     } else if (regRes.error === 'DRIVER_ALREADY_REGISTERED' || regRes.error === 'Driver already registered') {
       const digits = Utils.normalizePhone(payload.phone);
-      const driversMap = Utils.getDataMap('Drivers', 'phone', { transformKey: k => Utils.normalizePhone(k) });
-      driverObj = driversMap.get(digits);
+      driverObj = Utils.getData('Drivers', true).find(driver =>
+        Utils.normalizePhone(driver.phone) === digits
+      ) || null;
     } else {
         return Utils.json(regRes);
     }
@@ -254,12 +267,21 @@ const DriverService = {
     }
 
     // Re-read persisted driver data before granting active status or assigning.
+    SpreadsheetApp.flush();
     Utils.clearCache('Drivers');
-    const persisted = Utils.getDataMap('Drivers', 'phone', { transformKey: k => Utils.normalizePhone(k) })
-      .get(Utils.normalizePhone(payload.phone));
+    const targetPhone = Utils.normalizePhone(payload.phone);
+    const persisted = Utils.getData('Drivers', true).find(driver =>
+      Utils.normalizePhone(driver.phone) === targetPhone
+    ) || null;
     if (!persisted || !persisted.driver_id ||
         String(persisted.status || '').toUpperCase() !== String(DriverStatus.ACTIVE).toUpperCase() ||
         !Utils.normalizePhone(persisted.phone)) {
+      Utils.log('ERROR', 'DriverRegistrationPersistenceVerificationFailed', {
+        found: !!persisted,
+        hasDriverId: !!(persisted && persisted.driver_id),
+        status: persisted && persisted.status || '',
+        phoneMatched: !!(persisted && Utils.normalizePhone(persisted.phone) === targetPhone)
+      });
       return Utils.json({ ok: false, error: 'DRIVER_REGISTRATION_NOT_PERSISTED' });
     }
     driverObj = persisted;

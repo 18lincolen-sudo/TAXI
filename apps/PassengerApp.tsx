@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate, useParams } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -8,6 +8,7 @@ import { normalizePhone, isValidPhone } from '../utils/phone';
 import { PASSENGER_ROUTES } from '../config/routes';
 import { Car, User, MapPin, Bell, ArrowLeft, Loader2, LogIn, UserPlus, AlertCircle, LogOut, RefreshCw, Star, Clock, ShieldCheck, MapIcon, ChevronLeft } from 'lucide-react';
 import { RateRide } from '../pages/RateRide';
+import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
 
 // Lazy-loaded pages
 const CustomerOrder = lazy(() => import('../pages/CustomerOrder').then(m => ({ default: m.CustomerOrder })));
@@ -19,14 +20,7 @@ const CompareTaxis = lazy(() => import('../pages/CompareTaxis').then(m => ({ def
 const FAQ = lazy(() => import('../pages/FAQ').then(m => ({ default: m.FAQ })));
 const Blog = lazy(() => import('../pages/Blog').then(m => ({ default: m.Blog })));
 const BlogPost = lazy(() => import('../pages/BlogPost').then(m => ({ default: m.BlogPost })));
-const LoadingSpinner = () => (
-    <div className="flex h-screen w-screen items-center justify-center bg-white fixed inset-0 z-50">
-        <div className="flex flex-col items-center gap-4">
-            <div className="w-12 h-12 border-4 border-yellow-400 border-t-transparent rounded-full animate-spin"></div>
-            <p className="text-slate-400 font-bold animate-pulse">טוען...</p>
-        </div>
-    </div>
-);
+const LoadingSpinner = () => <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF...'} theme="light" dir="rtl" />;
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);

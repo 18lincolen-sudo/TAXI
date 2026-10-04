@@ -1150,8 +1150,10 @@ const ActionHandlers = {
     
     for (let i = 1; i < data.length; i++) {
       if (Utils.compareIds(data[i][idIdx], driverId)) {
+        Utils.queueFirebaseRowSync(sheet, i + 1);
         if (debtIdx !== -1) sheet.getRange(i + 1, debtIdx + 1).setValue(0);
         Utils.clearCache('Drivers');
+        Utils.syncFirebaseRow(sheet, i + 1);
         Utils.log('AUDIT', 'clearDriverDebt', { driverId });
         return Utils.json({ ok: true, message: 'Driver debt cleared successfully' });
       }
@@ -1414,7 +1416,9 @@ function doPost(e) {
 
     // [FIX A2] Auth check BEFORE handler execution - no dead code after return
     if (!publicActions.includes(action) && !isAdmin) {
-        Utils.log("SECURITY", "Unauthorized access attempt", { action, hasAuthToken: !!authToken });
+        // Utils.log currently persists only its documented levels; use WARN so
+        // rejected requests retain the requested action in diagnostic logs.
+        Utils.log("WARN", "Unauthorized access attempt", { action, hasAuthToken: !!authToken });
         return Utils.error("Unauthorized", 401, null);
     }
     

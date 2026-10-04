@@ -5,6 +5,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { ADMIN_ROUTES } from '../config/routes';
 import { sendToBackend } from '../services/adminApi';
+import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
 
 // Lazy-loaded pages
 const Login = lazy(() => import('../pages/Login').then(m => ({ default: m.Login })));
@@ -16,14 +17,7 @@ const MarketingDashboard = lazy(() => import('../pages/MarketingDashboard').then
 const AdminAnalytics = lazy(() => import('../pages/AdminAnalytics').then(m => ({ default: m.AdminAnalytics })));
 const AdminPublisher = lazy(() => import('../pages/AdminPublisher').then(m => ({ default: m.AdminPublisher })));
 
-const LoadingSpinner = () => (
-    <div className="flex h-screen w-screen items-center justify-center bg-[#0F172A] fixed inset-0 z-50">
-        <div className="flex flex-col items-center gap-4">
-            <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
-            <p className="text-slate-500 font-bold animate-pulse">טוען מערכת ניהול...</p>
-        </div>
-    </div>
-);
+const LoadingSpinner = () => <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF \u05D0\u05EA \u05DE\u05E2\u05E8\u05DB\u05EA \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC...'} theme="dark" dir="rtl" />;
 
 export const AdminApp: React.FC = () => {
     const hasStoredSession = () => {

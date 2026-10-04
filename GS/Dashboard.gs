@@ -293,12 +293,16 @@ const DashboardService = {
             const avgIdx = headers.findIndex(h => Utils.normalizeHeader(h) === 'average_rating');
             const totalIdx = headers.findIndex(h => Utils.normalizeHeader(h) === 'total_ratings');
 
+            Utils.queueFirebaseRowSync(driversSheet, driverRow._rowIndex);
+
             if (avgIdx > -1) {
               driversSheet.getRange(driverRow._rowIndex, avgIdx + 1).setValue(avg);
             }
             if (totalIdx > -1) {
               driversSheet.getRange(driverRow._rowIndex, totalIdx + 1).setValue(driverRatings.length);
             }
+            Utils.clearCache('Drivers');
+            Utils.syncFirebaseRow(driversSheet, driverRow._rowIndex);
           }
         }
       }

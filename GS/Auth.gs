@@ -576,6 +576,7 @@ const AuthService = {
         const passIdx = headers.indexOf('password');
         if (passIdx >= 0) {
           customersSheet.getRange(i + 1, passIdx + 1).setValue(hashed);
+          Utils.clearCache('Customers');
         }
         Utils.log('AUDIT', 'resetPassengerPassword', { phone, admin: !!authToken });
 

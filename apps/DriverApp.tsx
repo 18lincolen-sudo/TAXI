@@ -2,8 +2,8 @@ import React, { useState, useEffect, lazy, Suspense, useCallback } from 'react';
 import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { Loader2 } from 'lucide-react';
 import { DRIVER_ROUTES } from '../config/routes';
+import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
 
 // Lazy-loaded pages
 const DriverLogin = lazy(() => import('../pages/DriverLogin').then(m => ({ default: m.DriverLogin })));
@@ -12,14 +12,7 @@ const DriverRegistration = lazy(() => import('../pages/DriverRegistration').then
 const AcceptRide = lazy(() => import('../pages/AcceptRide').then(m => ({ default: m.AcceptRide })));
 const CompleteRide = lazy(() => import('../pages/CompleteRide').then(m => ({ default: m.CompleteRide })));
 const PaymentPortal = lazy(() => import('../pages/PaymentPortal').then(m => ({ default: m.PaymentPortal })));
-const LoadingSpinner = () => (
-    <div className="flex h-screen w-screen items-center justify-center bg-[#0F172A] fixed inset-0 z-50">
-        <div className="flex flex-col items-center gap-4">
-            <Loader2 className="w-10 h-10 text-[#FACC15] animate-spin" />
-            <p className="text-slate-500 font-bold animate-pulse">טוען פורטל נהג...</p>
-        </div>
-    </div>
-);
+const LoadingSpinner = () => <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF \u05D0\u05EA \u05E4\u05D5\u05E8\u05D8\u05DC \u05D4\u05E0\u05D4\u05D2...'} theme="dark" dir="rtl" />;
 
 // Move ProtectedPortal OUTSIDE the main component to prevent remount on every render
 const ProtectedPortal: React.FC<{ isAuthenticated: boolean; onLogout: () => void }> = ({ isAuthenticated, onLogout }) => {
@@ -84,7 +77,7 @@ export const DriverApp: React.FC = () => {
                             <Route path={DRIVER_ROUTES.portal} element={
                                 firebaseSessionReady
                                     ? <ProtectedPortal isAuthenticated={isAuthenticated} onLogout={handleLogout} />
-                                    : <div className="min-h-screen flex items-center justify-center bg-[#0F172A] text-slate-300 font-bold">מתחבר לשירותי הנהג…</div>
+                                    : <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF \u05D0\u05EA \u05E4\u05D5\u05E8\u05D8\u05DC \u05D4\u05E0\u05D4\u05D2...'} theme="dark" dir="rtl" />
                             } />
                             <Route path={DRIVER_ROUTES.register} element={<DriverRegistration />} />
                             <Route path={DRIVER_ROUTES.acceptRide} element={<AcceptRide />} />

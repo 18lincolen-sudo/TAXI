@@ -492,7 +492,8 @@ const ALLOWED = [
 
     // 2. ScriptCache for Orders AND Drivers
     const scriptCache = CacheService.getScriptCache();
-    const cacheKey = Utils.CACHE_PREFIX + (limitLast > 0 ? `data_${sheetName}_${limitLast}` : `data_${sheetName}`);
+    const cacheEpoch = scriptCache.get(Utils.CACHE_PREFIX + `data_epoch_${sheetName}`) || '0';
+    const cacheKey = Utils.CACHE_PREFIX + (limitLast > 0 ? `data_${sheetName}_${limitLast}` : `data_${sheetName}`) + `_v${cacheEpoch}`;
     if (!skipCache) {
         // Fast Internal Memory Cache (Global in GAS per request)
         if (!Utils._memCache) Utils._memCache = {};
@@ -509,9 +510,9 @@ const ALLOWED = [
         }
     }
 
-    // 3. Internal script-level cache for redundant calls in same request
+    // No sheet-name-only memory fallback: it could return a stale full-sheet
+    // result for a different page limit or after a mutation.
     if (!Utils._memCache) Utils._memCache = {};
-    if (!skipCache && Utils._memCache[sheetName]) return Utils._memCache[sheetName];
 
     // REMOVED forced SpreadsheetApp.flush() - only flush when strictly necessary for write consistency
     const sheet = Utils.getSS().getSheetByName(sheetName);
@@ -553,7 +554,7 @@ const ALLOWED = [
     });
 
     if (!skipCache) {
-        Utils._memCache[sheetName] = result;
+        Utils._memCache[cacheKey] = result;
         if (sheetName === 'Orders') {
             try { scriptCache.put(cacheKey, JSON.stringify(result), CONSTANTS.CACHE_TTL_ORDERS); } catch (e) { /* ignore large data */ }
         } else if (sheetName === 'Drivers') {
@@ -1332,16 +1333,21 @@ const ALLOWED = [
   clearCache: (sheetName) => {
       try {
           const cache = CacheService.getScriptCache();
-          // 1. Clear main key
-          cache.remove(Utils.CACHE_PREFIX + `data_${sheetName}`);
-          
-          // 2. Clear common variations (heuristic)
-          // We can't iterate keys in GAS, so we blindly remove likely candidates
-          const variants = [0, 20, 50, 100, 200];
-          variants.forEach(v => cache.remove(Utils.CACHE_PREFIX + `data_${sheetName}_${v}`));
-          
-          // 3. Clear Memory Cache
-          if (Utils._memCache) Utils._memCache[sheetName] = null;
+          // Versioning invalidates every page-size variant without relying on
+          // a hard-coded list of CacheService keys.
+          cache.put(Utils.CACHE_PREFIX + `data_epoch_${sheetName}`, Utilities.getUuid(), 21600);
+          cache.remove(Utils.CACHE_PREFIX + `data_${sheetName}`); // remove legacy pre-version key
+
+          // Clear every in-memory page variant, including arbitrary limits.
+          if (Utils._memCache) {
+            const memoryPrefix = Utils.CACHE_PREFIX + `data_${sheetName}`;
+            Object.keys(Utils._memCache).forEach(key => {
+              if (key === sheetName || key === memoryPrefix || key.startsWith(memoryPrefix + '_')) {
+                delete Utils._memCache[key];
+              }
+            });
+            delete Utils._memCache[sheetName];
+          }
           
           // Utils.log("DEBUG", "Cache Cleared", { sheetName });
       } catch (e) {
