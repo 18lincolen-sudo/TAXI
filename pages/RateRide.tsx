@@ -7,6 +7,7 @@ import { submitRating } from '../services/passengerApi';
 export const RateRide: React.FC = () => {
     const [searchParams] = useSearchParams();
     const orderId = searchParams.get('orderId');
+    const ratingToken = searchParams.get('token') || '';
 
     const [rating, setRating] = useState(0);
     const [hoverRating, setHoverRating] = useState(0);
@@ -21,11 +22,17 @@ export const RateRide: React.FC = () => {
             setStatus('error');
             return;
         }
+        if (!ratingToken) {
+            setErrorMsg('קישור חוות הדעת אינו תקין. יש לפתוח את הקישור מהודעת הנסיעה.');
+            setStatus('error');
+            return;
+        }
         setStatus('loading');
         setErrorMsg('');
 
         const res = await submitRating({
             orderId: orderId!,
+            ratingToken,
             rating,
             comment
         });

@@ -198,7 +198,7 @@ const Firebase = {
     // [SYNC-002 FIX] Add _source_of_truth to every Firebase write for reconciliation
     const sanitized = { _synced_at: Date.now(), _source_of_truth: 'SHEETS' };
     Object.keys(rowObj).forEach(k => {
-      if (k.startsWith('_')) return;
+      if (k.startsWith('_') || k === 'rating_token' || k === 'rated_at') return;
       const v = rowObj[k];
       sanitized[k] = v instanceof Date ? v.toISOString() : (v === null || v === undefined ? '' : v);
     });

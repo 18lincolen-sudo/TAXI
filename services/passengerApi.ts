@@ -52,7 +52,7 @@ export const passengerApi = {
   /**
    * Submit driver rating
    */
-  submitRating: (rating: Partial<Rating>): Promise<ApiResponse<any>> =>
+  submitRating: (rating: Partial<Rating> & { orderId: string; ratingToken: string }): Promise<ApiResponse<any>> =>
     sendToBackend('submitRating', rating),
 
   /**

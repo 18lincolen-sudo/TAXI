@@ -390,7 +390,7 @@ export const PassengerApp: React.FC = () => {
                                 <Route path={PASSENGER_ROUTES.orderLegacy} element={<OrderRouteRedirect />} />
                                 <Route path={PASSENGER_ROUTES.trackOrder} element={<ProtectedRoute><OrderStatus /></ProtectedRoute>} />
                                 <Route path={PASSENGER_ROUTES.profile} element={<ProtectedRoute><PassengerProfile /></ProtectedRoute>} />
-                                <Route path={PASSENGER_ROUTES.rateRide} element={<ProtectedRoute><RateRide /></ProtectedRoute>} />
+                                <Route path={PASSENGER_ROUTES.rateRide} element={<RateRide />} />
                                 <Route path={PASSENGER_ROUTES.rideDetails} element={<ProtectedRoute><PassengerRideDetailsRedirect /></ProtectedRoute>} />
                                 <Route path={PASSENGER_ROUTES.privacyPolicy} element={<PrivacyPolicy />} />
                                 <Route path={PASSENGER_ROUTES.smartPreview} element={<SmartUIPreview />} />

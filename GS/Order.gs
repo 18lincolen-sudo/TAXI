@@ -772,7 +772,11 @@ const OrderService = {
     }
 
     // RESTRICTION: Non-Admin can ONLY update specific fields
-    const sensitiveFields = ['price', 'commission', 'driver_profit', 'customer_phone', 'customer_name'];
+    const sensitiveFields = [
+        'price', 'commission', 'driver_profit', 'customer_phone', 'customer_name',
+        'payment_completed', 'paymentcompleted', 'paymentCompleted',
+        'payment_status', 'paymentstatus', 'paymentStatus'
+    ];
     const hasSensitiveUpdates = sensitiveFields.some(f => payload.updates[f] !== undefined);
     const isAdmin = adminToken && Utils.checkAuth(adminToken, 'admin', settings);
 
@@ -783,6 +787,10 @@ const OrderService = {
 
     // Guard: State Machine Check
     if (payload.updates.status) {
+        if (Utils.normalizeStatus(payload.updates.status) === OrderStatus.PAID &&
+            !Utils.checkAuth(adminToken, 'admin', settings)) {
+            return Utils.error('Unauthorized: Only an administrator can approve payment.', 403);
+        }
         if (!StateMachine.canTransition(currentStatus, payload.updates.status)) {
              return Utils.error(`מעבר סטטוס לא חוקי: ${currentStatus} -> ${payload.updates.status}`);
         }
@@ -1578,10 +1586,10 @@ const OrderService = {
       const inputPhone = Utils.normalizePhone(phone);
       
       let authorized = false;
-      const adminPhone = Utils.normalizePhone(settings['STATION_PAYMENT_PHONE'] || '');
       const tokenToCheck = authToken || t;
 
-      // 1. Admin Auth
+      // Only a valid admin session can approve a payment. A phone number or
+      // trusted-driver flag may report payment, but can never approve it.
       const isAdminByToken = tokenToCheck && Utils.checkAuth(tokenToCheck, 'admin', settings);
       if (isAdminByToken) {
           authorized = true;
@@ -1603,9 +1611,7 @@ const OrderService = {
       
       // 3. Legacy/Phone Auth
       if (!authorized) {
-          if (adminPhone && inputPhone && inputPhone === adminPhone) {
-              authorized = true; 
-          } else if (storedDriverPhone && inputPhone && storedDriverPhone === inputPhone) {
+          if (storedDriverPhone && inputPhone && storedDriverPhone === inputPhone) {
               authorized = true;
           } else if (order.driver_id || order.driverid) {
               const driverId = order.driver_id || order.driverid;
@@ -1651,13 +1657,7 @@ const OrderService = {
       const driverId = order.driver_id || order.driverid;
       const driversMap = Utils.getDataMap('Drivers', 'driver_id');
       const driverObj = driversMap.get(driverId);
-      const isTrusted = driverObj && (String(driverObj.trusted_driver || driverObj.trusted || '').toLowerCase() === 'true');
-
-      if (isTrusted) Utils.log("INFO", "Auto-Approving Payment for Trusted Driver", { orderId, driverId });
-
-      const targetValue = (tokenToCheck && Utils.checkAuth(tokenToCheck, 'admin', settings)) || (adminPhone && inputPhone === adminPhone) || isTrusted
-                          ? 'TRUE' 
-                          : 'WAITING_APPROVAL';
+      const targetValue = isAdminByToken ? 'TRUE' : 'WAITING_APPROVAL';
 
       // Check currentValue without full read
       const currentVal = String(sheet.getRange(rowIndex, paymentCompletedColIndex).getValue() || '').toLowerCase();
@@ -2026,7 +2026,10 @@ const OrderService = {
                500
            );
            try {
-               const passengerResult = NotificationService.sendRideCompletedToCustomer(order, driverObj, settings);
+               const ratingToken = RideRatingService.issueToken(orderId);
+               const passengerResult = NotificationService.sendRideCompletedToCustomer(
+                   { ...order, rating_token: ratingToken }, driverObj, settings
+               );
                if (passengerResult && passengerResult.ok === false) {
                    Utils.log('ERROR', 'Passenger completion notification failed', { orderId, error: passengerResult.error });
                }

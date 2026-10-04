@@ -340,8 +340,15 @@ async function processQueue(role) {
 
 function queueMessageAsync(role, jid, text) {
     return new Promise((resolve) => {
-        const targetRole = sessions[role] ? role : ROLES.DISPATCHER;
-        const state = sessionStates[targetRole];
+        // Never cross-send a private message through another role's WhatsApp account.
+        // Keep it in the matching role queue until that account reconnects.
+        const requestedRole = Object.values(ROLES).includes(role) ? role : ROLES.DISPATCHER;
+        const targetRole = jid.endsWith('@g.us') ? ROLES.DISPATCHER : requestedRole;
+        const state = targetRole ? sessionStates[targetRole] : null;
+        if (!state) {
+            resolve({ ok: false, status: 'failed', error: `WhatsApp role is not initialized: ${targetRole}` });
+            return;
+        }
 
         state.queue.push({ jid, text, attempt: 1, resolve: () => {} });
         resolve({ status: 'queued', assignedRole: targetRole, position: state.queue.length });

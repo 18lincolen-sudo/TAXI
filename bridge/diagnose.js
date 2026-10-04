@@ -73,7 +73,9 @@ async function inspectRole(client, role) {
     log(`  🔍 ROLE: ${role.toUpperCase()}`);
     log(THIN);
 
-    const expectedNum = process.env[`WHATSAPP_BOT_NUMBER_${role.toUpperCase()}`] || '';
+    const envRole = role === 'dispatcher' ? 'ADMIN' : role.toUpperCase();
+    const expectedNum = process.env[`WHATSAPP_BOT_NUMBER_${envRole}`] ||
+        (role === 'dispatcher' ? process.env.WHATSAPP_BOT_NUMBER || '' : '');
     if (expectedNum) {
         info(`Expected phone prefix: ${expectedNum.replace(/^\+/, '')}`);
     } else {

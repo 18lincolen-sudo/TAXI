@@ -256,7 +256,7 @@ const WhatsAppService = {
           message,
           settings,
           timeout,
-          { isJid }
+          { isJid, role: context.role || 'dispatcher' }
         );
 
         result.statusCode = response.statusCode;
@@ -350,7 +350,7 @@ const WhatsAppService = {
   _sendRawMessage: (recipient, message, settings, timeout, options = {}) => {
     const bridgeUrls = Utils.getWhatsAppUrls(settings);
     const bridgeKey = Utils.getSecret('BRIDGE_API_KEY') || settings['BRIDGE_API_KEY'];
-    const { isJid = false } = options;
+    const { isJid = false, role = 'dispatcher' } = options;
 
     if (!bridgeUrls || bridgeUrls.length === 0) {
       return {
@@ -380,10 +380,11 @@ const WhatsAppService = {
       };
     }
 
+    const senderRole = ['dispatcher', 'driver', 'passenger'].includes(String(role)) ? String(role) : 'dispatcher';
     const payload = {
       jid,
       text: message,
-      role: 'system',
+      role: senderRole,
       requestId: `req_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`
     };
 

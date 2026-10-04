@@ -357,8 +357,16 @@ const NotificationService = {
     if (!customerPhone) return { ok: false, error: 'Missing customer phone for completion notification' };
     const message = `✅ הנסיעה ${orderId || ''} הסתיימה. תודה שבחרתם בנו!` +
       (driver && driver.driver_name ? `\nהנהג: ${driver.driver_name}` : '');
+    const passengerAppUrl = String(settings['APP_URL'] || 'https://taxi-pro-il.netlify.app').split('#')[0].replace(/\/+$/, '');
+    const ratingToken = String(order.rating_token || order.ratingToken || '').trim();
+    const ratingLink = ratingToken
+      ? `${passengerAppUrl}/rate-ride?orderId=${encodeURIComponent(orderId)}&token=${encodeURIComponent(ratingToken)}`
+      : '';
+    const completionMessage = ratingLink
+      ? `${message}\n\nנשמח לשמוע ממך חוות דעת על הנסיעה:\n${ratingLink}`
+      : message;
     return NotificationService._sendWithRetry('ride_completed_customer_wa', () =>
-      NotificationService._sendToWhatsApp(message, settings, customerPhone, orderId, 'passenger'), 2, 500);
+      NotificationService._sendToWhatsApp(completionMessage, settings, customerPhone, orderId, 'passenger'), 2, 500);
   },
   
   sendDriverArrived: (order, driver, settings) => {

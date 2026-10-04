@@ -26,6 +26,12 @@ services:
         sync: false
       - key: TARGET_GROUP_JID
         sync: false
+      - key: WHATSAPP_BOT_NUMBER_ADMIN
+        sync: false
+      - key: WHATSAPP_BOT_NUMBER_DRIVER
+        sync: false
+      - key: WHATSAPP_BOT_NUMBER_PASSENGER
+        sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID
