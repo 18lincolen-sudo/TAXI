@@ -24,6 +24,16 @@ const getGreeting = () => {
     return 'לילה טוב ומשמרת בטוחה!';
 };
 
+const getCompletionFinance = (data: any) => ({
+    fullPrice: Number(data?.fullPrice ?? data?.price ?? 0),
+    commission: Number(data?.commission ?? 0),
+    driverProfit: Number(data?.driverProfit ?? data?.driver_profit ?? (Number(data?.price || data?.fullPrice || 0) - Number(data?.commission || 0))),
+    totalRides: Number(data?.totalRides ?? data?.total_rides ?? 0),
+    totalRevenue: Number(data?.totalRevenue ?? data?.total_revenue ?? data?.totalEarnings ?? 0),
+    totalCommission: Number(data?.totalCommission ?? data?.total_commission ?? 0),
+    grossRevenue: Number(data?.grossRevenue ?? data?.gross_revenue ?? 0),
+});
+
 export const CompleteRide: React.FC = () => {
     const [searchParams] = useSearchParams();
     const { orderId: routeOrderId } = useParams<{ orderId: string }>();
@@ -69,13 +79,7 @@ export const CompleteRide: React.FC = () => {
                     // Logic: If completed -> show finance. If on_route/confirmed -> show actions.
                     if (res.data.status === 'completed') {
                         setCompletionData(res.data);
-                        setFinanceData({
-                            fullPrice: res.data.price,
-                            commission: res.data.commission,
-                            driverProfit: res.data.driver_profit,
-                            totalRides: res.data.total_rides,
-                            totalRevenue: res.data.total_revenue
-                        });
+                        setFinanceData(getCompletionFinance(res.data));
                         setStatus('success');
                     }
                 }
@@ -131,14 +135,29 @@ export const CompleteRide: React.FC = () => {
         if (!orderId || !phone) return;
 
         setStatus('submitting');
+        const recoverCompletedRide = async () => {
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+                if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 800 * attempt));
+                const latest = await sendToBackend<any>('getOrderDetails', { orderId, phone });
+                if (latest.ok && String(latest.data?.status || '').toLowerCase() === 'completed') {
+                    setCompletionData(latest.data);
+                    setFinanceData(getCompletionFinance(latest.data));
+                    setStatus('success');
+                    return true;
+                }
+            }
+            return false;
+        };
         try {
             const res = await sendToBackend<any>('completeOrder', { orderId, phone });
 
             if (res.ok) {
                 setCompletionData(res.data || null);
-                setFinanceData(res.data || null);
+                setFinanceData(getCompletionFinance(res.data));
                 setStatus('success');
             } else {
+                // GAS may commit the ride before its redirected response fails.
+                if (await recoverCompletedRide()) return;
                 if (res.error?.includes('ממתין')) {
                     setStatus('confirming');
                     setErrorMessage('התשלום שלך נקלט וממתין לאישור. אנא נסה שוב בעוד דקה.');
@@ -151,6 +170,11 @@ export const CompleteRide: React.FC = () => {
                 }
             }
         } catch (e) {
+            try {
+                if (await recoverCompletedRide()) return;
+            } catch (recoveryError) {
+                console.warn('[CompleteRide] Could not confirm completion after response failure:', recoveryError);
+            }
             setErrorMessage('שגיאת תקשורת: ' + (e as Error).message);
             setStatus('error');
         }

@@ -262,7 +262,7 @@ const Schema = {
     FacebookData: ['date', 'campaign_name', 'spend', 'clicks', 'reach', 'impressions', 'actions'],
     GoogleAdsRaw: ['date', 'campaign_name', 'clicks', 'cost', 'conversions'],
     CityDemand: ['city', 'total_orders', 'active_drivers', 'demand_score', 'last_updated'],
-    FirebaseSyncQueue: ['order_id', 'operation', 'queued_at', 'attempts', 'next_attempt_at', 'last_error', 'status'],
+    FirebaseSyncQueue: ['order_id', 'operation', 'queued_at', 'attempts', 'next_attempt_at', 'last_error', 'status', 'entity_type', 'entity_id', 'sync_token'],
     RideRatingTokens: ['order_id', 'rating_token', 'created_at', 'rated_at']
   }
 };

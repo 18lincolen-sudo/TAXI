@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getDriverPortalData, getAvailableRides, sendToBackend, acceptRideByPhone, updateDriverProfile } from '../services/driverApi';
 import { Toast } from '../components/Toast';
 import { DriverPortalData, Order, Driver } from '../types';
@@ -39,7 +39,8 @@ const StatusIndicator: React.FC<{ icon: any, label: string, status: 'success' | 
 export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
   const [data, setData] = useState<DriverPortalData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('home');
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') === 'profile' ? 'profile' : 'home');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [dynamicAlerts, setDynamicAlerts] = useState<AlertData[]>([]);
    const [isOnline, setIsOnline] = useState(true);
@@ -540,10 +541,10 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
           <div className="p-6 space-y-6 animate-in slide-in-from-left duration-300">
             <div className="flex items-center gap-3 px-2">
               <div className="p-2 rounded-xl bg-blue-50 text-blue-700 border border-blue-100"><BarChart size={20} /></div>
-              <h2 className="text-xl font-bold text-slate-900 tracking-tight">ביצועים היום</h2>
+              <h2 className="text-xl font-bold text-slate-900 tracking-tight">הביצועים שלי</h2>
             </div>
             <div className="grid grid-cols-2 gap-4">
-              <StatCard icon={DollarSign} title="הכנסות היום" value={`₪${(stats.totalEarnings || 0).toLocaleString()}`} highlight />
+              <StatCard icon={DollarSign} title="רווח מצטבר" value={`₪${(stats.totalEarnings || 0).toLocaleString()}`} highlight />
               <StatCard icon={List} title="נסיעות" value={stats.totalRides} />
               <StatCard icon={Check} title="אחוז אישור" value={`${stats.completionRate}%`} />
               <StatCard icon={Star} title="דירוג" value={(driver.averageRating || 0).toFixed(1)} />
@@ -652,13 +653,17 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-card">
               <div className="grid grid-cols-2 gap-6">
                 <div className="text-center space-y-1">
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">הכנסות היום</p>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">רווח נהג מצטבר</p>
                   <p className="text-3xl font-bold text-blue-700 tracking-tight">₪{(stats.totalEarnings || 0).toLocaleString()}</p>
                 </div>
                 <div className="text-center space-y-1 border-r border-slate-200">
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">אחוז השלמה</p>
-                  <p className="text-3xl font-bold text-slate-900 tracking-tight">{stats.completionRate}%</p>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">עמלות מצטברות ששולמו</p>
+                  <p className="text-3xl font-bold text-slate-900 tracking-tight">₪{(stats.totalCommission || 0).toLocaleString()}</p>
                 </div>
+              </div>
+              <div className="mt-5 pt-5 border-t border-slate-100 flex justify-between items-center text-sm">
+                <span className="text-slate-500">מחזור נסיעות שהושלמו</span>
+                <strong className="text-slate-900">₪{(stats.grossRevenue || 0).toLocaleString()}</strong>
               </div>
             </div>
           </div>
@@ -666,6 +671,27 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
 
         {activeTab === 'profile' && (
           <div className="p-6 animate-in slide-in-from-left duration-300">
+            <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-card mb-5">
+              <h2 className="text-lg font-black mb-4">סיכום אישי מצטבר</h2>
+              <div className="grid grid-cols-2 gap-4 text-center">
+                <div className="p-3 rounded-xl bg-white/5">
+                  <p className="text-xs text-slate-300 mb-1">נסיעות שהושלמו</p>
+                  <p className="text-xl font-black">{stats.totalRides}</p>
+                </div>
+                <div className="p-3 rounded-xl bg-white/5">
+                  <p className="text-xs text-slate-300 mb-1">רווח נהג מצטבר</p>
+                  <p className="text-xl font-black">₪{(stats.totalEarnings || 0).toLocaleString()}</p>
+                </div>
+                <div className="p-3 rounded-xl bg-white/5">
+                  <p className="text-xs text-slate-300 mb-1">עמלות מאושרות ששולמו</p>
+                  <p className="text-xl font-black">₪{(stats.totalCommission || 0).toLocaleString()}</p>
+                </div>
+                <div className="p-3 rounded-xl bg-white/5">
+                  <p className="text-xs text-slate-300 mb-1">מחזור נסיעות</p>
+                  <p className="text-xl font-black">₪{(stats.grossRevenue || 0).toLocaleString()}</p>
+                </div>
+              </div>
+            </div>
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-card">
               <div className="flex justify-between items-center mb-6">
                 <div className="flex items-center gap-3">

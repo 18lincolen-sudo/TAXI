@@ -409,7 +409,30 @@ const OrderService = {
 
     const isPaid = String(order.payment_completed || order.paymentcompleted || '').toLowerCase() === 'true';
     const commPct = getCommissionPct(settings);
-    const commission = (Utils.parsePrice(order.price) * (commPct / 100)).toFixed(2);
+    const commission = order.commission !== '' && order.commission !== null && order.commission !== undefined
+        ? Utils.parsePrice(order.commission)
+        : Utils.parsePrice(order.price) * (commPct / 100);
+    const driverProfit = order.driver_profit !== '' && order.driver_profit !== null && order.driver_profit !== undefined
+        ? Utils.parsePrice(order.driver_profit)
+        : Utils.parsePrice(order.price) - commission;
+    const driverTotals = Utils.normalizeStatus(order.status) === OrderStatus.COMPLETED
+      ? Utils.getLiteData(Schema.Sheets.ORDERS, [
+          'driver_id', 'status', 'price', 'commission', 'driver_profit', 'payment_completed'
+        ]).filter(item => Utils.compareIds(item.driver_id, driverId) &&
+            Utils.normalizeStatus(item.status) === OrderStatus.COMPLETED)
+          .reduce((totals, item) => {
+            const gross = Utils.parsePrice(item.price);
+            const fee = Utils.parsePrice(item.commission);
+            const paid = ['true', '1', 'yes'].includes(String(item.payment_completed || '').toLowerCase().trim());
+            const profit = item.driver_profit !== '' && item.driver_profit !== null && item.driver_profit !== undefined
+              ? Utils.parsePrice(item.driver_profit) : gross - fee;
+            totals.totalRides += 1;
+            if (paid) totals.totalCommission += fee;
+            totals.grossRevenue += gross;
+            totals.totalRevenue += profit;
+            return totals;
+          }, { totalRides: 0, totalCommission: 0, grossRevenue: 0, totalRevenue: 0 })
+      : { totalRides: 0, totalCommission: 0, grossRevenue: 0, totalRevenue: 0 };
 
     return Utils.json({
         ok: true,
@@ -419,6 +442,11 @@ const OrderService = {
             status: order.status,
             price: order.price,
             commission: commission,
+            driver_profit: driverProfit,
+            total_rides: driverTotals.totalRides,
+            total_revenue: driverTotals.totalRevenue,
+            total_commission: driverTotals.totalCommission,
+            gross_revenue: driverTotals.grossRevenue,
             pickup_datetime: order.pickup_datetime,
             pickup_address: order.pickup_address,
             destination_address: order.destination_address,
@@ -933,6 +961,10 @@ const OrderService = {
         // Ride counter is already incremented in complete() when order is finalized.
     }
     
+    // Queue the canonical row before mutation so the timed GAS trigger can
+    // recover if the following Firebase projection fails or execution stops.
+    Utils.queueFirebaseRowSync(sheet, rowIndex);
+
     // Use mapped headers for updating too
     Object.keys(payload.updates).forEach(key => {
       const colIdx = headers.indexOf(key);
@@ -955,6 +987,7 @@ const OrderService = {
 
     // SpreadsheetApp.flush(); // REMOVED: Performance Optimization
     Utils.clearCache('Orders');
+    Utils.syncFirebaseRow(sheet, rowIndex);
     return Utils.json({ ok: true });
   },
 
@@ -1084,6 +1117,7 @@ const OrderService = {
           });
         };
 
+      Utils.queueFirebaseRowSync(sheet, rowIndex);
       set('status', OrderStatus.ASSIGNED);
       set('drivername', driver.driver_name || driver.driverName);
       set('driverid', driver.driver_id || driver.driverId);
@@ -1332,7 +1366,9 @@ const OrderService = {
         // Optimization: We could use order.row_index if available, but safe lookup is better
         for(let i=1; i<data.length; i++) {
             if(Utils.compareIds(data[i][idIdx], orderId)) {
+                Utils.queueFirebaseRowSync(sheet, i + 1);
                 if(updatedIdx > -1) sheet.getRange(i+1, updatedIdx+1).setValue(new Date());
+                Utils.syncFirebaseRow(sheet, i + 1);
                 break;
             }
         }
@@ -1407,6 +1443,7 @@ const OrderService = {
 
               updates.forEach(u => {
                   const r = u.rowIndex;
+                  Utils.queueFirebaseRowSync(sheet, r);
                   if (statusIdx > -1) statusRanges.push(sheet.getRange(r, statusIdx + 1).getA1Notation());
                   if (updateIdx > -1) dateRanges.push(sheet.getRange(r, updateIdx + 1).getA1Notation());
                   
@@ -1445,6 +1482,7 @@ const OrderService = {
               // ISSUE-008 FIX: Sync reset to Firebase immediately so the live map is updated
               updates.forEach(u => {
                   try {
+                      Utils.syncFirebaseRow(sheet, u.rowIndex);
                       Firebase.update(Utils.getFirebaseOrderPath(u.orderId), {
                           status: OrderStatus.PENDING,
                           driver_id: null,
@@ -1664,6 +1702,7 @@ const OrderService = {
       let alreadyPaid = (currentVal === 'true' || currentVal === 'yes' || currentVal === '1');
 
       if (!alreadyPaid) {
+          Utils.queueFirebaseRowSync(sheet, rowIndex);
           sheet.getRange(rowIndex, paymentCompletedColIndex).setValue(targetValue);
           
           // [NEW] Also update the MAIN status column to stay in sync with the 7-step flow
@@ -1784,14 +1823,47 @@ const OrderService = {
       const order = liteData[orderIdx];
       const rowIndex = orderIdx + 2; // +1 header, +1 0-index
 
+      const getDriverCompletionTotals = (targetDriverId) => {
+          const completed = Utils.getLiteData(Schema.Sheets.ORDERS, [
+              'driver_id', 'status', 'price', 'commission', 'driver_profit', 'payment_completed'
+          ]).filter(item => Utils.compareIds(item.driver_id, targetDriverId) &&
+              Utils.normalizeStatus(item.status) === OrderStatus.COMPLETED);
+          return completed.reduce((totals, item) => {
+              const gross = Utils.parsePrice(item.price);
+              const commissionValue = Utils.parsePrice(item.commission);
+              const paid = ['true', '1', 'yes'].includes(String(item.payment_completed || '').toLowerCase().trim());
+              const profit = item.driver_profit !== '' && item.driver_profit !== null && item.driver_profit !== undefined
+                  ? Utils.parsePrice(item.driver_profit)
+                  : gross - commissionValue;
+              totals.totalRides += 1;
+              totals.grossRevenue += gross;
+              if (paid) totals.totalCommission += commissionValue;
+              totals.totalRevenue += profit;
+              return totals;
+          }, { totalRides: 0, grossRevenue: 0, totalCommission: 0, totalRevenue: 0 });
+      };
+
       // Get headers from the sheet for column index lookup
       const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
 
       // Check if already completed
       if (Utils.normalizeStatus(order.status) === OrderStatus.COMPLETED) {
+          const retryPhone = Utils.normalizePhone(phone);
+          const savedPhone = Utils.normalizePhone(order.driver_phone || order.driverphone || '');
+          let retryAuthorized = !!retryPhone && retryPhone === savedPhone;
+          const completedDriverId = order.driver_id || order.driverid || '';
+          if (!retryAuthorized && retryPhone && completedDriverId) {
+              const retryDriver = Utils.getDataMap(Schema.Sheets.DRIVERS, 'driver_id').get(String(completedDriverId).trim());
+              retryAuthorized = !!retryDriver && Utils.normalizePhone(retryDriver.phone) === retryPhone;
+          }
+          if (!retryAuthorized) return Utils.error('Unauthorized: driver identity could not be verified.', 403);
+
           const fullPrice = parseFloat(order.price) || 0;
-          const commission = fullPrice * (commPct / 100);
-          const driverProfit = fullPrice - commission;
+          const commission = order.commission !== '' && order.commission !== null && order.commission !== undefined
+              ? Utils.parsePrice(order.commission) : fullPrice * (commPct / 100);
+          const driverProfit = order.driver_profit !== '' && order.driver_profit !== null && order.driver_profit !== undefined
+              ? Utils.parsePrice(order.driver_profit) : fullPrice - commission;
+          const totals = getDriverCompletionTotals(order.driver_id || order.driverid);
           return Utils.json({ 
               ok: true, 
               message: 'הזמנה זו כבר הושלמה בעבר',
@@ -1800,6 +1872,10 @@ const OrderService = {
                   fullPrice,
                   commission,
                   driverProfit,
+                  totalRides: totals.totalRides,
+                  totalRevenue: totals.totalRevenue,
+                  totalCommission: totals.totalCommission,
+                  grossRevenue: totals.grossRevenue,
                   paymentPhone: settings['STATION_PAYMENT_PHONE'],
                   paypalEmail: settings['STATION_PAYPAL_EMAIL']
               }
@@ -1932,6 +2008,8 @@ const OrderService = {
       if (updatedAtColIndex > 0) updates.push({ col: updatedAtColIndex, val: Utils.now() });
       if (commissionColIndex > 0) updates.push({ col: commissionColIndex, val: commission });
       if (profitColIndex > 0) updates.push({ col: profitColIndex, val: driverProfit });
+
+      Utils.queueFirebaseRowSync(sheet, rowIndex);
       
       // Execute all updates in batch, then flush
       updates.forEach(({ col, val }) => {
@@ -1947,8 +2025,12 @@ const OrderService = {
 // Update Driver Stats (Protected by Lock)
        let driverTotalRides = 0;
        let driverTotalRevenue = 0;
+       let completionTotals = { totalRides: 0, grossRevenue: 0, totalCommission: 0, totalRevenue: 0 };
        
        try {
+           completionTotals = getDriverCompletionTotals(order.driver_id || order.driverid);
+           driverTotalRides = completionTotals.totalRides;
+           driverTotalRevenue = completionTotals.totalRevenue;
            const driversSheet = ss.getSheetByName(Schema.Sheets.DRIVERS);
            const driversData = driversSheet.getDataRange().getValues();
            const dHeaders = driversData[0].map(Utils.normalizeHeader);
@@ -1964,14 +2046,11 @@ const OrderService = {
                const dRowIndex = driversData.findIndex(r => Utils.compareIds(r[dIdIdx], order.driver_id));
                if (dRowIndex > 0) {
                    const currentRow = dRowIndex + 1;
-                   let currentRides = parseInt(driversData[dRowIndex][ridesIdx] || 0) || 0;
-                   let currentRev = parseFloat(driversData[dRowIndex][revIdx] || 0) || 0;
-                   driverTotalRides = currentRides + 1;
-                   driverTotalRevenue = currentRev + driverProfit;
-                   
+                   Utils.queueFirebaseRowSync(driversSheet, currentRow);
                    if (ridesIdx > -1) driversSheet.getRange(currentRow, ridesIdx + 1).setValue(driverTotalRides);
                    if (revIdx > -1) driversSheet.getRange(currentRow, revIdx + 1).setValue(driverTotalRevenue);
                    Utils.clearCache('Drivers');
+                   Utils.syncFirebaseRow(driversSheet, currentRow);
                }
            }
        } catch (e) {
@@ -2004,6 +2083,8 @@ const OrderService = {
               driver_profit: driverProfit,
               total_rides: driverTotalRides,
               total_revenue: driverTotalRevenue,
+              total_commission: completionTotals.totalCommission,
+              gross_revenue: completionTotals.grossRevenue,
               payment_phone: settings['STATION_PAYMENT_PHONE']
           };
           const firebaseSync = Firebase.set(Utils.getFirebaseOrderPath(orderId), finalPayload);
@@ -2049,6 +2130,8 @@ const OrderService = {
                 driverProfit,
                 totalRides: driverTotalRides,
                 totalRevenue: driverTotalRevenue,
+                totalCommission: completionTotals.totalCommission,
+                grossRevenue: completionTotals.grossRevenue,
                 paymentPhone: settings['STATION_PAYMENT_PHONE'],
                 paypalEmail: settings['STATION_PAYPAL_EMAIL']
             }

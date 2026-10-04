@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { setDriverLogin } from '../store/slices/authSlice';
 import { requestOTP, verifyOTP } from '../services/driverApi';
@@ -24,6 +24,14 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
   const [error, setError] = useState('');
 
   const navigate = useNavigate();
+  const location = useLocation();
+  const navigateAfterLogin = () => {
+    const from = (location.state as any)?.from;
+    const destination = from?.pathname
+      ? `${from.pathname}${from.search || ''}${from.hash || ''}`
+      : DRIVER_ROUTES.portal;
+    navigate(destination, { replace: true });
+  };
 
   useEffect(() => {
     // Initialize Google Login
@@ -67,7 +75,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
         const data = res.data as any;
         dispatch(setDriverLogin({ token: data.token, driverId: data.driverId }));
         if (onLogin) onLogin();
-        navigate(DRIVER_ROUTES.portal);
+        navigateAfterLogin();
       } else {
         setError(res.error || 'שגיאה בהתחברות עם גוגל');
       }
@@ -128,7 +136,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
         localStorage.setItem('driver_phone', localPhone);
 
         if (onLogin) onLogin();
-        navigate(DRIVER_ROUTES.portal);
+        navigateAfterLogin();
       } else {
         // TASK 5: Improve error message for unapproved drivers
         if (response.error?.includes('PENDING') || response.error?.includes('pending')) {

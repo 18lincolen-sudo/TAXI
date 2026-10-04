@@ -233,21 +233,14 @@ function onEditInstallable(e) {
             if (!orderId) return;
 
             // Fetch full row object
-            const rowData = sheet.getRange(row, 1, 1, sheet.getLastColumn()).getValues()[0];
-            const orderObj = {};
-            headers.forEach((h, i) => orderObj[h] = rowData[i]);
-            
+            const orderObj = Utils.getRowObject(sheet, row);
             const status = String(orderObj.status || '').toLowerCase();
-            const payload = Utils.toSnakeCase(orderObj);
             
             // If cancelled, remove. If completed, keep for 5 mins (handled by forceSync/expiry)
             if (status === 'cancelled') {
                  Firebase.remove(Utils.getFirebaseOrderPath(orderId));
             } else {
-                 Firebase.update(Utils.getFirebaseOrderPath(orderId), {
-                    ...payload,
-                    updated_at: Utils.now()
-                 });
+                 Utils.syncFirebaseRow(sheet, row);
             }
         }
         
@@ -260,12 +253,12 @@ function onEditInstallable(e) {
             const driverId = sheet.getRange(row, idIdx + 1).getValue();
             if (!driverId) return;
 
-            const rowData = sheet.getRange(row, 1, 1, sheet.getLastColumn()).getValues()[0];
-            const driverObj = {};
-            headers.forEach((h, i) => driverObj[h] = rowData[i]);
-            
-            const payload = Utils.toSnakeCase(driverObj);
-            Firebase.update(`drivers/${driverId}`, payload);
+            Utils.syncFirebaseRow(sheet, row);
+        }
+
+        // 3. Sync manually edited customer profiles to the read projection.
+        if (sheetName === 'Customers') {
+            Utils.syncFirebaseRow(sheet, row);
         }
 
 

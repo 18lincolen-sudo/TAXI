@@ -6,9 +6,10 @@ interface InvoiceCardProps {
     paymentMethod: 'bit' | 'paybox' | 'paypal' | null;
     financeData: any;
     onClose: () => void;
+    onProfile: () => void;
 }
 
-export const InvoiceCard: React.FC<InvoiceCardProps> = ({ orderId, paymentMethod, financeData, onClose }) => {
+export const InvoiceCard: React.FC<InvoiceCardProps> = ({ orderId, paymentMethod, financeData, onClose, onProfile }) => {
     return (
         <div className="animate-in zoom-in duration-500 max-w-md mx-auto px-4 w-full">
             <div className="text-center mb-4 sm:mb-6 md:mb-8">
@@ -59,16 +60,25 @@ export const InvoiceCard: React.FC<InvoiceCardProps> = ({ orderId, paymentMethod
                     <div className="space-y-2 sm:space-y-3 mb-5 sm:mb-6 md:mb-8">
                         <div className="flex justify-between items-center text-xs sm:text-sm text-slate-500">
                             <span className="font-medium">מחיר נסיעה ברוטו</span>
-                            <span className="font-bold">₪{financeData?.fullPrice || '0'}</span>
+                            <span className="font-bold">₪{Number(financeData?.fullPrice || 0).toLocaleString('he-IL')}</span>
                         </div>
                         <div className="flex justify-between items-center text-xs sm:text-sm text-red-500 bg-red-50 p-2 sm:p-3 md:p-4 rounded-lg">
                             <span className="font-bold flex items-center gap-1"><Info size={14} /> עמלת תחנה (שולם)</span>
-                            <span className="font-bold">- ₪{Math.round(financeData?.commission || 0)}</span>
+                            <span className="font-bold">- ₪{Number(financeData?.commission || 0).toLocaleString('he-IL')}</span>
                         </div>
                         <div className="h-px bg-slate-200 my-2"></div>
                         <div className="flex justify-between items-center text-slate-900 text-base sm:text-lg md:text-xl">
                             <span className="font-black">רווח נהג נקי</span>
-                            <span className="font-black text-green-600">₪{Math.round(financeData?.driverProfit || 0)}</span>
+                            <span className="font-black text-green-600">₪{Number(financeData?.driverProfit || 0).toLocaleString('he-IL')}</span>
+                        </div>
+                    </div>
+
+                    <div className="mb-5 sm:mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-100">
+                        <h4 className="font-black text-emerald-950 mb-3">סיכום מצטבר לנהג</h4>
+                        <div className="space-y-2 text-sm">
+                            <div className="flex justify-between"><span>נסיעות שהושלמו</span><strong>{financeData?.totalRides ?? 0}</strong></div>
+                            <div className="flex justify-between"><span>עמלות ששולמו במצטבר</span><strong>₪{Number(financeData?.totalCommission || 0).toLocaleString('he-IL')}</strong></div>
+                            <div className="flex justify-between"><span>רווח נהג מצטבר</span><strong>₪{Number(financeData?.totalRevenue ?? financeData?.totalEarnings ?? 0).toLocaleString('he-IL')}</strong></div>
                         </div>
                     </div>
 
@@ -82,10 +92,11 @@ export const InvoiceCard: React.FC<InvoiceCardProps> = ({ orderId, paymentMethod
                 </div>
             </div>
 
-            <div className="mt-6 sm:mt-8 text-center">
+            <div className="mt-6 sm:mt-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button onClick={onProfile} className="py-3 px-4 rounded-xl bg-blue-700 text-white font-bold hover:bg-blue-800 transition">לפרופיל ולנתונים שלי</button>
                 <button
                     onClick={onClose}
-                    className="text-slate-400 text-xs sm:text-sm font-bold hover:text-slate-600 transition"
+                    className="py-3 px-4 rounded-xl bg-slate-100 text-slate-600 text-xs sm:text-sm font-bold hover:bg-slate-200 transition"
                 >
                     סגור חלון
                 </button>

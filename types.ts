@@ -109,6 +109,8 @@ export interface DriverPortalData {
   stats: {
     totalRides: number;
     totalEarnings: number;
+    grossRevenue?: number;
+    totalCommission?: number;
     completionRate: number;
   };
   recentRides: Order[];

@@ -49,11 +49,50 @@ const Firebase = {
     } catch (e) { return { ok: false, error: e.toString() }; }
   },
 
-  set: (path, data) => Firebase._safeRequest(path, 'put', data),
-  update: (path, data) => Firebase._safeRequest(path, 'patch', data),
+  _queueTicketForRootPath: (path, operation) => {
+    const parts = String(path || '').split('/').filter(Boolean);
+    if (parts.length !== 2 || parts[0] !== 'active_orders') return null;
+    return Firebase.enqueueEntitySync('Orders', parts[1], operation || 'upsert');
+  },
+
+  _settleQueueTicket: (ticket, result) => {
+    if (!ticket || !ticket.ok) return;
+    try {
+      const sheet = Firebase._getOrderSyncQueueSheet();
+      const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
+      const tokenCol = headers.indexOf('sync_token');
+      const statusCol = headers.indexOf('status');
+      const errorCol = headers.indexOf('last_error');
+      const nextCol = headers.indexOf('next_attempt_at');
+      if (tokenCol < 0 || statusCol < 0) return;
+      const currentToken = String(sheet.getRange(ticket.row, tokenCol + 1).getValue() || '');
+      if (currentToken !== ticket.token) return; // A newer update is already queued.
+      if (result && result.ok) {
+        sheet.getRange(ticket.row, statusCol + 1).setValue('done');
+        if (errorCol >= 0) sheet.getRange(ticket.row, errorCol + 1).clearContent();
+      } else {
+        sheet.getRange(ticket.row, statusCol + 1).setValue('pending');
+        if (nextCol >= 0) sheet.getRange(ticket.row, nextCol + 1).setValue(new Date());
+        if (errorCol >= 0) sheet.getRange(ticket.row, errorCol + 1).setValue(String(result && result.error || 'Firebase sync failed').slice(0, 500));
+      }
+    } catch (e) {
+      Utils.log('WARN', 'FirebaseSyncQueueSettleFailed', { entityType: ticket.entityType, entityId: ticket.entityId, error: e.toString() });
+    }
+  },
+
+  _writePath: (path, method, data) => {
+    const operation = method === 'delete' ? 'delete' : 'upsert';
+    const ticket = Firebase.isEnabled() ? Firebase._queueTicketForRootPath(path, operation) : null;
+    const result = Firebase._safeRequest(path, method, data);
+    Firebase._settleQueueTicket(ticket, result);
+    return result;
+  },
+
+  set: (path, data) => Firebase._writePath(path, 'put', data),
+  update: (path, data) => Firebase._writePath(path, 'patch', data),
   push: (path, data) => Firebase._safeRequest(path, 'post', data),
   get: (path) => Firebase._safeRequest(path, 'get'),
-  remove: (path) => Firebase._safeRequest(path, 'delete'),
+  remove: (path) => Firebase._writePath(path, 'delete'),
 
   _getOrderSyncQueueSheet: () => {
     const ss = Utils.getSS();
@@ -69,114 +108,178 @@ const Firebase = {
     return sheet;
   },
 
-  /** Queue only an order key; retry reads the latest canonical row from Sheets. */
-  enqueueOrderSync: (orderId, operation, error) => {
-    if (!orderId) return { ok: false, error: 'Missing order id' };
+  _projectionKey: (sheetName, rowObj) => {
+    if (sheetName === 'Orders') return String(rowObj.order_id || rowObj.orderid || '').trim();
+    if (sheetName === 'Drivers') return String(rowObj.driver_id || rowObj.driverid || '').trim();
+    if (sheetName === 'Customers') return Utils.normalizePhone(rowObj.customer_phone || rowObj.customerphone || '');
+    if (sheetName === 'Settings') return 'settings';
+    return '';
+  },
+
+  /** Coalescing spreadsheet outbox: one latest-state record per entity. */
+  enqueueEntitySync: (sheetName, entityId, operation, error) => {
+    if (!entityId) return { ok: false, error: 'Missing Firebase projection key' };
+    if (!Firebase.isEnabled()) return { ok: true, ignored: true };
     try {
+      const entityType = String(sheetName).toLowerCase();
       const sheet = Firebase._getOrderSyncQueueSheet();
       const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
-      const idCol = headers.indexOf('order_id');
-      const operationCol = headers.indexOf('operation');
-      const queuedCol = headers.indexOf('queued_at');
-      const attemptsCol = headers.indexOf('attempts');
-      const nextCol = headers.indexOf('next_attempt_at');
-      const errorCol = headers.indexOf('last_error');
-      const statusCol = headers.indexOf('status');
+      const col = name => headers.indexOf(name);
       const lastRow = sheet.getLastRow();
       const rows = lastRow > 1 ? sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).getValues() : [];
-      const existingIndex = rows.findIndex(row =>
-        Utils.compareIds(row[idCol], orderId) && String(row[statusCol]).toLowerCase() !== 'done'
-      );
-      const now = new Date();
+      const typeCol = col('entity_type');
+      const entityCol = col('entity_id');
+      const orderCol = col('order_id');
+      const statusCol = col('status');
+      const rowIndex = rows.findIndex(row => {
+        const oldType = typeCol >= 0 ? String(row[typeCol] || '').toLowerCase() : '';
+        const oldId = entityCol >= 0 ? String(row[entityCol] || '') : '';
+        if (oldType && oldId) {
+          return oldType === entityType && (sheetName === 'Customers'
+            ? Utils.normalizePhone(oldId) === Utils.normalizePhone(entityId)
+            : Utils.compareIds(oldId, entityId));
+        }
+        // Backward compatibility for legacy order-only queue rows.
+        return sheetName === 'Orders' && orderCol >= 0 && Utils.compareIds(row[orderCol], entityId) &&
+          String(row[statusCol] || '').toLowerCase() !== 'done';
+      });
 
-      if (existingIndex >= 0) {
-        const rowNumber = existingIndex + 2;
-        sheet.getRange(rowNumber, operationCol + 1).setValue(operation || 'upsert');
-        sheet.getRange(rowNumber, queuedCol + 1).setValue(now);
-        sheet.getRange(rowNumber, attemptsCol + 1).setValue(0);
-        sheet.getRange(rowNumber, nextCol + 1).setValue(now);
-        sheet.getRange(rowNumber, errorCol + 1).setValue(String(error || 'Sync failed').slice(0, 500));
-        sheet.getRange(rowNumber, statusCol + 1).setValue('pending');
-      } else {
-        const row = new Array(headers.length).fill('');
-        row[idCol] = orderId;
-        row[operationCol] = operation || 'upsert';
-        row[queuedCol] = now;
-        row[attemptsCol] = 0;
-        row[nextCol] = now;
-        row[errorCol] = String(error || 'Sync failed').slice(0, 500);
-        row[statusCol] = 'pending';
-        sheet.appendRow(row);
-      }
-      return { ok: true };
+      const token = Utilities.getUuid();
+      const now = new Date();
+      const queueRow = rowIndex >= 0 ? rows[rowIndex].slice() : new Array(headers.length).fill('');
+      queueRow[col('order_id')] = sheetName === 'Orders' ? entityId : '';
+      queueRow[col('operation')] = operation || 'upsert';
+      queueRow[col('queued_at')] = now;
+      queueRow[col('attempts')] = 0;
+      queueRow[col('next_attempt_at')] = now;
+      queueRow[col('last_error')] = String(error || '').slice(0, 500);
+      queueRow[col('status')] = 'pending';
+      queueRow[typeCol] = entityType;
+      queueRow[entityCol] = entityId;
+      queueRow[col('sync_token')] = token;
+      const rowNumber = rowIndex >= 0 ? rowIndex + 2 : lastRow + 1;
+      sheet.getRange(rowNumber, 1, 1, headers.length).setValues([queueRow]);
+      return { ok: true, row: rowNumber, token, entityType, entityId };
     } catch (e) {
-      Utils.log('ERROR', 'FirebaseOrderSyncQueueWriteFailed', { orderId, error: e.toString() });
+      Utils.log('ERROR', 'FirebaseSyncQueueWriteFailed', { sheetName, entityId, error: e.toString() });
       return { ok: false, error: e.toString() };
     }
   },
 
-  /** Retry one failed projection per trigger run, using the latest Sheets row. */
+  /** Backward-compatible entry point for older order-specific callers. */
+  enqueueOrderSync: (orderId, operation, error) =>
+    Firebase.enqueueEntitySync('Orders', orderId, operation, error),
+
+  _getEntityFromSheets: (sheetName, entityId) => {
+    if (sheetName === 'Settings') {
+      const settings = SettingsService.getMap();
+      const sanitized = { _synced_at: Date.now() };
+      const secrets = ['ADMIN_PASSWORD', 'JWT_SECRET', 'FIREBASE_AUTH_SECRET', 'BRIDGE_API_KEY'];
+      Object.keys(settings).forEach(key => { if (secrets.indexOf(key) < 0) sanitized[key] = settings[key]; });
+      return sanitized;
+    }
+    const idField = sheetName === 'Orders' ? 'order_id' :
+      sheetName === 'Drivers' ? 'driver_id' : sheetName === 'Customers' ? 'customer_phone' : '';
+    if (!idField) return null;
+    const sheet = Utils.getSS().getSheetByName(sheetName);
+    if (!sheet || sheet.getLastRow() < 2) return null;
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
+    const idIndex = headers.indexOf(idField);
+    if (idIndex < 0) return null;
+    const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+    const index = values.findIndex(row => sheetName === 'Customers'
+      ? Utils.normalizePhone(row[idIndex]) === Utils.normalizePhone(entityId)
+      : Utils.compareIds(row[idIndex], entityId));
+    if (index < 0) return null;
+    const result = {};
+    headers.forEach((header, i) => { result[header] = values[index][i]; });
+    return result;
+  },
+
+  /** Reconcile due projections from the canonical spreadsheet state. */
   retryOrderSyncQueue: () => {
     if (!Firebase.isEnabled()) return { ok: false, error: 'Firebase not configured' };
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(1000)) return { ok: false, skipped: true, reason: 'System busy' };
-
+    // Bound trigger work: UrlFetch retries can make each item expensive.
+    const batchLimit = 5;
     try {
       const sheet = Firebase._getOrderSyncQueueSheet();
       const lastRow = sheet.getLastRow();
       if (lastRow < 2) return { ok: true, processed: 0 };
-
       const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
       const rows = sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).getValues();
       const col = name => headers.indexOf(name);
       const now = Date.now();
-      let queueIndex = -1;
-      for (let i = 0; i < rows.length; i++) {
+      let processed = 0;
+      const failures = [];
+
+      for (let i = 0; i < rows.length && processed < batchLimit; i++) {
         const row = rows[i];
+        if (String(row[col('status')]).toLowerCase() !== 'pending') continue;
         const dueAt = row[col('next_attempt_at')] ? new Date(row[col('next_attempt_at')]).getTime() : 0;
-        if (String(row[col('status')]).toLowerCase() === 'pending' && dueAt <= now) {
-          queueIndex = i;
-          break;
+        if (dueAt > now) continue;
+
+        const rowNumber = i + 2;
+        const entityType = String((col('entity_type') >= 0 && row[col('entity_type')]) || 'orders').toLowerCase();
+        const entityId = String((col('entity_id') >= 0 && row[col('entity_id')]) || row[col('order_id')] || '').trim();
+        const operation = String(row[col('operation')] || 'upsert').toLowerCase();
+        const token = String((col('sync_token') >= 0 && row[col('sync_token')]) || '');
+        const oldAttempts = Number(row[col('attempts')]) || 0;
+        const sheetName = entityType === 'orders' ? 'Orders' : entityType === 'drivers' ? 'Drivers' :
+          entityType === 'customers' ? 'Customers' : entityType === 'settings' ? 'Settings' : '';
+        if (!entityId || !sheetName) {
+          sheet.getRange(rowNumber, col('status') + 1).setValue('failed');
+          sheet.getRange(rowNumber, col('last_error') + 1).setValue('Unknown Firebase projection entity');
+          processed++;
+          continue;
         }
-      }
-      if (queueIndex < 0) return { ok: true, processed: 0 };
 
-      const rowNumber = queueIndex + 2;
-      const orderId = rows[queueIndex][col('order_id')];
-      const oldAttempts = Number(rows[queueIndex][col('attempts')]) || 0;
-      SpreadsheetApp.flush();
-      Utils.clearCache('Orders');
-      const orders = Utils.getLiteData(Schema.Sheets.ORDERS, Schema.Columns.Orders);
-      const order = orders.find(item => Utils.compareIds(item.order_id, orderId));
-      let result;
-
-      if (!order || Utils.normalizeStatus(order.status) === OrderStatus.CANCELLED) {
-        result = Firebase.remove(Utils.getFirebaseOrderPath(orderId));
-      } else {
-        const completedAt = new Date(order.updated_at || order.updatedat || order.completed_at || 0).getTime();
-        if (Utils.normalizeStatus(order.status) === OrderStatus.COMPLETED && completedAt && now - completedAt > 5 * 60 * 1000) {
-          result = Firebase.remove(Utils.getFirebaseOrderPath(orderId));
+        let result;
+        if (operation === 'delete') {
+          const path = sheetName === 'Orders' ? Utils.getFirebaseOrderPath(entityId) :
+            sheetName === 'Drivers' ? `drivers/${String(entityId).toUpperCase().replace(/^TAXI-/, '')}` :
+            sheetName === 'Customers' ? `customers/${Utils.normalizePhone(entityId)}` : '';
+          result = path ? Firebase._safeRequest(path, 'delete') : { ok: false, error: 'Unsupported delete path' };
         } else {
-          result = Firebase.syncSheetRow(Schema.Sheets.ORDERS, order);
+          SpreadsheetApp.flush();
+          Utils.clearCache(sheetName);
+          const entity = Firebase._getEntityFromSheets(sheetName, entityId);
+          if (!entity || (sheetName === 'Orders' && Utils.normalizeStatus(entity.status) === OrderStatus.CANCELLED)) {
+            const path = sheetName === 'Orders' ? Utils.getFirebaseOrderPath(entityId) :
+              sheetName === 'Drivers' ? `drivers/${String(entityId).toUpperCase().replace(/^TAXI-/, '')}` :
+              sheetName === 'Customers' ? `customers/${Utils.normalizePhone(entityId)}` : '';
+            result = path ? Firebase._safeRequest(path, 'delete') : { ok: false, error: 'Entity not found' };
+          } else if (sheetName === 'Orders') {
+            const completedAt = new Date(entity.updated_at || entity.completed_at || 0).getTime();
+            result = Utils.normalizeStatus(entity.status) === OrderStatus.COMPLETED && completedAt && now - completedAt > 5 * 60 * 1000
+              ? Firebase._safeRequest(Utils.getFirebaseOrderPath(entityId), 'delete')
+              : Firebase.syncSheetRow(sheetName, entity, true);
+          } else {
+            result = Firebase.syncSheetRow(sheetName, entity, true);
+          }
         }
-      }
 
-      if (result.ok) {
-        sheet.getRange(rowNumber, col('status') + 1).setValue('done');
-        sheet.getRange(rowNumber, col('last_error') + 1).clearContent();
-        Utils.log('INFO', 'FirebaseOrderProjectionReconciled', { orderId });
-        return { ok: true, processed: 1, orderId };
+        const liveToken = col('sync_token') >= 0 ? String(sheet.getRange(rowNumber, col('sync_token') + 1).getValue() || '') : token;
+        if (liveToken !== token) continue; // Leave the newer event for the next trigger.
+        if (result && result.ok) {
+          sheet.getRange(rowNumber, col('status') + 1).setValue('done');
+          sheet.getRange(rowNumber, col('last_error') + 1).clearContent();
+          Utils.log('INFO', 'FirebaseProjectionReconciled', { entityType, entityId });
+        } else {
+          const attempts = oldAttempts + 1;
+          const retryDelayMs = Math.min(60 * 60 * 1000, Math.pow(2, Math.min(attempts, 10)) * 30 * 1000);
+          sheet.getRange(rowNumber, col('attempts') + 1).setValue(attempts);
+          sheet.getRange(rowNumber, col('next_attempt_at') + 1).setValue(new Date(now + retryDelayMs));
+          sheet.getRange(rowNumber, col('last_error') + 1).setValue(String(result && result.error || 'Firebase sync failed').slice(0, 500));
+          failures.push({ entityType, entityId, error: result && result.error });
+          Utils.log('WARN', 'FirebaseProjectionRetryFailed', { entityType, entityId, attempts, error: result && result.error });
+        }
+        processed++;
       }
-
-      const attempts = oldAttempts + 1;
-      const retryDelayMs = Math.min(60 * 60 * 1000, Math.pow(2, Math.min(attempts, 10)) * 30 * 1000);
-      sheet.getRange(rowNumber, col('attempts') + 1).setValue(attempts);
-      sheet.getRange(rowNumber, col('next_attempt_at') + 1).setValue(new Date(now + retryDelayMs));
-      sheet.getRange(rowNumber, col('last_error') + 1).setValue(String(result.error || 'Firebase sync failed').slice(0, 500));
-      Utils.log('WARN', 'FirebaseOrderProjectionRetryFailed', { orderId, attempts, error: result.error });
-      return { ok: false, processed: 1, orderId, error: result.error };
+      return { ok: failures.length === 0, processed, failures };
     } catch (e) {
-      Utils.log('ERROR', 'FirebaseOrderSyncQueueRetryFailed', e.toString());
+      Utils.log('ERROR', 'FirebaseSyncQueueRetryFailed', e.toString());
       return { ok: false, error: e.toString() };
     } finally {
       lock.releaseLock();
@@ -185,7 +288,7 @@ const Firebase = {
 
   isEnabled: () => !!Firebase.getAuthToken(),
 
-  syncSheetRow: (sheetName, rowObj) => {
+  syncSheetRow: (sheetName, rowObj, skipOutbox = false) => {
     if (!Firebase.isEnabled() || !rowObj) return { ok: true, ignored: true };
     let path = null;
     switch (sheetName) {
@@ -195,6 +298,10 @@ const Firebase = {
       case 'Settings': path = 'settings'; break;
     }
     if (!path) return { ok: false, error: 'Invalid path' };
+    const entityId = Firebase._projectionKey(sheetName, rowObj);
+    const ticket = !skipOutbox && entityId
+      ? Firebase.enqueueEntitySync(sheetName, entityId, 'upsert')
+      : null;
     // [SYNC-002 FIX] Add _source_of_truth to every Firebase write for reconciliation
     const sanitized = { _synced_at: Date.now(), _source_of_truth: 'SHEETS' };
     Object.keys(rowObj).forEach(k => {
@@ -227,7 +334,9 @@ const Firebase = {
       }
     }
     
-    return Firebase._safeRequest(path, 'patch', sanitized);
+    const result = Firebase._safeRequest(path, 'patch', sanitized);
+    Firebase._settleQueueTicket(ticket, result);
+    return result;
   },
 
   syncDriverLocation: (driverId, locationData) => {
@@ -276,7 +385,7 @@ const FirebaseSync = {
     const sanitized = { _synced_at: Date.now() };
     const SENSITIVE = ['ADMIN_PASSWORD', 'JWT_SECRET', 'FIREBASE_AUTH_SECRET', 'BRIDGE_API_KEY'];
     Object.keys(settings).forEach(k => { if (!SENSITIVE.includes(k)) sanitized[k] = settings[k]; });
-    return Firebase.set('settings', sanitized);
+    return Firebase.syncSheetRow('Settings', sanitized);
   },
   syncDrivers: () => {
     const drivers = Utils.getData('Drivers', true);

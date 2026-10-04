@@ -312,6 +312,8 @@ const DriverService = {
 
         if (rowIndex === -1) return Utils.error('Driver not found');
 
+        Utils.queueFirebaseRowSync(sheet, rowIndex);
+
         // Allowed updates (maps frontend camelCase or snake_case to sheet column)
         // [FIX IMPROVEMENT-003] 'phone' intentionally excluded - it is the primary auth identifier.
         // Phone changes must go through an admin action to prevent session invalidation.
@@ -346,6 +348,7 @@ const DriverService = {
 
         if (updated) {
             Utils.clearCache('Drivers');
+            Utils.syncFirebaseRow(sheet, rowIndex);
             return Utils.json({ ok: true });
         } else {
             return Utils.json({ ok: true, message: 'No changes made' });
@@ -373,9 +376,11 @@ const DriverService = {
     if (rowIndex === -1) return Utils.json({ ok: false, error: 'Driver not found' });
 
     // Set status to DELETED
+    Utils.queueFirebaseRowSync(sheet, rowIndex);
     sheet.getRange(rowIndex, statusIdx + 1).setValue(DriverStatus.DELETED);
     Utils.log("AUDIT", "DriverDeleted", { driverId });
     Utils.clearCache('Drivers');
+    Utils.syncFirebaseRow(sheet, rowIndex);
 
     return Utils.json({ ok: true });
   },
@@ -405,7 +410,8 @@ const DriverService = {
     const offset = (page - 1) * limit;
 
     const allOrders = Utils.getLiteData('Orders', [
-      'order_id', 'status', 'pickup_address', 'destination_address', 'price', 'created_at', 'completed_at'
+      'order_id', 'driver_id', 'status', 'pickup_address', 'destination_address',
+      'price', 'commission', 'driver_profit', 'payment_completed', 'created_at', 'completed_at'
     ]);
     
     const myRides = allOrders.filter(o => Utils.compareIds(o.driver_id, driverId));
@@ -417,9 +423,25 @@ const DriverService = {
       return da - db;
     });
 
+    const completedRides = myRides.filter(o => Utils.normalizeStatus(o.status) === OrderStatus.COMPLETED);
+    const totals = completedRides.reduce((acc, ride) => {
+      const gross = Utils.parsePrice(ride.price);
+      const commission = Utils.parsePrice(ride.commission);
+      const paymentStatus = String(ride.payment_completed || '').toLowerCase().trim();
+      const profit = ride.driver_profit !== '' && ride.driver_profit !== null && ride.driver_profit !== undefined
+        ? Utils.parsePrice(ride.driver_profit)
+        : gross - commission;
+      acc.grossRevenue += gross;
+      if (paymentStatus === 'true' || paymentStatus === '1' || paymentStatus === 'yes') acc.totalCommission += commission;
+      acc.totalEarnings += profit;
+      return acc;
+    }, { grossRevenue: 0, totalCommission: 0, totalEarnings: 0 });
+
     const stats = {
-      totalRides: myRides.length,
-      totalEarnings: myRides.reduce((acc, curr) => acc + (parseFloat(curr.price)||0), 0),
+      totalRides: completedRides.length,
+      totalEarnings: totals.totalEarnings,
+      grossRevenue: totals.grossRevenue,
+      totalCommission: totals.totalCommission,
       // [FIX BUG-004] Calculate real completion rate instead of hardcoding 100
       completionRate: (() => {
         const completedRides = myRides.filter(o => {
@@ -517,9 +539,11 @@ const DriverService = {
     
     for (let i = 1; i < data.length; i++) {
         if (Utils.normalizePhone(data[i][phoneIdx]) === cleanPhone) {
+            Utils.queueFirebaseRowSync(sheet, i + 1);
             if (tgIdIdx > -1) sheet.getRange(i + 1, tgIdIdx + 1).setValue(telegramData.id);
             if (tgUserIdx > -1) sheet.getRange(i + 1, tgUserIdx + 1).setValue(telegramData.username || '');
             Utils.clearCache('Drivers');
+            Utils.syncFirebaseRow(sheet, i + 1);
             Utils.log("AUDIT", "Driver Linked Telegram", { phone: cleanPhone, tgId: telegramData.id });
             return Utils.json({ ok: true, driverName: driver.driver_name || driver.driverName });
         }
@@ -572,16 +596,10 @@ const DriverService = {
 
         for (let i = 1; i < data.length; i++) {
           if (Utils.compareIds(data[i][idIdx], driverId)) {
+            Utils.queueFirebaseRowSync(sheet, i + 1);
             sheet.getRange(i + 1, statusIdx + 1).setValue(normalizedStatus);
-            try {
-              Firebase.update(`drivers/${driverId}`, {
-                status: normalizedStatus,
-                updated_at: Date.now()
-              });
-            } catch (e) {
-              Utils.log('WARN', 'Failed to update Firebase driver status', e.toString());
-            }
             Utils.clearCache('Drivers');
+            Utils.syncFirebaseRow(sheet, i + 1);
             return Utils.json({ ok: true, message: `Driver status updated to ${normalizedStatus}` });
           }
         }
@@ -617,6 +635,8 @@ const DriverService = {
 
         if (rowIndex === -1) return false;
 
+        Utils.queueFirebaseRowSync(sheet, rowIndex);
+
         const currentRating = parseFloat(data[rowIndex-1][ratingIdx]) || 5.0;
         const currentCount = parseInt(data[rowIndex-1][countIdx]) || 0;
         
@@ -627,6 +647,7 @@ const DriverService = {
         if (countIdx > -1) sheet.getRange(rowIndex, countIdx + 1).setValue(newCount);
 
         Utils.clearCache('Drivers');
+        Utils.syncFirebaseRow(sheet, rowIndex);
         return true;
     });
   },
@@ -656,8 +677,10 @@ const DriverService = {
 
       for (let i = 1; i < data.length; i++) {
         if (Utils.compareIds(data[i][idIdx], driverId)) {
+          Utils.queueFirebaseRowSync(sheet, i + 1);
           sheet.getRange(i + 1, statusIdx + 1).setValue(DriverStatus.ACTIVE);
           Utils.clearCache('Drivers');
+          Utils.syncFirebaseRow(sheet, i + 1);
           Utils.log('AUDIT', 'DriverApproved', { driverId });
           return Utils.json({ ok: true, message: `Driver ${driverId} approved` });
         }

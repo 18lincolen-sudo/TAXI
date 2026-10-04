@@ -1,5 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense, useCallback } from 'react';
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { Loader2 } from 'lucide-react';
@@ -23,7 +23,8 @@ const LoadingSpinner = () => (
 
 // Move ProtectedPortal OUTSIDE the main component to prevent remount on every render
 const ProtectedPortal: React.FC<{ isAuthenticated: boolean; onLogout: () => void }> = ({ isAuthenticated, onLogout }) => {
-    if (!isAuthenticated) return <Navigate to={DRIVER_ROUTES.home} replace />;
+    const location = useLocation();
+    if (!isAuthenticated) return <Navigate to={DRIVER_ROUTES.home} replace state={{ from: location }} />;
     return <DriverPortal onLogout={onLogout} />;
 };
 

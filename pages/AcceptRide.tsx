@@ -143,9 +143,9 @@ export const AcceptRide: React.FC = () => {
             } else {
                 // Phone Flow - use normalized phone
                 const normalizedPhone = normalizePhone(phoneNumber);
-                console.log('[AcceptRide] Phone flow:', { orderId, phone: normalizedPhone, originalPhone: phoneNumber });
+                console.log('[AcceptRide] Phone flow:', { orderId, phoneSuffix: normalizedPhone.slice(-4) });
                 res = await acceptRideByPhone({ orderId: orderId!, phone: normalizedPhone });
-                console.log('[AcceptRide] Response:', res);
+                console.log('[AcceptRide] Response:', { ok: res.ok, errorCode: res.error_code });
 
                 if (res.ok) {
                     // Only save on success

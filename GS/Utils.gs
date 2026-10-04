@@ -205,11 +205,49 @@ const Utils = {
     return obj;
   },
 
+  queueFirebaseRowSync: (sheet, rowIndex, operation = 'upsert') => {
+    try {
+      if (!ArchitectureSwitch.isEnabled('ENABLE_FIREBASE_SYNC')) return null;
+      const sheetName = sheet.getName();
+      if (!['Orders', 'Drivers', 'Customers'].includes(sheetName)) return null;
+      const rowObj = Utils.getRowObject(sheet, rowIndex);
+      const entityId = Firebase._projectionKey(sheetName, rowObj);
+      return entityId ? Firebase.enqueueEntitySync(sheetName, entityId, operation) : null;
+    } catch (e) {
+      Utils.log('WARN', 'Firebase outbox prewrite failed', { sheetName: sheet.getName(), error: e.toString() });
+      return null;
+    }
+  },
+
+  syncFirebaseRow: (sheet, rowIndex) => {
+    try {
+      if (!ArchitectureSwitch.isEnabled('ENABLE_FIREBASE_SYNC')) return { ok: true, ignored: true };
+      return Firebase.syncSheetRow(sheet.getName(), Utils.getRowObject(sheet, rowIndex));
+    } catch (e) {
+      Utils.log('WARN', 'Firebase row projection failed', { sheetName: sheet.getName(), error: e.toString() });
+      return { ok: false, error: e.toString() };
+    }
+  },
+
   /**
    * Helper to update specific columns in a row
    */
   updateRow: (sheet, rowIndex, updates, headers = null) => {
     if (!headers) headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
+    const sheetName = sheet.getName();
+    const shouldProject = sheetName === 'Orders' || sheetName === 'Drivers' || sheetName === 'Customers';
+    const hasWritableField = Object.keys(updates).some(key => headers.indexOf(Utils.normalizeHeader(key)) > -1);
+    if (shouldProject && hasWritableField) {
+      try {
+        const currentRow = Utils.getRowObject(sheet, rowIndex, headers);
+        const entityId = Firebase._projectionKey(sheetName, currentRow);
+        if (entityId && ArchitectureSwitch.isEnabled('ENABLE_FIREBASE_SYNC')) {
+          Firebase.enqueueEntitySync(sheetName, entityId, 'upsert');
+        }
+      } catch (e) {
+        Utils.log('WARN', 'Firebase outbox prewrite failed in updateRow', { sheetName, error: e.toString() });
+      }
+    }
     Object.keys(updates).forEach(key => {
       const colIdx = headers.indexOf(Utils.normalizeHeader(key));
       if (colIdx > -1) {
@@ -224,7 +262,6 @@ const Utils = {
     });
 
     // Invalidate Cache after update
-    const sheetName = sheet.getName();
     try {
       Utils.clearCache(sheetName);
     } catch(e) {
@@ -235,7 +272,8 @@ const Utils = {
     try {
       if (ArchitectureSwitch.isEnabled('ENABLE_FIREBASE_SYNC')) {
         const fullRow = Utils.getRowObject(sheet, rowIndex, headers);
-        Firebase.syncSheetRow(sheetName, fullRow);
+        const result = Firebase.syncSheetRow(sheetName, fullRow);
+        if (!result.ok) Utils.log("WARN", "Firebase dual-write failed in updateRow", { sheetName, error: result.error });
       }
     } catch(e) {
       Utils.log("WARN", "Firebase dual-write failed in updateRow", { sheetName, error: e.toString() });
@@ -1500,12 +1538,22 @@ const ALLOWED = [
   appendRowWithRetry: (sheet, row, retries = 3, rowObj = null) => {
     for (let i = 0; i < retries; i++) {
         try {
+            let firebaseRow = rowObj;
+            if (!firebaseRow && ['Drivers', 'Customers'].includes(sheet.getName())) {
+              const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
+              firebaseRow = Utils.getRowMap(row, headers);
+            }
+            if (firebaseRow && ArchitectureSwitch.isEnabled('ENABLE_FIREBASE_SYNC')) {
+              const entityId = Firebase._projectionKey(sheet.getName(), firebaseRow);
+              if (entityId) Firebase.enqueueEntitySync(sheet.getName(), entityId, 'upsert');
+            }
             sheet.appendRow(row);
 
             // Firebase Dual-Write (non-blocking, only when rowObj is supplied)
             try {
-              if (rowObj && ArchitectureSwitch.isEnabled('ENABLE_FIREBASE_SYNC')) {
-                Firebase.syncSheetRow(sheet.getName(), rowObj);
+              if (firebaseRow && ArchitectureSwitch.isEnabled('ENABLE_FIREBASE_SYNC')) {
+                const result = Firebase.syncSheetRow(sheet.getName(), firebaseRow);
+                if (!result.ok) Utils.log("WARN", "Firebase dual-write failed in appendRowWithRetry", { sheet: sheet.getName(), error: result.error });
               }
             } catch(fe) {
               // CRITICAL: Never allow Firebase errors to disrupt the main sheet operation

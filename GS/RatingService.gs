@@ -110,8 +110,14 @@ const RideRatingService = {
           const averageColumn = headers.indexOf('average_rating');
           const totalColumn = headers.indexOf('total_ratings');
           const average = Number((ratings.reduce((sum, value) => sum + value, 0) / ratings.length).toFixed(2));
-          if (averageColumn >= 0) sheet.getRange(driver._rowIndex, averageColumn + 1).setValue(average);
-          if (totalColumn >= 0) sheet.getRange(driver._rowIndex, totalColumn + 1).setValue(ratings.length);
+          const driverIdColumn = headers.indexOf('driver_id');
+          const driverData = sheet.getDataRange().getValues();
+          const driverRowIndex = driverIdColumn >= 0
+            ? driverData.findIndex((row, index) => index > 0 && Utils.compareIds(row[driverIdColumn], driverId)) + 1
+            : 0;
+          if (driverRowIndex > 1 && averageColumn >= 0) sheet.getRange(driverRowIndex, averageColumn + 1).setValue(average);
+          if (driverRowIndex > 1 && totalColumn >= 0) sheet.getRange(driverRowIndex, totalColumn + 1).setValue(ratings.length);
+          if (driverRowIndex <= 1) Utils.log('WARN', 'RatingAverageDriverRowMissing', { driverId });
         }
       }
     } catch (error) {

@@ -6,9 +6,9 @@ export { initializeApiUrl, sendToBackend, compareIds };
 /**
  * Driver-specific API service
  */
-const getDriverToken = () => {
+const getDriverToken = (required = true) => {
   const token = localStorage.getItem('taxi_driver_token') || '';
-  if (!token) {
+  if (!token && required) {
     console.warn('[driverApi] No driver token found in localStorage');
   }
   return token;
@@ -69,10 +69,10 @@ export const driverApi = {
    * Accept an available ride
    */
   acceptRide: (payload: AcceptRidePayload): Promise<ApiResponse<any>> => {
-    const token = getDriverToken();
-    if (!token) {
-      console.warn('[driverApi.acceptRide] No token — request may fail');
-    }
+    // WhatsApp phone-link acceptance is supported without a portal session.
+    // GAS verifies both the driver's phone and the ride assignment.
+    const token = getDriverToken(false);
+    if (!token) console.info('[driverApi.acceptRide] Using verified phone-link flow (no saved portal session).');
     const normalizedPhone = payload.phone.replace(/\D/g, '');
     console.log('[driverApi.acceptRide] Sending:', {
       orderId: payload.orderId,
