@@ -12,8 +12,6 @@ const DriverRegistration = lazy(() => import('../pages/DriverRegistration').then
 const AcceptRide = lazy(() => import('../pages/AcceptRide').then(m => ({ default: m.AcceptRide })));
 const CompleteRide = lazy(() => import('../pages/CompleteRide').then(m => ({ default: m.CompleteRide })));
 const PaymentPortal = lazy(() => import('../pages/PaymentPortal').then(m => ({ default: m.PaymentPortal })));
-const NotFound = lazy(() => import('../pages/NotFound').then(m => ({ default: m.NotFound })));
-
 const LoadingSpinner = () => (
     <div className="flex h-screen w-screen items-center justify-center bg-[#0F172A] fixed inset-0 z-50">
         <div className="flex flex-col items-center gap-4">
@@ -30,22 +28,34 @@ const ProtectedPortal: React.FC<{ isAuthenticated: boolean; onLogout: () => void
 };
 
 export const DriverApp: React.FC = () => {
-    const [isAuthenticated, setIsAuthenticated] = useState(false);
+    const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem('taxi_driver_token'));
+    const [firebaseSessionReady, setFirebaseSessionReady] = useState(() => !localStorage.getItem('taxi_driver_token'));
 
     useEffect(() => {
-        const token = localStorage.getItem('taxi_driver_token');
-        if (token) setIsAuthenticated(true);
-    }, []);
+        if (!isAuthenticated) {
+            setFirebaseSessionReady(true);
+            return;
+        }
 
-    useEffect(() => {
-        import('../services/driverApi').then(({ initializeApiUrl }) => {
-            const saved = localStorage.getItem('taxi_app_script_url');
-            if (saved) initializeApiUrl(saved);
-        });
-    }, []);
+        let cancelled = false;
+        setFirebaseSessionReady(false);
+        const token = localStorage.getItem('taxi_driver_token') || '';
+        import('../services/firebaseSession')
+            .then(({ initializeFirebaseSession }) => initializeFirebaseSession(token))
+            .then(ready => {
+                if (!ready) console.warn('[DriverApp] Firebase realtime session unavailable; driver actions continue through GAS.');
+            })
+            .catch(error => console.warn('[DriverApp] Firebase session bootstrap failed:', error))
+            .finally(() => {
+                if (!cancelled) setFirebaseSessionReady(true);
+            });
+
+        return () => { cancelled = true; };
+    }, [isAuthenticated]);
 
     const handleLogin = useCallback(() => setIsAuthenticated(true), []);
     const handleLogout = useCallback(() => {
+        void import('../services/firebaseSession').then(({ clearFirebaseSession }) => clearFirebaseSession());
         localStorage.removeItem('taxi_driver_token');
         localStorage.removeItem('taxi_driver_id');
         setIsAuthenticated(false);
@@ -71,7 +81,9 @@ export const DriverApp: React.FC = () => {
                             />
                             <Route path={DRIVER_ROUTES.portalLegacy} element={<Navigate to={DRIVER_ROUTES.portal} replace />} />
                             <Route path={DRIVER_ROUTES.portal} element={
-                                <ProtectedPortal isAuthenticated={isAuthenticated} onLogout={handleLogout} />
+                                firebaseSessionReady
+                                    ? <ProtectedPortal isAuthenticated={isAuthenticated} onLogout={handleLogout} />
+                                    : <div className="min-h-screen flex items-center justify-center bg-[#0F172A] text-slate-300 font-bold">מתחבר לשירותי הנהג…</div>
                             } />
                             <Route path={DRIVER_ROUTES.register} element={<DriverRegistration />} />
                             <Route path={DRIVER_ROUTES.acceptRide} element={<AcceptRide />} />

@@ -224,7 +224,8 @@ const Schema = {
     MARKETING_DATA: 'MarketingData',
     FACEBOOK_DATA: 'FacebookData',
     GOOGLE_ADS_RAW: 'GoogleAdsRaw',
-    CITY_DEMAND: 'CityDemand'
+    CITY_DEMAND: 'CityDemand',
+    FIREBASE_SYNC_QUEUE: 'FirebaseSyncQueue'
   },
   Columns: {
     Orders: [
@@ -259,7 +260,8 @@ const Schema = {
     MarketingData: ['date', 'campaign_name', 'clicks', 'cost', 'conversions'],
     FacebookData: ['date', 'campaign_name', 'spend', 'clicks', 'reach', 'impressions', 'actions'],
     GoogleAdsRaw: ['date', 'campaign_name', 'clicks', 'cost', 'conversions'],
-    CityDemand: ['city', 'total_orders', 'active_drivers', 'demand_score', 'last_updated']
+    CityDemand: ['city', 'total_orders', 'active_drivers', 'demand_score', 'last_updated'],
+    FirebaseSyncQueue: ['order_id', 'operation', 'queued_at', 'attempts', 'next_attempt_at', 'last_error', 'status']
   }
 };
 

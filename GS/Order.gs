@@ -304,11 +304,15 @@ const OrderService = {
 
     // 4. Firebase Sync
     if (Firebase.isEnabled()) {
-      Firebase.set(Utils.getFirebaseOrderPath(orderId), {
+      const firebaseSync = Firebase.set(Utils.getFirebaseOrderPath(orderId), {
         ...Utils.toSnakeCase(notificationOrder),
         status: OrderStatus.BROADCASTED,
         timestamp: Date.now()
       });
+      if (!firebaseSync.ok) {
+        Utils.log('WARN', 'OrderProjectionSyncFailed', { orderId, error: firebaseSync.error });
+        Firebase.enqueueOrderSync(orderId, 'upsert', firebaseSync.error);
+      }
     }
   },
 
@@ -858,7 +862,11 @@ const OrderService = {
         if (!payload.skipFirebase) {
             try {
                 if (newStatusNorm === OrderStatus.CANCELLED) {
-                    Firebase.remove(Utils.getFirebaseOrderPath(payload.orderId));
+                    const firebaseSync = Firebase.remove(Utils.getFirebaseOrderPath(payload.orderId));
+                    if (!firebaseSync.ok) {
+                        Utils.log('WARN', 'OrderProjectionSyncFailed', { orderId: payload.orderId, operation: 'delete', error: firebaseSync.error });
+                        Firebase.enqueueOrderSync(payload.orderId, 'delete', firebaseSync.error);
+                    }
                 } else {
                     // Sync EVERYTHING to Firebase to ensure real-time UI consistency
                     const fbPayload = { 
@@ -873,7 +881,11 @@ const OrderService = {
                     if (payload.updates.destination_lat || payload.updates.destinationLat) fbPayload.destination_lat = payload.updates.destination_lat || payload.updates.destinationLat;
                     if (payload.updates.destination_lng || payload.updates.destinationLng) fbPayload.destination_lng = payload.updates.destination_lng || payload.updates.destinationLng;
 
-                    Firebase.update(Utils.getFirebaseOrderPath(payload.orderId), fbPayload);
+                    const firebaseSync = Firebase.update(Utils.getFirebaseOrderPath(payload.orderId), fbPayload);
+                    if (!firebaseSync.ok) {
+                        Utils.log('WARN', 'OrderProjectionSyncFailed', { orderId: payload.orderId, error: firebaseSync.error });
+                        Firebase.enqueueOrderSync(payload.orderId, newStatusNorm === OrderStatus.CANCELLED ? 'delete' : 'upsert', firebaseSync.error);
+                    }
                 }
             } catch (e) { Utils.log("WARN", "Firebase Sync Failed", e.toString()); }
         }
@@ -1076,13 +1088,17 @@ const OrderService = {
       // [SYNC FIX] Ensure Firebase is updated immediately upon assignment
       try {
           if (Firebase.isEnabled()) {
-              Firebase.update(Utils.getFirebaseOrderPath(orderId), {
+              const firebaseSync = Firebase.update(Utils.getFirebaseOrderPath(orderId), {
                   status: OrderStatus.ASSIGNED,
                   driver_id: driver.driver_id,
                   driver_name: driver.driver_name,
                   driver_phone: driver.phone,
                   updated_at: new Date().toISOString()
               });
+              if (!firebaseSync.ok) {
+                  Utils.log('WARN', 'OrderProjectionSyncFailed', { orderId, operation: 'assign', error: firebaseSync.error });
+                  Firebase.enqueueOrderSync(orderId, 'upsert', firebaseSync.error);
+              }
           }
       } catch (e) { Utils.log("WARN", "Firebase Sync Failed in Assign", e.toString()); }
 
@@ -1664,7 +1680,7 @@ const OrderService = {
        // [NEW] Sync to Firebase for real-time dashboard update
        try {
            if (Firebase.isEnabled()) {
-               Firebase.update(Utils.getFirebaseOrderPath(orderId), {
+               const firebaseSync = Firebase.update(Utils.getFirebaseOrderPath(orderId), {
                    order_id: orderId,
                    payment_completed: targetValue === 'TRUE',
                    payment_status: targetValue.toLowerCase(),
@@ -1675,6 +1691,10 @@ const OrderService = {
                    driver_name: driverObj?.name || order.driver_name || 'נהג',
                    price: order.price || order.price_val || 'לא ידוע'
                });
+               if (!firebaseSync.ok) {
+                   Utils.log('WARN', 'OrderProjectionSyncFailed', { orderId, operation: 'payment', error: firebaseSync.error });
+                   Firebase.enqueueOrderSync(orderId, 'upsert', firebaseSync.error);
+               }
            }
        } catch (e) { Utils.log("WARN", "Firebase Payment Sync Failed", e.toString()); }
 
@@ -1986,7 +2006,11 @@ const OrderService = {
               total_revenue: driverTotalRevenue,
               payment_phone: settings['STATION_PAYMENT_PHONE']
           };
-          Firebase.set(Utils.getFirebaseOrderPath(orderId), finalPayload);
+          const firebaseSync = Firebase.set(Utils.getFirebaseOrderPath(orderId), finalPayload);
+          if (!firebaseSync.ok) {
+              Utils.log('WARN', 'OrderProjectionSyncFailed', { orderId, operation: 'complete', error: firebaseSync.error });
+              Firebase.enqueueOrderSync(orderId, 'upsert', firebaseSync.error);
+          }
       } catch (e) { 
           Utils.log("WARN", "Firebase Cleanup Failed", e.toString()); 
       }

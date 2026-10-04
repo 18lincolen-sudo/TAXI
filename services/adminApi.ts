@@ -7,7 +7,7 @@ import {
   SystemSettings
 } from '../types';
 import { normalizeResponseKeys as toCamelCase, toSnakeCaseLite as toSnakeCase } from '../utils/apiUtils';
-import { sendToBackend, DEFAULT_WEBAPP_URL, compareIds, initializeApiUrl } from './api';
+import { sendToBackend, DEFAULT_WEBAPP_URL, compareIds, initializeApiUrl, getBridgeStatus as getBridgeStatusFromApi } from './api';
 
 export { DEFAULT_WEBAPP_URL, compareIds, sendToBackend, initializeApiUrl, toCamelCase, toSnakeCase };
 
@@ -56,7 +56,7 @@ export const getBridgeStatus = (bridgeUrl: string, apiKey: string) => {
   // For now, mapping to the backend action if applicable, or exported utility
   // Note: Bridge status check resides partly in api.ts as a utility.
   // We'll import the utility or implement here.
-  return import('./api').then(api => api.getBridgeStatus(bridgeUrl, apiKey));
+  return getBridgeStatusFromApi(bridgeUrl, apiKey);
 };
 
 // --- Driver Management ---

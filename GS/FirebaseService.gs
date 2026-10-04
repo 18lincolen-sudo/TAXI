@@ -55,6 +55,134 @@ const Firebase = {
   get: (path) => Firebase._safeRequest(path, 'get'),
   remove: (path) => Firebase._safeRequest(path, 'delete'),
 
+  _getOrderSyncQueueSheet: () => {
+    const ss = Utils.getSS();
+    let sheet = ss.getSheetByName(Schema.Sheets.FIREBASE_SYNC_QUEUE);
+    const headers = Schema.Columns.FirebaseSyncQueue;
+    if (!sheet) {
+      sheet = ss.insertSheet(Schema.Sheets.FIREBASE_SYNC_QUEUE);
+      sheet.appendRow(headers);
+      sheet.setFrozenRows(1);
+    } else {
+      Utils.ensureHeaders(Schema.Sheets.FIREBASE_SYNC_QUEUE, headers);
+    }
+    return sheet;
+  },
+
+  /** Queue only an order key; retry reads the latest canonical row from Sheets. */
+  enqueueOrderSync: (orderId, operation, error) => {
+    if (!orderId) return { ok: false, error: 'Missing order id' };
+    try {
+      const sheet = Firebase._getOrderSyncQueueSheet();
+      const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
+      const idCol = headers.indexOf('order_id');
+      const operationCol = headers.indexOf('operation');
+      const queuedCol = headers.indexOf('queued_at');
+      const attemptsCol = headers.indexOf('attempts');
+      const nextCol = headers.indexOf('next_attempt_at');
+      const errorCol = headers.indexOf('last_error');
+      const statusCol = headers.indexOf('status');
+      const lastRow = sheet.getLastRow();
+      const rows = lastRow > 1 ? sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).getValues() : [];
+      const existingIndex = rows.findIndex(row =>
+        Utils.compareIds(row[idCol], orderId) && String(row[statusCol]).toLowerCase() !== 'done'
+      );
+      const now = new Date();
+
+      if (existingIndex >= 0) {
+        const rowNumber = existingIndex + 2;
+        sheet.getRange(rowNumber, operationCol + 1).setValue(operation || 'upsert');
+        sheet.getRange(rowNumber, queuedCol + 1).setValue(now);
+        sheet.getRange(rowNumber, attemptsCol + 1).setValue(0);
+        sheet.getRange(rowNumber, nextCol + 1).setValue(now);
+        sheet.getRange(rowNumber, errorCol + 1).setValue(String(error || 'Sync failed').slice(0, 500));
+        sheet.getRange(rowNumber, statusCol + 1).setValue('pending');
+      } else {
+        const row = new Array(headers.length).fill('');
+        row[idCol] = orderId;
+        row[operationCol] = operation || 'upsert';
+        row[queuedCol] = now;
+        row[attemptsCol] = 0;
+        row[nextCol] = now;
+        row[errorCol] = String(error || 'Sync failed').slice(0, 500);
+        row[statusCol] = 'pending';
+        sheet.appendRow(row);
+      }
+      return { ok: true };
+    } catch (e) {
+      Utils.log('ERROR', 'FirebaseOrderSyncQueueWriteFailed', { orderId, error: e.toString() });
+      return { ok: false, error: e.toString() };
+    }
+  },
+
+  /** Retry one failed projection per trigger run, using the latest Sheets row. */
+  retryOrderSyncQueue: () => {
+    if (!Firebase.isEnabled()) return { ok: false, error: 'Firebase not configured' };
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(1000)) return { ok: false, skipped: true, reason: 'System busy' };
+
+    try {
+      const sheet = Firebase._getOrderSyncQueueSheet();
+      const lastRow = sheet.getLastRow();
+      if (lastRow < 2) return { ok: true, processed: 0 };
+
+      const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
+      const rows = sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).getValues();
+      const col = name => headers.indexOf(name);
+      const now = Date.now();
+      let queueIndex = -1;
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const dueAt = row[col('next_attempt_at')] ? new Date(row[col('next_attempt_at')]).getTime() : 0;
+        if (String(row[col('status')]).toLowerCase() === 'pending' && dueAt <= now) {
+          queueIndex = i;
+          break;
+        }
+      }
+      if (queueIndex < 0) return { ok: true, processed: 0 };
+
+      const rowNumber = queueIndex + 2;
+      const orderId = rows[queueIndex][col('order_id')];
+      const oldAttempts = Number(rows[queueIndex][col('attempts')]) || 0;
+      SpreadsheetApp.flush();
+      Utils.clearCache('Orders');
+      const orders = Utils.getLiteData(Schema.Sheets.ORDERS, Schema.Columns.Orders);
+      const order = orders.find(item => Utils.compareIds(item.order_id, orderId));
+      let result;
+
+      if (!order || Utils.normalizeStatus(order.status) === OrderStatus.CANCELLED) {
+        result = Firebase.remove(Utils.getFirebaseOrderPath(orderId));
+      } else {
+        const completedAt = new Date(order.updated_at || order.updatedat || order.completed_at || 0).getTime();
+        if (Utils.normalizeStatus(order.status) === OrderStatus.COMPLETED && completedAt && now - completedAt > 5 * 60 * 1000) {
+          result = Firebase.remove(Utils.getFirebaseOrderPath(orderId));
+        } else {
+          result = Firebase.syncSheetRow(Schema.Sheets.ORDERS, order);
+        }
+      }
+
+      if (result.ok) {
+        sheet.getRange(rowNumber, col('status') + 1).setValue('done');
+        sheet.getRange(rowNumber, col('last_error') + 1).clearContent();
+        Utils.log('INFO', 'FirebaseOrderProjectionReconciled', { orderId });
+        return { ok: true, processed: 1, orderId };
+      }
+
+      const attempts = oldAttempts + 1;
+      const retryDelayMs = Math.min(60 * 60 * 1000, Math.pow(2, Math.min(attempts, 10)) * 30 * 1000);
+      sheet.getRange(rowNumber, col('attempts') + 1).setValue(attempts);
+      sheet.getRange(rowNumber, col('next_attempt_at') + 1).setValue(new Date(now + retryDelayMs));
+      sheet.getRange(rowNumber, col('last_error') + 1).setValue(String(result.error || 'Firebase sync failed').slice(0, 500));
+      Utils.log('WARN', 'FirebaseOrderProjectionRetryFailed', { orderId, attempts, error: result.error });
+      return { ok: false, processed: 1, orderId, error: result.error };
+    } catch (e) {
+      Utils.log('ERROR', 'FirebaseOrderSyncQueueRetryFailed', e.toString());
+      return { ok: false, error: e.toString() };
+    } finally {
+      lock.releaseLock();
+    }
+  },
+
   isEnabled: () => !!Firebase.getAuthToken(),
 
   syncSheetRow: (sheetName, rowObj) => {
@@ -190,3 +318,7 @@ const FirebaseSync = {
     return result;
   }
 };
+
+function retryFirebaseOrderSyncQueue() {
+  return Firebase.retryOrderSyncQueue();
+}

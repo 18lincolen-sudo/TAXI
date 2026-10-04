@@ -79,6 +79,12 @@ const TriggersService = {
         .everyMinutes(10)
         .create();
 
+      // Retry Firebase order projections that failed after the Sheets commit.
+      ScriptApp.newTrigger('retryFirebaseOrderSyncQueue')
+        .timeBased()
+        .everyMinutes(5)
+        .create();
+
       // 7c. Check and escalate failed notifications (Every 5 mins)
       ScriptApp.newTrigger('checkAndEscalateFailedNotifications')
         .timeBased()
@@ -151,7 +157,7 @@ const TriggersService = {
     const triggers = ScriptApp.getProjectTriggers();
     const handlers = triggers.map(t => t.getHandlerFunction());
     
-    const required = ['hourlyMaintenance', 'checkBridgeHeartbeat', 'checkPaymentTimeouts', 'onEditInstallable', 'doDailyMaintenance'];
+    const required = ['hourlyMaintenance', 'checkBridgeHeartbeat', 'checkPaymentTimeouts', 'onEditInstallable', 'doDailyMaintenance', 'retryFirebaseOrderSyncQueue'];
     const missing = required.filter(r => !handlers.includes(r));
 
     if (missing.length > 0) {

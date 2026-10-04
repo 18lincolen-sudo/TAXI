@@ -1,6 +1,6 @@
 import { ApiResponse, Order, Driver, LoginPayload, DashboardStats, SystemSettings } from '../types';
 import { normalizeResponseKeys, toSnakeCaseLite } from '../utils/apiUtils';
-import { auth, isAuthReady } from '../firebase-config';
+
 
 /* ============================================================================
    TELEGRAM ALERT THROTTLE
@@ -76,7 +76,6 @@ export const DEFAULT_BRIDGE_API_KEY =
 export const getRenderUrl = (): string => {
   return DEFAULT_RENDER_URL || '';
 };
-
 /**
  * Returns the current local bridge URL (from env or fallback).
  * Use this in components that ping the local bridge.
@@ -180,8 +179,6 @@ export const sendToTelegram = async (message: string, isError: boolean = true) =
   }
 };
 
-
-
 export const compareIds = (id1: any, id2: any): boolean => {
   if (!id1 || !id2) return false;
   const clean = (id: any) => String(id).trim().replace(/^TAXI-/, '').toLowerCase();
@@ -210,17 +207,10 @@ export const sendToBackend = async <T>(
     const isRaw = typeof options === 'boolean' ? options : !!options.raw;
     const providedToken = typeof options === 'object' ? options.token : null;
 
-    let token = providedToken || localStorage.getItem('taxi_auth_token') || '';
-
-    if (!providedToken && !token.startsWith('adm_')) {
-      if (isAuthReady() && auth.currentUser) {
-        try {
-          token = await auth.currentUser.getIdToken();
-        } catch {
-          token = token || localStorage.getItem('taxi_driver_token') || localStorage.getItem('taxi_passenger_token') || '';
-        }
-      }
-    }
+    // GAS authorizes application session tokens (adm_/drv_/psg_); Firebase ID
+    // tokens belong to Realtime Database and must never replace the GAS token.
+    const token = providedToken || localStorage.getItem('taxi_auth_token') ||
+      localStorage.getItem('taxi_driver_token') || localStorage.getItem('taxi_passenger_token') || '';
 
     const url = getApiUrl();
     if (!url) return { ok: false, error: 'כתובת השרת לא הוגדרה.' };
@@ -433,38 +423,3 @@ export const getBothBridgeStatuses = async (localUrl: string, renderUrl: string,
     render: renderRes.status === 'fulfilled' ? renderRes.value : { ok: false, error: 'Bridge check failed' }
   };
 };
-
-
-/**
- * Fetch and apply Firebase Custom Token for the current session
- */
-export const initializeFirebaseSession = async (token?: string) => {
-  try {
-    const sessionToken = token || localStorage.getItem('taxi_auth_token') || localStorage.getItem('taxi_driver_token') || localStorage.getItem('taxi_passenger_token');
-    if (!sessionToken) return;
-
-    const res = await sendToBackend<{ token: string }>('getFirebaseToken', {}, { token: sessionToken });
-    if (res.ok && res.data?.token) {
-      const { authenticateFirebase } = await import('../firebase-config');
-      await authenticateFirebase(res.data.token);
-    }
-  } catch (e) {
-    console.warn('Silent failure on Firebase session init', e);
-  }
-};
-
-if (typeof window !== 'undefined') {
-  window.addEventListener('load', () => {
-    // Delay slightly so auth states settle
-    setTimeout(async () => {
-      try {
-        // Only initialize a session when the shared Firebase app is healthy.
-        if (isAuthReady() && !auth.currentUser) {
-          initializeFirebaseSession();
-        }
-      } catch {
-        // Firebase initialization errors are surfaced by the shared config status.
-      }
-    }, 1000);
-  });
-}

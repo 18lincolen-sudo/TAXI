@@ -95,6 +95,10 @@ export const isDbReady = (): boolean =>
 export const isAuthReady = (): boolean =>
     initStatus === 'ready' && auth != null;
 
+/** Returns true when the Firebase Auth session used by Realtime Database rules exists. */
+export const isFirebaseSessionAuthenticated = (): boolean =>
+    isAuthReady() && auth.currentUser != null;
+
 export const authenticateFirebase = async (customToken: string): Promise<boolean> => {
     if (!auth || initStatus !== 'ready') {
         console.warn("⚠️ [Firebase] Cannot authenticate: Firebase Auth is not initialized");

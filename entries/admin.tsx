@@ -6,8 +6,10 @@ import { AdminApp } from '../apps/AdminApp';
 import '../index.css';
 import { setupNativeNotificationHandlers } from '../services/firebase-messaging';
 import { installChunkLoadRecovery } from '../utils/chunkLoadRecovery';
+import { initializeApiUrl } from '../services/adminApi';
 
 installChunkLoadRecovery();
+void initializeApiUrl(localStorage.getItem('taxi_app_script_url') || undefined);
 // Initialize push notification listeners for order/payment alerts
 setupNativeNotificationHandlers();
 

@@ -6,8 +6,10 @@ import { DriverApp } from '../apps/DriverApp';
 import '../index.css';
 import { setupNativeNotificationHandlers } from '../services/firebase-messaging';
 import { installChunkLoadRecovery } from '../utils/chunkLoadRecovery';
+import { initializeApiUrl } from '../services/driverApi';
 
 installChunkLoadRecovery();
+void initializeApiUrl(localStorage.getItem('taxi_app_script_url') || undefined);
 // Initialize push notification listeners for ride alerts
 setupNativeNotificationHandlers();
 

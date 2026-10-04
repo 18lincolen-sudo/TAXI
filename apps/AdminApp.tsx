@@ -4,6 +4,7 @@ import { AdminLayout } from '../components/AdminLayout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { ADMIN_ROUTES } from '../config/routes';
+import { sendToBackend } from '../services/adminApi';
 
 // Lazy-loaded pages
 const Login = lazy(() => import('../pages/Login').then(m => ({ default: m.Login })));
@@ -25,43 +26,59 @@ const LoadingSpinner = () => (
 );
 
 export const AdminApp: React.FC = () => {
-    const [isAuthenticated, setIsAuthenticated] = useState(false);
-
-    useEffect(() => {
+    const hasStoredSession = () => {
         const token = localStorage.getItem('taxi_auth_token');
         const expires = localStorage.getItem('taxi_auth_expires_at');
-        if (token && (!expires || Number(expires) > Date.now())) {
-            setIsAuthenticated(true);
-        }
-    }, []);
+        return !!token && (!expires || Number(expires) > Date.now());
+    };
+    const [isAuthenticated, setIsAuthenticated] = useState(hasStoredSession);
+    const [firebaseSessionReady, setFirebaseSessionReady] = useState(() => !hasStoredSession());
 
     useEffect(() => {
-        import('../services/adminApi').then(({ initializeApiUrl }) => {
-            const saved = localStorage.getItem('taxi_app_script_url');
-            if (saved) initializeApiUrl(saved);
-        });
-    }, []);
+        if (!isAuthenticated) {
+            setFirebaseSessionReady(true);
+            return;
+        }
+
+        let cancelled = false;
+        setFirebaseSessionReady(false);
+        const token = localStorage.getItem('taxi_auth_token') || '';
+        import('../services/firebaseSession')
+            .then(({ initializeFirebaseSession }) => initializeFirebaseSession(token))
+            .then(ready => {
+                if (!ready) console.warn('[AdminApp] Firebase realtime session unavailable; GAS remains the authoritative API.');
+            })
+            .catch(error => console.warn('[AdminApp] Firebase session bootstrap failed:', error))
+            .finally(() => {
+                if (!cancelled) setFirebaseSessionReady(true);
+            });
+
+        return () => { cancelled = true; };
+    }, [isAuthenticated]);
 
     // Validate stored token against server
     useEffect(() => {
         const token = localStorage.getItem('taxi_auth_token');
         if (token && isAuthenticated) {
-            import('../services/adminApi').then(({ sendToBackend }) => {
-                sendToBackend('checkAuth', { token }).then(res => {
-                    // Only logout if the server explicitly rejects the token (Unauthorized)
-                    if (!res.ok && res.error && String(res.error).toLowerCase().includes('unauthorized')) {
-                        console.warn("Session expired or invalid token - logging out.");
-                        localStorage.removeItem('taxi_auth_token');
-                        localStorage.removeItem('taxi_auth_expires_at');
-                        setIsAuthenticated(false);
-                    }
-                }).catch(() => { /* silent skip on network errors to prevent false logouts */ });
-            });
+            sendToBackend('checkAuth', { token }).then(res => {
+                // Only logout if the server explicitly rejects the token (Unauthorized)
+                if (!res.ok && res.error && String(res.error).toLowerCase().includes('unauthorized')) {
+                    console.warn("Session expired or invalid token - logging out.");
+                    void import('../services/firebaseSession').then(({ clearFirebaseSession }) => clearFirebaseSession());
+                    localStorage.removeItem('taxi_auth_token');
+                    localStorage.removeItem('taxi_auth_expires_at');
+                    setIsAuthenticated(false);
+                }
+            }).catch(() => { /* silent skip on network errors to prevent false logouts */ });
         }
     }, [isAuthenticated]);
 
-    const handleLogin = () => setIsAuthenticated(true);
+    const handleLogin = () => {
+        setFirebaseSessionReady(false);
+        setIsAuthenticated(true);
+    };
     const handleLogout = () => {
+        void import('../services/firebaseSession').then(({ clearFirebaseSession }) => clearFirebaseSession());
         localStorage.removeItem('taxi_auth_token');
         localStorage.removeItem('taxi_auth_expires_at');
         setIsAuthenticated(false);
@@ -69,6 +86,7 @@ export const AdminApp: React.FC = () => {
 
     const ProtectedRoutes = () => {
         if (!isAuthenticated) return <Navigate to="/" replace />;
+        if (!firebaseSessionReady) return <LoadingSpinner />;
         return <AdminLayout onLogout={handleLogout}><Outlet /></AdminLayout>;
     };
 

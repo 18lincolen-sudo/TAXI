@@ -163,10 +163,16 @@ export const CompleteRide: React.FC = () => {
         let unsubscribe: (() => void) | undefined;
         let isMounted = true;
 
-        import('../services/firebase').then(({ listenToOrder }) => {
-            if (!isMounted) return;
+        const startRealtimeListener = async () => {
+            try {
+                const { initializeFirebaseSession } = await import('../services/firebaseSession');
+                const firebaseReady = await initializeFirebaseSession(localStorage.getItem('taxi_driver_token') || undefined);
+                if (!isMounted || !firebaseReady) return;
 
-            unsubscribe = listenToOrder(orderId, (updatedOrder) => {
+                const { listenToOrder } = await import('../services/firebase');
+                if (!isMounted) return;
+
+                unsubscribe = listenToOrder(orderId, (updatedOrder) => {
                 if (!updatedOrder) return;
 
                 // Sync Status
@@ -186,14 +192,64 @@ export const CompleteRide: React.FC = () => {
                         setStatus('confirming');
                     }
                 }
-            });
-        });
+                });
+            } catch (error) {
+                console.warn('[CompleteRide] Realtime listener unavailable; GAS status polling remains active while awaiting payment.', error);
+            }
+        };
+        void startRealtimeListener();
 
         return () => {
             isMounted = false;
             if (unsubscribe) unsubscribe();
         };
     }, [orderId, status]);
+
+    // Sheets/GAS is the source of truth for payment approval. Keep polling it
+    // while awaiting approval so a failed or delayed Firebase projection cannot
+    // strand the driver on this screen.
+    useEffect(() => {
+        if (status !== 'waiting_approval' || !orderId || !phone) return;
+
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const checkCanonicalStatus = async () => {
+            try {
+                const response = await sendToBackend<any>('getOrderDetails', { orderId, phone });
+                if (!stopped && response.ok && response.data) {
+                    const latest = response.data;
+                    const latestStatus = String(latest.status || '').toLowerCase();
+                    if (latestStatus === 'completed') {
+                        setCompletionData(latest);
+                        setFinanceData({
+                            fullPrice: latest.price,
+                            commission: latest.commission,
+                            driverProfit: latest.driverProfit ?? (Number(latest.price || 0) - Number(latest.commission || 0)),
+                            totalRides: latest.totalRides ?? completionData?.totalRides,
+                            totalRevenue: latest.totalRevenue ?? completionData?.totalRevenue
+                        });
+                        setStatus('success');
+                        return;
+                    }
+                    if (latest.paymentCompleted === true || latestStatus === 'paid') {
+                        setOrderStatus('paid');
+                        setStatus('confirming');
+                        return;
+                    }
+                }
+            } catch (error) {
+                console.warn('[CompleteRide] GAS payment status check failed; retrying:', error);
+            }
+
+            if (!stopped) timer = setTimeout(checkCanonicalStatus, 7000);
+        };
+
+        timer = setTimeout(checkCanonicalStatus, 3000);
+        return () => {
+            stopped = true;
+            if (timer) clearTimeout(timer);
+        };
+    }, [status, orderId, phone]);
 
     const handleCopyPhone = () => {
         if (financeData?.paymentPhone) {

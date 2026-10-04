@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { setDriverLogin } from '../store/slices/authSlice';
 import { requestOTP, verifyOTP } from '../services/driverApi';
-import { sendToBackend } from '../services/api';
+import { DEFAULT_WEBAPP_URL, sendToBackend } from '../services/api';
 import { DRIVER_ROUTES } from '../config/routes';
 import { Car, Phone, Loader2, AlertCircle, ArrowRight } from 'lucide-react';
 import { normalizePhone, isValidPhone } from '../utils/phone';
@@ -82,11 +82,9 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
   const [isApiReady, setIsApiReady] = useState<boolean | null>(null);
 
   useEffect(() => {
-    import('../services/api').then(({ initializeApiUrl, DEFAULT_WEBAPP_URL }) => {
-      const storedUrl = localStorage.getItem('taxi_app_script_url');
-      const url = storedUrl || DEFAULT_WEBAPP_URL;
-      setIsApiReady(!!url && url.startsWith('https://'));
-    });
+    const storedUrl = localStorage.getItem('taxi_app_script_url');
+    const url = storedUrl || DEFAULT_WEBAPP_URL;
+    setIsApiReady(!!url && url.startsWith('https://'));
   }, []);
 
   const handleSendCode = async (e: React.FormEvent) => {

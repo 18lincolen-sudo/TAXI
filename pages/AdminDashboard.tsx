@@ -30,6 +30,13 @@ import {
   getDashboardStats,
   getSystemSettings,
   getDashboardBundle,
+  generateMonthlyReport,
+  doDailyMaintenance,
+  getDailyReport,
+  assignDriver,
+  getMapData,
+  checkDocumentExpiry,
+  createOrder,
   getHeatmapData,
   compareIds,
   toCamelCase,
@@ -50,7 +57,8 @@ import { AdminAnalytics } from './AdminAnalytics';
 const LiveMap = React.lazy(() => import('../components/LiveMap').then(m => ({ default: m.LiveMap })));
 const CreateOrderModal = React.lazy(() => import('../components/CreateOrderModal').then(m => ({ default: m.CreateOrderModal })));
 const OrderDetailsModal = React.lazy(() => import('../components/OrderDetailsModal').then(m => ({ default: m.OrderDetailsModal })));
-import { getFirebaseInitStatus, isDbReady } from '../firebase-config';
+import { getFirebaseInitStatus, isDbReady, isFirebaseSessionAuthenticated } from '../firebase-config';
+import { listenToDrivers, listenToActiveOrders, listenToAllOrderMessages, listenToSystemHealth, listenToStats, listenToSettings, listenToPassengerLocations } from '../services/firebase';
 
 
 
@@ -165,7 +173,6 @@ export const AdminDashboard: React.FC = () => {
   const handleDownloadReport = async (driverId: string) => {
     setIsGeneratingReport(driverId);
     const now = new Date();
-    const { generateMonthlyReport } = await import('../services/adminApi');
     const res = await generateMonthlyReport({ driverId, month: now.getMonth() + 1, year: now.getFullYear() });
     if (res.ok && res.data) {
       const link = document.createElement('a');
@@ -187,7 +194,6 @@ export const AdminDashboard: React.FC = () => {
   const handleDailyMaintenance = async () => {
     setIsDailyReportLoading(true);
     try {
-      const { doDailyMaintenance } = await import('../services/adminApi');
       const res = await doDailyMaintenance();
       setToast({
         message: res.ok ? 'תחזוקה יומית הושלמה בהצלחה' : 'שגיאה בתחזוקה: ' + (res.error || 'נסה שוב'),
@@ -206,7 +212,6 @@ export const AdminDashboard: React.FC = () => {
   const confirmDailyReport = async () => {
     setIsDailyReportLoading(true);
     try {
-      const { getDailyReport } = await import('../services/adminApi');
       const res = await getDailyReport();
       if (res.ok && res.data) {
         setToast({
@@ -332,7 +337,6 @@ export const AdminDashboard: React.FC = () => {
     }
 
     try {
-      const { assignDriver } = await import('../services/adminApi');
       const res = await assignDriver({ orderId, phone: finalDriverPhone, driverName: finalDriverName });
       if (res.ok) {
         setToast({ message: `שובץ ${finalDriverName} 🎯 | ${assignmentReason}`, type: 'success' });
@@ -348,7 +352,7 @@ export const AdminDashboard: React.FC = () => {
     setSmartAssignLoading(false);
   };
 
-  const fetchData = useCallback(async (isInitial = true) => {
+  const fetchData = useCallback(async (isInitial = true, includeAuxiliary = true) => {
     if (isInitial) {
       dispatch(setOrdersLoading(true));
       dispatch(setStatsLoading(true));
@@ -367,6 +371,7 @@ export const AdminDashboard: React.FC = () => {
           dispatch(setActiveDrivers(sorted));
         }
         if (apiSettings) dispatch(setSettingsData(apiSettings));
+        setLastRefreshTime(new Date());
       }
     } catch (e) {
       console.error('[fetchData] Bundle fetch error:', e);
@@ -376,17 +381,26 @@ export const AdminDashboard: React.FC = () => {
         dispatch(setStatsLoading(false));
         dispatch(setDriversLoading(false));
       }
-      try {
-        const { getMapData, checkDocumentExpiry } = await import('../services/adminApi');
-        getMapData().then(mapRes => {
-          if (mapRes.ok && mapRes.data) setMapData(mapRes.data);
-        }).catch(() => { });
-        checkDocumentExpiry().then(res => {
-          if (res.ok && res.data) setExpiryAlerts(res.data);
-        }).catch(() => { });
-      } catch (e) { }
+      if (includeAuxiliary) {
+        try {
+          getMapData().then(mapRes => {
+            if (mapRes.ok && mapRes.data) setMapData(mapRes.data);
+          }).catch(() => { });
+          checkDocumentExpiry().then(res => {
+            if (res.ok && res.data) setExpiryAlerts(res.data);
+          }).catch(() => { });
+        } catch (e) { }
+      }
     }
   }, [dispatch]);
+
+  useEffect(() => {
+    const reconcileFromSheets = () => {
+      if (document.visibilityState === 'visible') void fetchData(false, false);
+    };
+    const timer = window.setInterval(reconcileFromSheets, 60_000);
+    return () => window.clearInterval(timer);
+  }, [fetchData]);
 
   const handleEditOrder = useCallback((orderId: string) => {
     setSelectedOrderId(orderId);
@@ -459,9 +473,9 @@ export const AdminDashboard: React.FC = () => {
     
     // Verify Firebase initialization before loading listeners
     const fbStatus = getFirebaseInitStatus();
-    if (fbStatus.status !== 'ready' || !isDbReady()) {
+    if (fbStatus.status !== 'ready' || !isDbReady() || !isFirebaseSessionAuthenticated()) {
       console.error("❌ [AdminDashboard] Firebase initialization failed. Halting Firebase listeners:", fbStatus.error);
-      setFirebaseError(fbStatus.error || 'שגיאת אתחול Firebase: שירות הנתונים בזמן אמת אינו זמין.');
+      setFirebaseError(fbStatus.error || 'חיבור Firebase המאומת של מנהל המערכת אינו זמין.');
       return;
     }
 
@@ -469,9 +483,9 @@ export const AdminDashboard: React.FC = () => {
     // Initial Fetch (History + State)
     fetchData(true);
 
-    // Load listeners via dynamic import
-    import('../services/firebase').then(({ listenToDrivers, listenToActiveOrders, listenToAllOrderMessages, listenToSystemHealth, listenToStats, listenToSettings, listenToPassengerLocations }) => {
-      if (!isMounted) return;
+    // Firebase is already part of the admin shell for the system status indicator.
+    // Use the same static service module rather than creating a false lazy boundary.
+    if (!isMounted) return;
 
       // Stats
       unsubs.current.stats = listenToStats((apiStats) => {
@@ -593,16 +607,6 @@ export const AdminDashboard: React.FC = () => {
           if (data) setPassengerLocations(data);
         });
       }
-
-
-
-
-
-
-    }).catch(err => {
-      console.error("Firebase Sync Error:", err);
-    });
-
     return () => {
       isMounted = false;
 
@@ -698,7 +702,6 @@ export const AdminDashboard: React.FC = () => {
                       passengers,
                       vehicleType: "regular",
                   };
-                  const { createOrder } = await import('../services/adminApi');
                   const res = await createOrder(payload);
                   if(res.ok) {
                       setToast({ message: "הזמנה נוצרה בהצלחה ע״י AI! 🤖", type: 'success' });

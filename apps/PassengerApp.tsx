@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate, useParams } 
 import { HelmetProvider } from 'react-helmet-async';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { requestOTP, verifyOTP } from '../services/passengerApi';
+import { requestOTP, verifyOTP, sendToBackend } from '../services/passengerApi';
 import { normalizePhone, isValidPhone } from '../utils/phone';
 import { PASSENGER_ROUTES } from '../config/routes';
 import { Car, User, MapPin, Bell, ArrowLeft, Loader2, LogIn, UserPlus, AlertCircle, LogOut, RefreshCw, Star, Clock, ShieldCheck, MapIcon, ChevronLeft } from 'lucide-react';
@@ -51,15 +51,13 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
         }
         let cancelled = false;
         // Verify token with server
-        import('../services/api').then(({ sendToBackend }) => {
-            sendToBackend('verifyPassengerToken', { phone, token })
-                .then(res => {
-                    if (!cancelled) setIsAuthorized(res.ok);
-                })
-                .catch(() => {
-                    if (!cancelled) setIsAuthorized(false);
-                });
-        });
+        sendToBackend('verifyPassengerToken', { phone, token })
+            .then(res => {
+                if (!cancelled) setIsAuthorized(res.ok);
+            })
+            .catch(() => {
+                if (!cancelled) setIsAuthorized(false);
+            });
         return () => { cancelled = true; };
     }, [phone, token]);
 
@@ -377,13 +375,6 @@ const PassengerLanding: React.FC = () => {
 // Main Passenger App Shell
 // ==========================================
 export const PassengerApp: React.FC = () => {
-    useEffect(() => {
-        import('../services/passengerApi').then(({ initializeApiUrl }) => {
-            const saved = localStorage.getItem('taxi_app_script_url');
-            if (saved) initializeApiUrl(saved);
-        });
-    }, []);
-
     return (
         <div className="app-shell relative" dir="rtl">
             <div className="fixed top-4 right-4 z-50">
