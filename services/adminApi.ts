@@ -51,12 +51,12 @@ export const getHeatmapData = () =>
 export const getSystemHealth = () =>
   sendToBackend<any>('getSystemHealth');
 
-export const getBridgeStatus = (bridgeUrl: string, apiKey: string) => {
+export const getBridgeStatus = (bridgeUrl: string) => {
   // Re-using core infrastructure if possible, or implementing bridge check
   // For now, mapping to the backend action if applicable, or exported utility
   // Note: Bridge status check resides partly in api.ts as a utility.
   // We'll import the utility or implement here.
-  return getBridgeStatusFromApi(bridgeUrl, apiKey);
+  return getBridgeStatusFromApi(bridgeUrl);
 };
 
 // --- Driver Management ---

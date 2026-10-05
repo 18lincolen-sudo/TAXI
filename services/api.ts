@@ -33,7 +33,7 @@ function saveCooldowns(map: Record<string, number>) {
    So:
        VITE_WHATSAPP_RENDER_URL  →  cloud bridge (Render)
        VITE_WHATSAPP_BRIDGE_URL  →  local bridge (machine running the office PC)
-       VITE_BRIDGE_API_KEY       →  shared secret between GAS, frontend & Render
+       BRIDGE_API_KEY            →  server-side secret shared by GAS and Render
 
    If you rename a var in .env you MUST also rename it here, otherwise the
    fallback (hardcoded) value will be used silently.
@@ -59,15 +59,7 @@ export const DEFAULT_LOCAL_BRIDGE_URL =
   (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_WHATSAPP_BRIDGE_URL) ||
   '';
 
-/**
- * Shared secret for the bridge (must match Render + GAS).
- * Source env var: VITE_BRIDGE_API_KEY
- * Fallback:       '' (empty – calls will be rejected by Render)
- * IMPORTANT:      rotate the key in Render dashboard + GAS settings if leaked.
- */
-export const DEFAULT_BRIDGE_API_KEY =
-  (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_BRIDGE_API_KEY) ||
-  '';
+/** The bridge secret is server-side only and never bundled into the frontend. */
 
 /**
  * Returns the current Render URL (from env or fallback).
@@ -84,23 +76,15 @@ export const getLocalBridgeUrl = (): string => {
   return DEFAULT_LOCAL_BRIDGE_URL || '';
 };
 
-export const maskSensitive = (val: string | undefined): string => {
-  if (!val || typeof val !== 'string') return '(empty)';
-  if (val.length <= 8) return '***';
-  return val.slice(0, 4) + '****' + val.slice(-4);
-};
-
 export const logBridgeEnvDiagnostics = (): void => {
   const v = (key: string) => (import.meta as any).env?.[key];
   // SAFEGUARD: never log raw API key values
   console.info('[Bridge Env]', {
     'VITE_WHATSAPP_RENDER_URL': v('VITE_WHATSAPP_RENDER_URL') ? 'set' : 'missing',
     'VITE_WHATSAPP_BRIDGE_URL': v('VITE_WHATSAPP_BRIDGE_URL') ? 'set' : 'missing',
-    'VITE_BRIDGE_API_KEY': v('VITE_BRIDGE_API_KEY') ? `set (${maskSensitive(v('VITE_BRIDGE_API_KEY'))})` : 'missing',
     effective: {
       render: DEFAULT_RENDER_URL,
-      local: DEFAULT_LOCAL_BRIDGE_URL || '(none)',
-      apiKeyPresent: !!DEFAULT_BRIDGE_API_KEY
+      local: DEFAULT_LOCAL_BRIDGE_URL || '(none)'
     }
   });
 };
@@ -323,86 +307,27 @@ export const sendToBackend = async <T>(
 export const searchAddress = (q: string, lat?: number, lon?: number) =>
   sendToBackend<{ display_name: string, lat: string, lon: string }[]>('searchAddress', { q, lat, lon });
 
-export const getBridgeStatus = async (bridgeUrl: string, apiKey: string, retries: number = 2): Promise<ApiResponse<any>> => {
+export const getBridgeStatus = async (bridgeUrl: string, _legacyApiKey?: string): Promise<ApiResponse<any>> => {
   if (!bridgeUrl) return { ok: false, error: 'No Bridge URL' };
 
   const cleanUrl = bridgeUrl.replace(/\/$/, '');
 
-  // Utility: cross-browser timeout (AbortSignal.timeout not universal)
-  const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
-    Promise.race([
-      promise,
-      new Promise<T>((_, reject) =>
-        setTimeout(() => reject(new Error('TIMEOUT')), ms)
-      ) as Promise<T>,
-    ]);
-
-  // Try proxy-based approach first
+  // GAS checks the admin session and reads BRIDGE_API_KEY from Script Properties.
+  // The browser must never send bridge credentials directly to Render.
   try {
-    const res = await sendToBackend<any>('proxyBridgeStatus', { bridgeUrl: cleanUrl, apiKey });
-    if (res && res.ok) return res;
-    if (res && res.error && String(res.error).includes('CORS')) {
-      return { ok: false, error: 'גשר לא זמין (בעיה בחיבור)' };
-    }
-  } catch (proxyErr) {
-    console.warn('Proxy bridge check failed, trying direct fetch:', proxyErr);
-  }
-
-  // Fallback: direct fetch with manual timeout
-  try {
-    const response = await withTimeout(
-      fetch(`${cleanUrl}/status`, {
-        method: 'GET',
-        headers: {
-          'x-api-key': apiKey,
-          'Content-Type': 'application/json',
-        },
-        mode: 'cors',
-      }),
-      5000
-    );
-
-    if (!response.ok) {
-      if (response.status === 401) return { ok: false, error: 'Unauthorized: Missing API Key' };
-      if (response.status === 403) return { ok: false, error: 'Unauthorized: Invalid API Key' };
-      if (response.status >= 500) return { ok: false, error: 'שרת גשר כבוי או לא זמין' };
-      return { ok: false, error: `Bridge Error: ${response.status}` };
-    }
-
-    const json: any = await response.json();
-    if (json && typeof json === 'object') {
-      if (json.ok === true && json.data) return json;
-      if (json.success === true) return { ok: true, data: json };
-    }
-    return { ok: false, error: 'Invalid Bridge response' };
-  } catch (error: any) {
-    const errMsg = error?.message || String(error);
-    
-    // Check for CORS-related errors
-    if (errMsg.includes('CORS') || errMsg.includes('cors') || errMsg.includes('cross-origin')) {
-      return { ok: false, error: 'CORS Block: גשר חיצוני לא זמין (בעיית CORS)' };
-    }
-    
-    // Check for timeout
-    if (errMsg.includes('timeout') || errMsg.includes('Timeout')) {
-      if (retries > 0) {
-        console.warn(`Bridge timeout, retrying (${retries} left)`);
-        await new Promise(r => setTimeout(r, 1000));
-        return getBridgeStatus(bridgeUrl, apiKey, retries - 1);
-      }
-      return { ok: false, error: 'Bridge Timeout: שרת לא מגיב' };
-    }
-    
-    // Generic error
-    console.error("Bridge Status Error:", error);
-    return { ok: false, error: 'שגיאת תקשורת עם השרת - וודא שה-URL תקין' };
+    const res = await sendToBackend<any>('proxyBridgeStatus', { bridgeUrl: cleanUrl });
+    if (res?.ok) return res;
+    return res || { ok: false, error: 'Bridge status unavailable' };
+  } catch (error) {
+    console.error('Bridge status proxy failed:', error);
+    return { ok: false, error: 'Bridge status unavailable through the authenticated backend' };
   }
 };
 
 /**
  * Fetches status for both Local and Render bridges simultaneously with timeout protection.
  */
-export const getBothBridgeStatuses = async (localUrl: string, renderUrl: string, apiKey: string) => {
+export const getBothBridgeStatuses = async (localUrl: string, renderUrl: string) => {
   // Wrap each call with timeout to prevent hanging
   const withTimeout = (promise: Promise<any>, timeoutMs: number = 8000) => {
     return Promise.race([
@@ -414,8 +339,8 @@ export const getBothBridgeStatuses = async (localUrl: string, renderUrl: string,
   };
 
   const [localRes, renderRes] = await Promise.allSettled([
-    localUrl ? withTimeout(getBridgeStatus(localUrl, apiKey)) : Promise.resolve({ ok: false, error: 'לא הוגדר URL מקומי' }),
-    renderUrl ? withTimeout(getBridgeStatus(renderUrl, apiKey)) : Promise.resolve({ ok: false, error: 'לא הוגדר URL לענן' })
+    localUrl ? withTimeout(getBridgeStatus(localUrl)) : Promise.resolve({ ok: false, error: 'לא הוגדר URL מקומי' }),
+    renderUrl ? withTimeout(getBridgeStatus(renderUrl)) : Promise.resolve({ ok: false, error: 'לא הוגדר URL לענן' })
   ]);
 
   return {

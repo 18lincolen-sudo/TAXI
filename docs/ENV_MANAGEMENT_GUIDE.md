@@ -17,14 +17,14 @@
 | `VITE_FIREBASE_PROJECT_ID` | מזהה הפרויקט ב-Firebase | Firebase Console |
 | `VITE_WEBAPP_URL` | כתובת ה-Backend ב-GAS | Google Apps Script (Deploy > Web App) |
 | `VITE_WHATSAPP_RENDER_URL` | כתובת שרת ה-Bridge | Render Dashboard |
-| `VITE_BRIDGE_API_KEY` | מפתח אבטחה לחיבור ל-Bridge | הגדרה פנימית (חייב להתאים ל-Bridge) |
+| `BRIDGE_API_KEY` | מפתח שרת לחיבור GAS↔Bridge | Render ו-GAS Script Properties בלבד; לא לחשוף בדפדפן |
 
 ### ב. שרת ה-WhatsApp Bridge (Render)
 מפתחות אלו מוגדרים ב-Dashboard של Render תחת Environment Variables.
 
 | מפתח | תיאור | הערות |
 | :--- | :--- | :--- |
-| `BRIDGE_API_KEY` | מפתח אבטחה לכניסת בקשות | חייב להתאים ל-Frontend ול-GAS |
+| `BRIDGE_API_KEY` | מפתח אבטחה לכניסת בקשות | חייב להתאים בין Render ל-GAS; לא ל-Frontend |
 | `MONGO_URI` | מחרוזת חיבור ל-MongoDB Atlas | משמש לשמירת Session ונתונים |
 | `GAS_SCRIPT_URL` | כתובת ה-Web App של GAS | לקבלת עדכוני מיקום וסטטוס |
 | `TELEGRAM_BOT_TOKEN` | טוקן בוט טלגרם להתרעות | לדיווח על קריסות שרת |

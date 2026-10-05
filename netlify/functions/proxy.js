@@ -3,14 +3,20 @@ exports.handler = async (event) => {
     // SEC-006: API key authentication
     const apiKey = event.headers['x-api-key'] || '';
     const expectedKey = process.env.BRIDGE_API_KEY || process.env.PROXY_API_KEY;
-    if (expectedKey && apiKey !== expectedKey) {
+    if (!expectedKey) {
+      return {
+        statusCode: 503,
+        body: JSON.stringify({ ok: false, error: 'Server not configured (missing proxy authentication key)' })
+      };
+    }
+    if (apiKey !== expectedKey) {
       return {
         statusCode: 401,
         body: JSON.stringify({ ok: false, error: 'Unauthorized: Invalid or missing API key' })
       };
     }
 
-    const WEBAPP_URL = process.env.WEBAPP_URL;
+    const WEBAPP_URL = process.env.WEBAPP_URL || process.env.VITE_WEBAPP_URL;
     if (!WEBAPP_URL) {
       return {
         statusCode: 500,

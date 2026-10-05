@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { getSystemSettings, saveSettings, getSystemHealth, sendToBackend, setTelegramWebhook, deleteTelegramWebhook } from '../services/adminApi';
-import { initializeApiUrl, getBothBridgeStatuses, getBridgeStatus, DEFAULT_RENDER_URL, DEFAULT_BRIDGE_API_KEY } from '../services/api';
+import { initializeApiUrl, getBothBridgeStatuses, DEFAULT_RENDER_URL } from '../services/api';
 import { Toast } from '../components/Toast';
 import { Save, ArrowLeft, Loader2, CheckCircle, Plus, Trash2, Zap, AlertTriangle, Power, Send, Check } from 'lucide-react';
 import { Checkbox } from '../components/ui/Checkbox';
@@ -66,7 +66,6 @@ export const Settings: React.FC = () => {
    */
   const handleWakeUp = async () => {
     const renderUrl = settings['WHATSAPP_RENDER_URL'] || DEFAULT_RENDER_URL;
-    const apiKey = settings['BRIDGE_API_KEY'] || DEFAULT_BRIDGE_API_KEY;
     if (!renderUrl) {
       setToast({ message: 'לא הוגדר Render URL', type: 'error' });
       return;
@@ -82,7 +81,6 @@ export const Settings: React.FC = () => {
       try {
         const res = await fetch(`${cleanUrl}/health`, {
           method: 'GET',
-          headers: apiKey ? { 'x-api-key': apiKey } : {},
           signal: controller.signal,
           mode: 'cors'
         });
@@ -172,7 +170,6 @@ export const Settings: React.FC = () => {
       const activeSettings = currentSettings || settings;
       const localUrl = activeSettings['WHATSAPP_BRIDGE_URL'];
       const renderUrl = activeSettings['WHATSAPP_RENDER_URL'];
-      const apiKey = activeSettings['BRIDGE_API_KEY'];
       
       // If no URLs configured, show placeholder state
       if (!localUrl && !renderUrl) {
@@ -182,7 +179,7 @@ export const Settings: React.FC = () => {
         return;
       }
       
-      const res = await getBothBridgeStatuses(localUrl, renderUrl, apiKey);
+      const res = await getBothBridgeStatuses(localUrl, renderUrl);
       
       // Process local bridge result
       if (res.local) {

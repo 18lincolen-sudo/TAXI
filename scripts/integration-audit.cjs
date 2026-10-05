@@ -145,28 +145,41 @@ async function main() {
   const results = [];
 
   let env = {};
+  let webappUrl = '';
+  let renderUrl = '';
   try {
     env = readEnv(ENV_PATH);
+    webappUrl = env.VITE_WEBAPP_URL || env.GAS_SCRIPT_URL || '';
+    renderUrl = env.VITE_WHATSAPP_RENDER_URL || env.RENDER_URL || '';
     const required = [
-      'VITE_WEBAPP_URL',
-      'VITE_WHATSAPP_RENDER_URL',
-      'VITE_BRIDGE_API_KEY',
       'VITE_FIREBASE_DATABASE_URL',
       'VITE_FIREBASE_PROJECT_ID',
       'VITE_FIREBASE_API_KEY'
     ];
     const missing = required.filter(key => !env[key]);
-    results.push(missing.length ? fail('env.required', `Missing: ${missing.join(', ')}`) : ok('env.required', {
-      renderHost: env.VITE_WHATSAPP_RENDER_URL ? new URL(env.VITE_WHATSAPP_RENDER_URL).host : '',
-      gasHost: env.VITE_WEBAPP_URL ? new URL(env.VITE_WEBAPP_URL).host : '',
+    if (!webappUrl) missing.push('VITE_WEBAPP_URL (or GAS_SCRIPT_URL)');
+    if (!renderUrl) missing.push('VITE_WHATSAPP_RENDER_URL (or RENDER_URL)');
+    const conflicts = [];
+    if (env.VITE_WEBAPP_URL && env.GAS_SCRIPT_URL && env.VITE_WEBAPP_URL.replace(/\/$/, '') !== env.GAS_SCRIPT_URL.replace(/\/$/, '')) {
+      conflicts.push('VITE_WEBAPP_URL != GAS_SCRIPT_URL');
+    }
+    if (env.VITE_WHATSAPP_RENDER_URL && env.RENDER_URL && env.VITE_WHATSAPP_RENDER_URL.replace(/\/$/, '') !== env.RENDER_URL.replace(/\/$/, '')) {
+      conflicts.push('VITE_WHATSAPP_RENDER_URL != RENDER_URL');
+    }
+    results.push(missing.length || conflicts.length ? fail('env.required', [
+      missing.length ? `Missing: ${missing.join(', ')}` : '',
+      conflicts.length ? `Conflicts: ${conflicts.join(', ')}` : ''
+    ].filter(Boolean).join('; ')) : ok('env.required', {
+      renderHost: new URL(renderUrl).host,
+      gasHost: new URL(webappUrl).host,
       firebaseProject: env.VITE_FIREBASE_PROJECT_ID
     }));
   } catch (error) {
     results.push(fail('env.required', error));
   }
 
-  if (env.VITE_WHATSAPP_RENDER_URL) {
-    const render = env.VITE_WHATSAPP_RENDER_URL.replace(/\/$/, '');
+  if (renderUrl) {
+    const render = renderUrl.replace(/\/$/, '');
     try {
       const health = await fetchJson(`${render}/health`, {}, 45000);
       const sessions = health.json && health.json.sessions ? health.json.sessions : {};
@@ -175,48 +188,54 @@ async function main() {
       results.push(fail('render.health', error));
     }
 
-    try {
-      const status = await fetchJson(`${render}/status`, { headers: { 'x-api-key': env.VITE_BRIDGE_API_KEY || '' } }, 45000);
-      const data = status.json && status.json.data ? status.json.data : {};
-      results.push(status.ok && status.json && status.json.ok ? ok('render.status', {
-        status: status.status,
-        connected: data.connected,
-        roles: data.userData && data.userData.roles ? data.userData.roles : null
-      }) : fail('render.status', `HTTP ${status.status}`));
-    } catch (error) {
-      results.push(fail('render.status', error));
+    if (env.BRIDGE_API_KEY) {
+      try {
+        const status = await fetchJson(`${render}/status`, { headers: { 'x-api-key': env.BRIDGE_API_KEY } }, 45000);
+        const data = status.json && status.json.data ? status.json.data : {};
+        results.push(status.ok && status.json && status.json.ok ? ok('render.status', {
+          status: status.status,
+          connected: data.connected,
+          roles: data.userData && data.userData.roles ? data.userData.roles : null
+        }) : fail('render.status', `HTTP ${status.status}`));
+      } catch (error) {
+        results.push(fail('render.status', error));
+      }
+    } else {
+      results.push(ok('render.status', { skipped: 'BRIDGE_API_KEY is server-side only and is not configured in the frontend env' }));
     }
   }
 
-  if (env.VITE_WEBAPP_URL) {
+  if (webappUrl) {
     try {
-      const gas = await postGas(env.VITE_WEBAPP_URL, 'getSystemHealth');
+      // This audit has no administrator login session. Use the public settings
+      // action rather than calling the admin-only getSystemHealth endpoint.
+      const gas = await postGas(webappUrl, 'getSystemSettings');
       if (gas.ok && gas.json && gas.json.ok) {
         const data = gas.json.data || {};
-        const renderUrl = data.renderUrl || data.render_url || data.WHATSAPP_RENDER_URL || data.WHATSAPPRENDERURL || '';
-        const bridgeMode = String(data.bridgeMode || data.bridge_mode || data.BRIDGE_MODE || data.BRIDGEMODE || '').toUpperCase();
-        const matchesEnv = renderUrl && env.VITE_WHATSAPP_RENDER_URL
-          ? renderUrl.replace(/\/$/, '') === env.VITE_WHATSAPP_RENDER_URL.replace(/\/$/, '')
+        const configuredRenderUrl = data.WHATSAPP_RENDER_URL || data.WHATSAPPRENDERURL || '';
+        const bridgeMode = String(data.BRIDGE_MODE || data.BRIDGEMODE || '').toUpperCase();
+        const matchesEnv = configuredRenderUrl && renderUrl
+          ? configuredRenderUrl.replace(/\/$/, '') === renderUrl.replace(/\/$/, '')
           : false;
-        results.push(renderUrl && bridgeMode === 'AUTO' && matchesEnv ? ok('gas.systemHealth', {
+        results.push(configuredRenderUrl && bridgeMode === 'AUTO' && matchesEnv ? ok('gas.bridgeConfig', {
           status: gas.status,
-          data
-        }) : fail('gas.systemHealth', 'GAS health does not expose the expected Render-first configuration', {
-          status: gas.status,
-          renderUrl,
-          expectedRenderUrl: env.VITE_WHATSAPP_RENDER_URL,
           bridgeMode,
-          data
+          renderHost: new URL(configuredRenderUrl).host
+        }) : fail('gas.bridgeConfig', 'GAS public settings do not match the expected Render-first configuration', {
+          status: gas.status,
+          renderHost: configuredRenderUrl ? new URL(configuredRenderUrl).host : '',
+          expectedRenderHost: renderUrl ? new URL(renderUrl).host : '',
+          bridgeMode,
         }));
       } else {
-        results.push(fail('gas.systemHealth', `HTTP ${gas.status}`, { bodySample: gas.text.slice(0, 300) }));
+        results.push(fail('gas.bridgeConfig', `HTTP ${gas.status}`, { bodySample: gas.text.slice(0, 300) }));
       }
     } catch (error) {
-      results.push(fail('gas.systemHealth', error));
+      results.push(fail('gas.bridgeConfig', error));
     }
 
     try {
-      const settings = await postGas(env.VITE_WEBAPP_URL, 'getSystemSettings');
+      const settings = await postGas(webappUrl, 'getSystemSettings');
       const data = settings.json && settings.json.data ? settings.json.data : {};
       const leakedKeys = Object.keys(data).filter(key => /(PASSWORD|TOKEN|SECRET|APIKEY|API_KEY|BRIDGEAPIKEY|BRIDGE_API_KEY)/i.test(key));
       if (settings.ok && settings.json && settings.json.ok) {

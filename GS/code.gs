@@ -679,11 +679,11 @@ const ActionHandlers = {
   },
 
   // Config & Dash
-  'getSettings': (p, s) => SettingsService.getAll(),
+  'getSettings': (p) => SettingsService.getAdminClientSettings(p),
   'getSystemSettings': (p, s, t) => {
     // Public pages need non-secret settings such as maps/pricing/site config.
-    // Admin callers keep receiving the full settings map after auth.
-    if (Utils.checkAuth(t, 'admin', s)) return SettingsService.getAll(p);
+    // Bridge credentials remain server-side even for authenticated admin clients.
+    if (Utils.checkAuth(t, 'admin', s)) return SettingsService.getAdminClientSettings(p);
     return SettingsService.getPublicSettings(p);
   },
   'saveSettings': (p, s) => SettingsService.save(p.settings || p),

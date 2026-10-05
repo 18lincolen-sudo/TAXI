@@ -283,7 +283,7 @@ The CI/CD pipeline is in `.github/workflows/deploy.yml`.
 
 - **No production secret in client bundle** – verified by `grep -r VITE_` showing only public VITE_ vars
 - **Admin JWT (1h)** – short-lived, auto-refresh on 401
-- **Bridge API key** – shared between GAS, frontend, Render; rotate via `BRIDGE_API_KEY` env
+- **Bridge API key** – server-side only, shared between GAS and Render; never bundle it into frontend assets
 - **Firebase rules** – see `database.rules.json` (only `drivers/location` and `online` writable by auth)
 - **Rate limiting** – admin login (5/5min), bridge API (300/min)
 - **Startup validation** – bridge refuses to boot in production with default `dev_key`

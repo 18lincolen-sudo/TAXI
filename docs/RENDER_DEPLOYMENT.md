@@ -132,7 +132,6 @@ Should return session state, internet status, MongoDB ping, memory usage, etc.
 
 ```env
 VITE_WHATSAPP_RENDER_URL=https://whatsapp-taxi-bridge.onrender.com
-VITE_BRIDGE_API_KEY=txBridge_aB3xY9zK...
 ```
 
 The `DEFAULT_RENDER_URL` constant in `services/api.ts` already has a hardcoded fallback

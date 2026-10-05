@@ -273,7 +273,7 @@ Set values needed for the environment, following the comments in `.env.example`:
 - `VITE_FIREBASE_*` — Firebase project configuration
 - `VITE_GOOGLE_MAPS_API_KEY` — maps support
 - `VITE_WHATSAPP_RENDER_URL` — bridge URL used by frontend bridge-related features
-- `VITE_BRIDGE_API_KEY` — bridge API key used by frontend bridge-related features
+- `BRIDGE_API_KEY` — server-side bridge key; configure in Render and GAS Script Properties only. Never use a `VITE_` prefix.
 
 The Gemini API key is configured on the GAS backend, not in the frontend environment.
 

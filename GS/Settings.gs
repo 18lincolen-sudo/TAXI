@@ -417,6 +417,15 @@ applyLegacyAliases: (map) => {
       return Utils.json({ ok: true, data: map });
   },
 
+  getAdminClientSettings: (params) => {
+      const force = params && params.force === true;
+      const map = Object.assign({}, SettingsService.getMap(force));
+      if (Utils.getSecret('BRIDGE_API_KEY') || map['BRIDGE_API_KEY']) {
+          map['BRIDGE_API_KEY'] = '[SECURELY_STORED_IN_PROPS]';
+      }
+      return Utils.json({ ok: true, data: map });
+  },
+
   getPublicSettings: (params) => {
       const force = params && params.force === true;
       const map = SettingsService.getMap(force);
