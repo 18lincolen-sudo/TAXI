@@ -35,14 +35,14 @@ export const StatCard: React.FC<StatCardProps> = ({
     subtitle,
     subValue
 }) => (
-    <div className="bg-[#1E293B]/80 backdrop-blur-sm border border-[#334155] rounded-3xl p-5 sm:p-6 flex flex-col justify-between group relative overflow-hidden min-h-[140px] hover:border-[#475569] hover:-translate-y-0.5 transition-all duration-300">
+    <div className="bg-[#1E293B]/80 backdrop-blur-sm border border-[#334155] rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col justify-between group relative overflow-hidden min-h-[122px] sm:min-h-[140px] hover:border-[#475569] hover:-translate-y-0.5 transition-all duration-300">
         {/* Background Decoration */}
         <div className="absolute -top-4 -left-4 w-24 h-24 bg-gradient-to-br from-white/5 to-transparent rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
         {/* Header Row */}
         <div className="flex items-center justify-between mb-4 relative z-10">
-            <div className={`p-3 sm:p-4 rounded-2xl ${iconBgClass} ${colorClass} transition-transform duration-300 group-hover:scale-110`}>
-                <Icon size={22} className="sm:w-6 sm:h-6" />
+            <div className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl ${iconBgClass} ${colorClass} transition-transform duration-300 group-hover:scale-110`}>
+                <Icon size={19} className="sm:w-6 sm:h-6" />
             </div>
 
             {trend !== undefined && (
@@ -63,8 +63,8 @@ export const StatCard: React.FC<StatCardProps> = ({
 
         {/* Value Section */}
         <div className="relative z-10">
-            <p className="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">{title}</p>
-            <h3 className="text-2xl sm:text-3xl font-black text-white leading-none tracking-tight">{value}</h3>
+            <p className="text-slate-400 text-[11px] sm:text-xs font-bold uppercase tracking-wide mb-1">{title}</p>
+            <h3 className="text-xl sm:text-3xl font-black text-white leading-none tracking-tight">{value}</h3>
             {subValue && (
                 <div className="mt-2 flex items-center gap-1.5">
                     <span className="text-sm font-bold text-slate-400">{subValue}</span>

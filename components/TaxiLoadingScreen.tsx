@@ -4,6 +4,8 @@ type TaxiLoadingScreenProps = {
   label?: string;
   theme?: 'light' | 'dark';
   dir?: 'ltr' | 'rtl';
+  vibrant?: boolean;
+  detail?: string;
 };
 
 /** Lightweight route fallback. The taxi advances quickly, then waits near completion. */
@@ -11,9 +13,11 @@ export const TaxiLoadingScreen: React.FC<TaxiLoadingScreenProps> = ({
   label = 'Loading...',
   theme = 'light',
   dir = 'rtl',
+  vibrant = false,
+  detail,
 }) => (
   <div
-    className={`taxi-loading-screen taxi-loading-${theme}`}
+    className={`taxi-loading-screen taxi-loading-${theme}${vibrant ? ' taxi-loading-vibrant' : ''}`}
     role="status"
     aria-live="polite"
     aria-label={label}
@@ -34,7 +38,10 @@ export const TaxiLoadingScreen: React.FC<TaxiLoadingScreenProps> = ({
           <circle cx="43" cy="30" r="1.8" fill="#CBD5E1" />
         </svg>
       </div>
-      <p className="taxi-loading-label">{label}</p>
+      <div className="taxi-loading-copy">
+        <p className="taxi-loading-label">{label}</p>
+        {detail && <p className="taxi-loading-detail">{detail}</p>}
+      </div>
     </div>
   </div>
 );

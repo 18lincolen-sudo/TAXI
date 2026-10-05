@@ -2,7 +2,9 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { sendToBackend, markPaymentCompleted, toCamelCase } from '../services/adminApi';
+import { DRIVER_ROUTES } from '../config/routes';
 import { Toast } from '../components/Toast';
+import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
 import {
     CheckCircle,
     Loader2,
@@ -67,6 +69,7 @@ export const PaymentPortal: React.FC = () => {
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
     const [timeLeft, setTimeLeft] = useState<number | null>(null);
     const [targetEndTimestamp, setTargetEndTimestamp] = useState<number | null>(null);
+    const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
 
     // Timer Interval (Drift-Proof)
     useEffect(() => {
@@ -92,6 +95,14 @@ export const PaymentPortal: React.FC = () => {
     }, [timeLeft, status]);
 
     useEffect(() => {
+        const hasSession = !!(localStorage.getItem('taxi_driver_token') || localStorage.getItem('taxi_auth_token'));
+        if (orderId && !hasSession) {
+            navigate(DRIVER_ROUTES.login, {
+                replace: true,
+                state: { from: { pathname: DRIVER_ROUTES.payment, search: `?orderId=${encodeURIComponent(orderId)}&phone=${encodeURIComponent(phone || '')}` } }
+            });
+            return;
+        }
         // Check if returning from PayPal with success status
         const urlStatus = searchParams.get('status');
         if (urlStatus === 'success') {
@@ -275,6 +286,17 @@ export const PaymentPortal: React.FC = () => {
     };
 
     if (status === 'loading') {
+        if (isSubmittingPayment) {
+            return (
+                <TaxiLoadingScreen
+                    label="יופי! מעדכנים את התחנה על התשלום"
+                    detail="שולחים את הבקשה וממתינים לאישור המנהל..."
+                    theme="dark"
+                    vibrant
+                    dir="rtl"
+                />
+            );
+        }
         return (
             <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4" dir="rtl">
                 <div className="w-16 h-16 border-4 border-slate-700 border-t-amber-400 rounded-full animate-spin mb-4"></div>
@@ -402,16 +424,19 @@ export const PaymentPortal: React.FC = () => {
 
                     <button
                         onClick={async () => {
+                            setIsSubmittingPayment(true);
                             setStatus('loading');
                             try {
                                 const res = await markPaymentCompleted({ orderId: orderId!, phone: activePhone });
                                 if (res.ok) {
                                     navigate(`/ride/${orderId}?phone=${activePhone}&paymentReported=true`);
                                 } else {
+                                    setIsSubmittingPayment(false);
                                     setStatus('error');
                                     setErrorMessage(res.error || 'הנסיעה בוטלה מהחשבון שלך.');
                                 }
                             } catch (e) {
+                                setIsSubmittingPayment(false);
                                 setStatus('error');
                                 setErrorMessage('שגיאת תקשורת במערכת.');
                             }

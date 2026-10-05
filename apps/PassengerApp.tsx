@@ -128,7 +128,7 @@ const PassengerLanding: React.FC = () => {
         setIsLoading(true);
         setError('');
         try {
-            const resp = await verifyOTP(normalizePhone(phone), otp);
+            const resp = await verifyOTP(normalizePhone(phone), otp, authMode === 'register' ? name : undefined);
             if (resp.ok) {
                 const localPhone = normalizePhone(phone);
                 localStorage.setItem('taxi_passenger_phone', localPhone);

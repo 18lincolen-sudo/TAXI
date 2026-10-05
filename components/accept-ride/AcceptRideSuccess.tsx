@@ -1,6 +1,7 @@
 import React from 'react';
 import { CheckCircle, Zap, DollarSign } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { DRIVER_ROUTES } from '../../config/routes';
 
 interface AcceptRideSuccessProps {
     orderId: string | null;
@@ -42,7 +43,13 @@ export const AcceptRideSuccess: React.FC<AcceptRideSuccessProps> = ({
                     if (targetPhone) {
                         localStorage.setItem('driver_phone', targetPhone);
                     }
-                    navigate(`/ride/${orderId}?phone=${targetPhone}`);
+                    if (!localStorage.getItem('taxi_driver_token')) {
+                        navigate(DRIVER_ROUTES.login, {
+                            state: { from: { pathname: `/ride/${orderId}`, search: `?phone=${encodeURIComponent(targetPhone)}` } }
+                        });
+                        return;
+                    }
+                    navigate(`/ride/${orderId}?phone=${encodeURIComponent(targetPhone)}`);
                 }}
                 className="w-full mb-3 py-3 sm:py-4 md:py-5 bg-gradient-to-r from-amber-400 to-amber-500 text-slate-900 rounded-2xl font-bold text-sm sm:text-base md:text-lg shadow-lg shadow-amber-400/25 hover:from-amber-300 hover:to-amber-400 transition flex items-center justify-center gap-3 min-h-12 sm:min-h-14"
             >

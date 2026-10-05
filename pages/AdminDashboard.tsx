@@ -19,7 +19,7 @@ import { setSettingsData } from '../store/slices/settingsSlice';
 import {
   Plus, RefreshCw, CheckCircle, Clock,
   DollarSign, Calendar, XCircle, Zap, UserX, UserPlus, ShieldCheck, Clipboard as ClipboardIcon, Car, MapPin, ChevronDown,
-  LucideIcon, Timer, Sparkles, ArrowLeftRight, TrendingUp, Phone
+  LucideIcon, Timer, Sparkles, ArrowLeftRight, TrendingUp
 } from 'lucide-react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
@@ -51,9 +51,9 @@ import { OrdersTable } from '../components/OrdersTable';
 import { DriversTable } from '../components/DriversTable';
 import { Toast } from '../components/Toast';
 import { ConfirmationModal } from '../components/ConfirmationModal';
-import { AdminAnalytics } from './AdminAnalytics';
 
 // Modals and heavy Map remain lazy to reduce initial chunk size
+const AdminAnalytics = React.lazy(() => import('./AdminAnalytics').then(m => ({ default: m.AdminAnalytics })));
 const LiveMap = React.lazy(() => import('../components/LiveMap').then(m => ({ default: m.LiveMap })));
 const CreateOrderModal = React.lazy(() => import('../components/CreateOrderModal').then(m => ({ default: m.CreateOrderModal })));
 const OrderDetailsModal = React.lazy(() => import('../components/OrderDetailsModal').then(m => ({ default: m.OrderDetailsModal })));
@@ -649,28 +649,41 @@ export const AdminDashboard: React.FC = () => {
         )}
 
         {/* Live Operational Ticker */}
-        <div className="sticky top-4 z-20 mb-10 admin-card" dir="rtl">
-          <div className="flex flex-wrap gap-3 py-3 px-4 sm:px-6 items-center justify-start min-w-0">
-            <div className="flex items-center gap-3 text-xs font-black text-slate-400 uppercase tracking-widest min-w-[180px]">
+        <div className="sticky top-4 z-20 mb-5 sm:mb-10 admin-card" dir="rtl">
+          <div className="grid grid-cols-2 gap-2 py-2 px-3 sm:flex sm:flex-wrap sm:gap-3 sm:py-3 sm:px-6 sm:items-center sm:justify-start min-w-0">
+            <div className="col-span-2 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[10px] font-black text-slate-500 uppercase tracking-wide sm:col-span-1 sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.5)] animate-pulse"></span>
               סיסטם אונליין ({new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })})
             </div>
-            <div className="flex items-center gap-3 text-xs font-black text-amber-400 uppercase tracking-widest min-w-[140px]">
-              <Car size={16} /> נהגים בזמן אמת: <span className="text-white text-sm">{mapData?.drivers?.filter(d => d.lat && d.lng)?.length || 0}</span>
+            <div className="flex min-w-0 items-center gap-2 rounded-xl bg-amber-50 px-2 py-2 text-[10px] font-black text-amber-600 uppercase tracking-wide sm:min-w-[140px] sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
+              <Car size={16} /> נהגים בזמן אמת: <span className="text-slate-900 text-sm sm:text-white">{mapData?.drivers?.filter(d => d.lat && d.lng)?.length || 0}</span>
             </div>
-            <div className="flex items-center gap-3 text-xs font-black text-indigo-400 uppercase tracking-widest min-w-[180px]">
-              <ClipboardIcon size={16} /> הזמנות פעילות: <span className="text-white text-sm">{mapData?.orders?.filter(o => o.status !== 'completed' && o.status !== 'cancelled')?.length || 0}</span>
+            <div className="flex min-w-0 items-center gap-2 rounded-xl bg-indigo-50 px-2 py-2 text-[10px] font-black text-indigo-600 uppercase tracking-wide sm:min-w-[180px] sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
+              <ClipboardIcon size={16} /> הזמנות פעילות: <span className="text-slate-900 text-sm sm:text-white">{mapData?.orders?.filter(o => o.status !== 'completed' && o.status !== 'cancelled')?.length || 0}</span>
             </div>
-            <div className="flex items-center gap-3 text-xs font-black text-emerald-400 uppercase tracking-widest min-w-[160px]">
-              <DollarSign size={16} /> מחזור יומי: <span className="text-white text-sm">₪{stats?.revenueToday || 0}</span>
+            <div className="flex min-w-0 items-center gap-2 rounded-xl bg-emerald-50 px-2 py-2 text-[10px] font-black text-emerald-700 uppercase tracking-wide sm:min-w-[160px] sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
+              <DollarSign size={16} /> מחזור יומי: <span className="text-slate-900 text-sm sm:text-white">₪{stats?.revenueToday || 0}</span>
             </div>
-            <div className="flex items-center gap-3 text-xs font-black text-rose-400 uppercase tracking-widest min-w-[160px]">
-              <MapPin size={16} /> נוסעים בלייב: <span className="text-white text-sm">{Object.keys(passengerLocations).length}</span>
+            <div className="flex min-w-0 items-center gap-2 rounded-xl bg-rose-50 px-2 py-2 text-[10px] font-black text-rose-600 uppercase tracking-wide sm:min-w-[160px] sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
+              <MapPin size={16} /> נוסעים בלייב: <span className="text-slate-900 text-sm sm:text-white">{Object.keys(passengerLocations).length}</span>
             </div>
           </div>
         </div>
 
+        <DashboardHeader
+        statsPeriod={statsPeriod}
+        setStatsPeriod={setStatsPeriod}
+        settings={settings}
+        handleDailyReport={handleDailyReport}
+        handleRefresh={handleRefresh}
+        isLoading={isLoading}
+        setIsCreateOrderModalOpen={setIsCreateOrderModalOpen}
+      />
+
+      <StatsCards stats={stats} currentView={currentView} statsPeriod={statsPeriod} />
+
         {/* AI Smart Command Box */}
+
         <div className="mb-8 grid grid-cols-1 xl:grid-cols-[1.5fr_auto] gap-4 min-w-0" dir="rtl">
           <form onSubmit={async (e) => {
               e.preventDefault();
@@ -757,18 +770,6 @@ export const AdminDashboard: React.FC = () => {
           </button>
         </div>
 
-        <DashboardHeader
-        statsPeriod={statsPeriod}
-        setStatsPeriod={setStatsPeriod}
-        settings={settings}
-        handleDailyReport={handleDailyReport}
-        handleRefresh={handleRefresh}
-        isLoading={isLoading}
-        setIsCreateOrderModalOpen={setIsCreateOrderModalOpen}
-      />
-
-      <StatsCards stats={stats} currentView={currentView} statsPeriod={statsPeriod} />
-
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <button onClick={handleRefresh} className="admin-button-secondary w-full rounded-[2rem] py-4 font-black text-sm">רענן עכשיו</button>
         <button onClick={() => setActiveTab('drivers')} className="admin-button-secondary w-full rounded-[2rem] py-4 font-black text-sm">צי הנהגים</button>
@@ -815,50 +816,17 @@ export const AdminDashboard: React.FC = () => {
             />
           </div>
 
-          <div className="mt-12 space-y-5 px-4 pb-10">
-            <h3 className="text-2xl font-black text-slate-900 flex items-center gap-3 mb-6">
-              <span className="w-1.5 h-6 bg-primary-500 rounded-full"></span>
-              ביצועי צי הנהגים
-            </h3>
-            {drivers.map(d => (
-              <div key={d.driverId} className="surface-card rounded-[2.5rem] p-8 shadow-md border border-slate-100 relative overflow-hidden group">
-                <div className="flex items-center justify-between mb-8 relative z-10">
-                  <div className="flex items-center gap-5">
-                    <div className="w-16 h-16 rounded-[1.5rem] bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-700 font-black text-2xl shadow-sm">
-                      {d.driverName?.[0]}
-                    </div>
-                    <div>
-                      <h3 className="font-black text-slate-900 text-lg tracking-tight">{d.driverName}</h3>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className={`w-2 h-2 rounded-full ${d.status === 'active' ? 'bg-emerald-500 shadow-[0_0_8px_#10b981]' : 'bg-slate-400'}`}></span>
-                        <span className="text-[10px] text-slate-600 font-black uppercase tracking-widest">
-                          {d.status === 'active' ? 'Online' : 'Offline'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4 relative z-10">
-                  <div className="surface p-5 rounded-[1.5rem] border border-slate-100 col-span-2 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <Phone size={18} className="text-slate-500" />
-                      <span className="text-slate-700 font-black tracking-widest" dir="ltr">{d.phone}</span>
-                    </div>
-                    <a href={`tel:${d.phone}`} className="text-indigo-500 font-black text-xs uppercase tracking-widest">חייג</a>
-                  </div>
-                  <div className="surface p-5 rounded-[1.5rem] border border-slate-100 text-center transition-all hover:surface-card">
-                    <p className="text-[9px] text-slate-500 font-black uppercase tracking-widest mb-1">פעילות היום</p>
-                    <p className="text-2xl font-black text-slate-900">{d.todayRides || 0}</p>
-                  </div>
-                  <div className="surface p-5 rounded-[1.5rem] border border-slate-100 text-center transition-all hover:surface-card">
-                    <p className="text-[9px] text-slate-500 font-black uppercase tracking-widest mb-1">סה"כ הכנסה</p>
-                    <p className="text-xl font-black text-emerald-500">₪{(d.totalRevenue || 0).toLocaleString()}</p>
-                  </div>
-                </div>
-                <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/5 blur-3xl -z-0"></div>
+          <div className="mt-6 mb-8 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><Car size={20} /></div>
+              <div>
+                <h3 className="font-black text-slate-900">{ "\u05e6\u05d9 \u05d4\u05e0\u05d4\u05d2\u05d9\u05dd" }</h3>
+                <p className="text-xs text-slate-500">{drivers.filter(d => d.isOnline).length} { "\u05d6\u05de\u05d9\u05e0\u05d9\u05dd \u05de\u05ea\u05d5\u05da" } {drivers.length}</p>
               </div>
-            ))}
+            </div>
+            <button onClick={() => setActiveTab('drivers')} className="mt-3 w-full rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-amber-400 hover:bg-amber-50 sm:mt-0 sm:w-auto">
+              { "\u05e4\u05ea\u05d9\u05d7\u05ea \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e0\u05d4\u05d2\u05d9\u05dd" }
+            </button>
           </div>
 
           <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/5 blur-[100px] -z-0"></div>

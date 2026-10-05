@@ -106,6 +106,12 @@ export const driverApi = {
     return sendToBackend('updateDriverProfile', { updates }, { token });
   },
 
+  requestPhoneChangeOtp: (phone: string): Promise<ApiResponse<any>> =>
+    sendToBackend('requestOTP', { phone, type: 'driver_phone_change' }, { token: getDriverToken() }),
+
+  verifyPhoneChangeOtp: (phone: string, otp: string): Promise<ApiResponse<any>> =>
+    sendToBackend('verifyOTP', { phone, otp, type: 'driver_phone_change' }, { token: getDriverToken() }),
+
   /**
    * Get system settings (public)
    */
@@ -130,4 +136,3 @@ export const markPaymentCompleted = (p: { orderId: string, phone: string }) => {
   const token = getDriverToken();
   return sendToBackend<any>('markPaymentCompleted', p, { token });
 };
-

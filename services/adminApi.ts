@@ -64,7 +64,7 @@ export const getDrivers = (payload: any = {}) =>
   sendToBackend<any>('getDrivers', payload);
 
 export const getDriver = (id: string) =>
-  sendToBackend<any>('getDriver', { id });
+  sendToBackend<any>('getDriver', { driverId: id });
 
 export const updateDriverStatus = (driverId: string, status: string) =>
   sendToBackend<any>('updateDriverStatus', { driverId, status });

@@ -103,7 +103,7 @@ export const DriverRegistration: React.FC = () => {
       const action = data.orderId ? 'registerDriverAndAssignOrder' : 'registerDriverSelf';
 
       // Ensure normalized phone is sent
-      const payload = { ...data, phone: normalized };
+      const payload = { ...data, phone: normalized, inviteToken: searchParams.get('inviteToken') || '' };
       const res = await sendToBackend(action, payload);
 
       if (res.ok) {

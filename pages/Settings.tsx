@@ -496,7 +496,7 @@ export const Settings: React.FC = () => {
           ) : (
             <div className="space-y-2">
               {/* Headers */}
-              <div className="grid grid-cols-12 gap-4 px-4 py-2 bg-slate-100 rounded-lg text-xs font-bold text-slate-500 uppercase">
+              <div className="hidden sm:grid grid-cols-12 gap-4 px-4 py-2 bg-slate-100 rounded-lg text-xs font-bold text-slate-500 uppercase">
                 <div className="col-span-4">Setting Key</div>
                 <div className="col-span-7">Value</div>
                 <div className="col-span-1 text-center">Action</div>
@@ -504,8 +504,9 @@ export const Settings: React.FC = () => {
 
               {/* Rows */}
               {Object.keys(settings).sort().map(key => (
-                <div key={key} className="grid grid-cols-12 gap-4 items-center group">
-                  <div className="col-span-4">
+                <div key={key} className="grid grid-cols-1 gap-2 items-center group rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-12 sm:gap-4 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0">
+                  <div className="sm:col-span-4">
+                    <span className="mb-1 block text-[10px] font-bold uppercase text-slate-400 sm:hidden">Key</span>
                     <input
                       className="w-full bg-transparent font-bold text-slate-700 text-sm focus:outline-none cursor-default"
                       value={formatKey(key)}
@@ -513,7 +514,8 @@ export const Settings: React.FC = () => {
                       title={key}
                     />
                   </div>
-                  <div className="col-span-7">
+                  <div className="sm:col-span-7">
+                    <span className="mb-1 block text-[10px] font-bold uppercase text-slate-400 sm:hidden">Value</span>
                     <input
                       type={getType(key) === 'password' ? 'text' : getType(key)} // Show passwords in raw editor? Usually yes for debugging, but let's be safe. User said "Raw Editor". Actually user needs to see keys. I'll make it text but standard input.
                       className="w-full p-2 bg-slate-50 border border-transparent hover:border-slate-200 focus:border-yellow-400 focus:bg-white rounded-lg transition-all text-sm font-mono"
@@ -521,15 +523,15 @@ export const Settings: React.FC = () => {
                       onChange={(e) => setSettings({ ...settings, [key]: e.target.value })}
                     />
                   </div>
-                  <div className="col-span-1 flex justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex justify-end transition-opacity sm:col-span-1 sm:justify-center sm:opacity-0 sm:group-hover:opacity-100">
                     <button onClick={() => handleDelete(key)} className="text-red-400 hover:text-red-600 p-2"><Trash2 size={16} /></button>
                   </div>
                 </div>
               ))}
 
               {/* Add New Row */}
-              <div className="grid grid-cols-12 gap-4 items-center pt-6 mt-6 border-t border-dashed border-slate-200">
-                <div className="col-span-4">
+              <div className="grid grid-cols-1 gap-2 items-center pt-4 mt-4 border-t border-dashed border-slate-200 sm:grid-cols-12 sm:gap-4 sm:pt-6 sm:mt-6">
+                <div className="sm:col-span-4">
                   <input
                     placeholder="NEW_KEY_NAME"
                     className="w-full p-2 bg-white border border-slate-200 rounded-lg text-sm uppercase font-bold placeholder-slate-300"
@@ -537,7 +539,7 @@ export const Settings: React.FC = () => {
                     onChange={(e) => setNewKey(e.target.value.toUpperCase().replace(/\s/g, '_'))}
                   />
                 </div>
-                <div className="col-span-7">
+                <div className="sm:col-span-7">
                   <input
                     placeholder="Value..."
                     className="w-full p-2 bg-white border border-slate-200 rounded-lg text-sm"
@@ -546,7 +548,7 @@ export const Settings: React.FC = () => {
                     onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
                   />
                 </div>
-                <div className="col-span-1 flex justify-center">
+                <div className="flex justify-end sm:col-span-1 sm:justify-center">
                   <button onClick={handleAdd} disabled={!newKey} className="inline-flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-lg hover:bg-slate-700 disabled:opacity-50 font-black">
                     <Plus size={16} />
                     הוסף

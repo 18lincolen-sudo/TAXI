@@ -16,6 +16,14 @@
   0% { transform: scaleX(0.02); }
   78%, 100% { transform: scaleX(0.8); }
 }
+@keyframes taxi-payment-drive-ltr {
+  from { transform: translateX(0); }
+  to { transform: translateX(190px); }
+}
+@keyframes taxi-payment-drive-rtl {
+  from { transform: translateX(0) scaleX(-1); }
+  to { transform: translateX(-190px) scaleX(-1); }
+}
 
 .taxi-loading-screen {
   position: fixed;
@@ -74,6 +82,43 @@
 }
 
 .taxi-loading-label { margin: 0; font-size: 0.875rem; font-weight: 700; }
+.taxi-loading-copy { text-align: center; }
+.taxi-loading-detail { margin: 0.45rem 0 0; font-size: 0.8rem; color: #94a3b8; }
+
+.taxi-loading-vibrant {
+  overflow: hidden;
+  color: #fff;
+  background: radial-gradient(circle at 18% 22%, rgba(34, 211, 238, .22), transparent 32%),
+    radial-gradient(circle at 82% 78%, rgba(249, 115, 22, .24), transparent 34%),
+    linear-gradient(145deg, #111827, #172554 56%, #312e81);
+}
+.taxi-loading-vibrant .taxi-loading-content {
+  position: relative;
+  width: min(90vw, 26rem);
+  padding: 2.5rem 1.5rem;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 2rem;
+  background: rgba(15, 23, 42, .58);
+  box-shadow: 0 24px 80px rgba(2, 6, 23, .42), 0 0 48px rgba(56, 189, 248, .12);
+  backdrop-filter: blur(14px);
+}
+.taxi-loading-vibrant .taxi-progress-track {
+  width: min(15rem, 72vw);
+  border-bottom-color: rgba(255, 255, 255, .45);
+}
+.taxi-loading-vibrant .taxi-progress-fill {
+  background: linear-gradient(90deg, #22d3ee, #facc15, #fb923c);
+  box-shadow: 0 0 14px rgba(250, 204, 21, .75);
+  animation: taxi-loading-fill 1.2s ease-in-out infinite alternate;
+}
+.taxi-loading-vibrant .taxi-progress-car { animation: taxi-payment-drive-ltr 1.2s ease-in-out infinite alternate; }
+.taxi-loading-vibrant[dir="rtl"] .taxi-progress-car { animation-name: taxi-payment-drive-rtl; }
+.taxi-loading-vibrant .taxi-loading-label {
+  color: #fff;
+  font-size: 1.2rem;
+  font-weight: 900;
+}
+.taxi-loading-vibrant .taxi-loading-detail { color: #cbd5e1; }
 
 @media (prefers-reduced-motion: reduce) {
   .taxi-progress-car,

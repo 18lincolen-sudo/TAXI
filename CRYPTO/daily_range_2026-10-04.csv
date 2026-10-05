@@ -1,0 +1,31 @@
+﻿Sector,Symbol,High,Low,Gap_%
+Layer-1 & Majors (max 2),BTCUSDT,86800.0,84719.99,2.46
+Layer-1 & Majors (max 2),ETHUSDT,2739.5,2686.54,1.97
+Layer-1 & Majors (max 2),SOLUSDT,122.29,119.59,2.26
+Layer-1 & Majors (max 2),XRPUSDT,1.5268,1.4856,2.77
+Layer-1 & Majors (max 2),ADAUSDT,0.2685,0.2422,10.86
+Layer-1 & Majors (max 2),AVAXUSDT,11.141,10.948,1.76
+Layer-1 & Majors (max 2),SUIUSDT,1.2655,1.1707,8.1
+Layer-1 & Majors (max 2),DOTUSDT,1.239,1.173,5.63
+Layer-1 & Majors (max 2),APTUSDT,0.8167,0.7896,3.43
+Layer-1 & Majors (max 2),SEIUSDT,0.07588,0.0713,6.42
+Layer-1 & Majors (max 2),ETCUSDT,9.05,8.79,2.96
+Layer-1 & Majors (max 2),ATOMUSDT,1.808,1.703,6.17
+Layer-1 & Majors (max 2),BCHUSDT,320.5,315.5,1.58
+Layer-1 & Majors (max 2),LTCUSDT,72.3,69.79,3.6
+"Layer-2, DeFi & Oracles (max 2)",ARBUSDT,0.2052,0.1974,3.95
+"Layer-2, DeFi & Oracles (max 2)",OPUSDT,0.1371,0.1306,4.98
+"Layer-2, DeFi & Oracles (max 2)",POLUSDT,0.11056,0.10793,2.44
+"Layer-2, DeFi & Oracles (max 2)",LINKUSDT,14.326,13.98,2.47
+"Layer-2, DeFi & Oracles (max 2)",UNIUSDT,9.126,8.971,1.73
+"Layer-2, DeFi & Oracles (max 2)",AAVEUSDT,183.2,177.44,3.25
+"Layer-2, DeFi & Oracles (max 2)",INJUSDT,7.759,7.36,5.42
+"Layer-2, DeFi & Oracles (max 2)",TIAUSDT,0.4888,0.4657,4.96
+"Layer-2, DeFi & Oracles (max 2)",FILUSDT,1.0701,1.0426,2.64
+AI & Compute (max 2),FETUSDT,0.2599,0.2209,17.66
+AI & Compute (max 2),RENDERUSDT,1.993,1.938,2.84
+AI & Compute (max 2),NEARUSDT,5.05,4.741,6.52
+Meme & High Beta (max 1),DOGEUSDT,0.0976,0.09252,5.49
+Meme & High Beta (max 1),SHIBUSDT,6.03e-06,5.68e-06,6.16
+Meme & High Beta (max 1),PEPEUSDT,4.45e-06,4.26e-06,4.46
+Meme & High Beta (max 1),WIFUSDT,0.2585,0.2448,5.6

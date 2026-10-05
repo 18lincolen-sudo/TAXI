@@ -54,6 +54,14 @@ export const CompleteRide: React.FC = () => {
     const isSubmitting = status === 'submitting';
 
     useEffect(() => {
+        const hasSession = !!(localStorage.getItem('taxi_driver_token') || localStorage.getItem('taxi_auth_token'));
+        if (orderId && !hasSession) {
+            navigate(DRIVER_ROUTES.login, {
+                replace: true,
+                state: { from: { pathname: `/ride/${orderId}`, search: `?phone=${encodeURIComponent(phone || '')}` } }
+            });
+            return;
+        }
         if (!orderId || !phone) {
             setStatus('error');
             setErrorMessage('פרטי נסיעה חסרים. אנא ודא שהגעת מהקישור שקיבלת בוואטסאפ.');
@@ -90,7 +98,7 @@ export const CompleteRide: React.FC = () => {
             }
         };
         fetchStatus();
-    }, [orderId, phone]);
+    }, [orderId, phone, navigate]);
 
     const handleStartRide = async () => {
         setStatus('submitting');
@@ -485,6 +493,7 @@ export const CompleteRide: React.FC = () => {
                         orderId={orderId || null}
                         paymentMethod={paymentMethod}
                         financeData={financeData}
+                        onProfile={() => navigate(DRIVER_ROUTES.portal)}
                         onClose={() => {
                             if ((window as any).Telegram?.WebApp) {
                                 (window as any).Telegram.WebApp.close();

@@ -6,12 +6,6 @@ export { initializeApiUrl, sendToBackend, searchAddress, compareIds };
 /**
  * Passenger-specific API service
  */
-const getPassengerToken = () => {
-    const phone = localStorage.getItem('taxi_passenger_phone');
-    const token = localStorage.getItem('taxi_passenger_token');
-    return token || phone || '';
-};
-
 export const passengerApi = {
   /**
    * Request OTP for login
@@ -22,8 +16,8 @@ export const passengerApi = {
   /**
    * Verify OTP
    */
-  verifyOTP: (phone: string, otp: string): Promise<ApiResponse<any>> =>
-    sendToBackend('verifyOTP', { phone, otp, type: 'passenger' }),
+  verifyOTP: (phone: string, otp: string, name?: string): Promise<ApiResponse<any>> =>
+    sendToBackend('verifyOTP', { phone, otp, type: 'passenger', name }),
 
   /**
    * Calculate ride price
@@ -41,7 +35,7 @@ export const passengerApi = {
    * Get current status of an order
    */
   getOrderStatus: (orderId: string, phone?: string): Promise<ApiResponse<Order>> =>
-    sendToBackend('getOrderStatus', { orderId, phone: phone || localStorage.getItem('taxi_passenger_phone') || '' }),
+    sendToBackend('getOrderStatus', { orderId, phone: phone || localStorage.getItem('taxi_passenger_phone') || '' }, { token: localStorage.getItem('taxi_passenger_token') || '' }),
 
   /**
    * Cancel an existing order
@@ -59,8 +53,8 @@ export const passengerApi = {
    * Get passenger ride history (MISSING-002)
    */
   getHistory: (page: number = 1, limit: number = 10): Promise<ApiResponse<any>> => {
-    const phone = getPassengerToken();
-    const token = localStorage.getItem('taxi_passenger_token') || phone;
+    const phone = localStorage.getItem('taxi_passenger_phone') || '';
+    const token = localStorage.getItem('taxi_passenger_token') || '';
     return sendToBackend('getPassengerHistory', { phone, page, limit }, { token });
   },
 

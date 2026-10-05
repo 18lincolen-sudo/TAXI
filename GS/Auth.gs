@@ -135,6 +135,11 @@ const AuthService = {
       return Utils.json({ ok: true, data: { type: 'driver', valid: true } });
     }
 
+    // Passenger sessions use a phone-bound pas_<phone>_<secret> token.
+    if (Utils.checkAuth(token, 'passenger', settings)) {
+      return Utils.json({ ok: true, data: { type: 'passenger', valid: true } });
+    }
+
     return Utils.json({ ok: false, error: 'Invalid Token', valid: false });
   },
 
@@ -216,7 +221,7 @@ const AuthService = {
    * Request Custom OTP (Sent via WhatsApp Bridge)
    * Replaces Firebase SMS Auth
    */
-  requestOTP: (payload, settings) => {
+  requestOTP: (payload, settings, authToken) => {
     const rawPhone = String(payload.phone || '').trim();
     if (!rawPhone) return Utils.error('Missing phone number');
 
@@ -224,6 +229,22 @@ const AuthService = {
     if (!phone) return Utils.error('Invalid phone number format');
 
     const type = payload.type || 'passenger'; // driver or passenger
+
+    if (type === 'driver_phone_change') {
+      if (!Utils.checkAuth(authToken, 'driver', settings)) return Utils.error('Unauthorized', 401);
+      const driverId = String(authToken).split('_')[1];
+      const cache = CacheService.getScriptCache();
+      const throttleKey = `driver_phone_change_request_${driverId}`;
+      const requests = Number(cache.get(throttleKey) || 0);
+      if (requests >= 3) return Utils.error('Too many verification requests. Try again later.');
+      cache.put(throttleKey, String(requests + 1), 600);
+      const drivers = Utils.getDataMap(Schema.Sheets.DRIVERS, 'driver_id');
+      const driver = drivers.get(driverId);
+      if (!driver || driver.status !== DriverStatus.ACTIVE) return Utils.error('Active driver session required', 401);
+      const byPhone = Utils.getDataMap(Schema.Sheets.DRIVERS, 'phone', { transformKey: k => Utils.normalizePhone(k) });
+      const owner = byPhone.get(phone);
+      if (owner && String(owner.driver_id) !== driverId) return Utils.error('Phone number is already in use');
+    }
 
     // Validate driver exists before sending OTP
     if (type === 'driver') {
@@ -257,10 +278,11 @@ const AuthService = {
 
     // Store in CacheService for 5 minutes
     const cache = CacheService.getScriptCache();
-    cache.put('otp_' + phone, otp, 300);
+    const otpKey = type === 'driver_phone_change' ? `otp_driver_phone_change_${String(authToken).split('_')[1]}_${phone}` : 'otp_' + phone;
+    cache.put(otpKey, otp, 300);
 
     // Format WhatsApp Message
-    const isDriver = type === 'driver';
+    const isDriver = type === 'driver' || type === 'driver_phone_change';
     const msgText = `🚕 *TAXI PRO*\n\nקוד האימות שלך ב${isDriver ? 'פורטל נהגים' : 'אפליקציה'} הוא:\n*${otp}*\n\n_הקוד בתוקף ל-5 דקות._`;
 
     // Send via WhatsApp Bridge
@@ -344,7 +366,7 @@ const AuthService = {
   /**
    * Verify Custom OTP
    */
-  verifyOTP: (payload, settings) => {
+  verifyOTP: (payload, settings, authToken) => {
     const rawPhone = String(payload.phone || '').trim();
     const providedOtp = String(payload.otp || '').trim();
     const type = payload.type || 'passenger';
@@ -353,6 +375,22 @@ const AuthService = {
     
     const phone = Utils.normalizePhone(rawPhone);
     const cache = CacheService.getScriptCache();
+    if (type === 'driver_phone_change') {
+      if (!Utils.checkAuth(authToken, 'driver', settings)) return Utils.error('Unauthorized', 401);
+      const driverId = String(authToken).split('_')[1];
+      const otpKey = `otp_driver_phone_change_${driverId}_${phone}`;
+      const attemptsKey = `otp_driver_phone_change_attempts_${driverId}_${phone}`;
+      const attempts = Number(cache.get(attemptsKey) || 0);
+      if (attempts >= 5) return Utils.error('Too many verification attempts. Request a new code.');
+      const storedChangeOtp = cache.get(otpKey);
+      if (!storedChangeOtp || storedChangeOtp !== providedOtp) {
+        cache.put(attemptsKey, String(attempts + 1), 300);
+        return Utils.error('Invalid or expired verification code');
+      }
+      cache.remove(otpKey);
+      cache.remove(attemptsKey);
+      return DriverService.changePhoneAfterOtp(driverId, phone);
+    }
     const storedOtp = cache.get('otp_' + phone);
 
     if (!storedOtp) {
@@ -393,11 +431,44 @@ const AuthService = {
    * Google OAuth Login/Registration
    * Handles user data from Google Identity Services
    */
-  loginWithGoogle: (payload, settings) => {
+  loginWithGoogle: (payload, settings, authToken) => {
     const type = payload.type || 'passenger'; // 'driver' or 'passenger'
-    const profile = payload.profile; // {email, name, given_name, family_name, picture, sub, email_verified}
+    const idToken = String(payload.idToken || '');
+    if (!idToken) return Utils.error('Missing Google ID token');
+    let googleClaims;
+    try {
+      const tokenInfoResponse = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), {
+        method: 'get', muteHttpExceptions: true
+      });
+      if (tokenInfoResponse.getResponseCode() !== 200) return Utils.error('Invalid Google ID token', 401);
+      googleClaims = JSON.parse(tokenInfoResponse.getContentText());
+    } catch (e) {
+      Utils.log('WARN', 'Google ID token verification failed', e.toString());
+      return Utils.error('Google sign-in verification failed', 401);
+    }
+
+    const allowedAudience = String(settings.GOOGLE_CLIENT_ID || settings.VITE_GOOGLE_CLIENT_ID || '758823580836-u6fdtq8kjefh97n464r48ve48stepikc.apps.googleusercontent.com');
+    if (String(googleClaims.aud || '') !== allowedAudience || String(googleClaims.email_verified) !== 'true') {
+      return Utils.error('Google account or application was not verified', 401);
+    }
+    const profile = {
+      sub: googleClaims.sub,
+      email: googleClaims.email,
+      name: googleClaims.name || googleClaims.email,
+      given_name: googleClaims.given_name,
+      family_name: googleClaims.family_name,
+      picture: googleClaims.picture,
+      email_verified: true
+    };
     
     if (!profile || !profile.sub) return Utils.error('Missing Google Profile');
+
+    const passengerPhone = type === 'driver' ? '' : Utils.normalizePhone(String(authToken || '').split('_')[1] || '');
+    if (type !== 'driver' && (!Utils.checkAuth(authToken, 'passenger', settings) || !passengerPhone)) {
+      return Utils.error('Passenger phone verification is required before linking Google.', 401);
+    }
+    const requestedPhone = Utils.normalizePhone(payload.phone || '');
+    if (type !== 'driver' && requestedPhone && requestedPhone !== passengerPhone) return Utils.error('Google profile does not match the signed-in passenger.', 403);
 
     const googleId = profile.sub;
     const email = profile.email;
@@ -473,6 +544,10 @@ const AuthService = {
           const emailMap = Utils.getDataMap(Schema.Sheets.CUSTOMERS, 'email');
           customer = emailMap.get(email);
         }
+        if (!customer && passengerPhone) {
+          const phoneMap = Utils.getDataMap(Schema.Sheets.CUSTOMERS, 'customer_phone', { transformKey: k => Utils.normalizePhone(k) });
+          customer = phoneMap.get(passengerPhone);
+        }
 
         const sheet = Utils.getSS().getSheetByName(Schema.Sheets.CUSTOMERS);
         if (!sheet) {
@@ -480,6 +555,7 @@ const AuthService = {
         }
         
         const now = Utils.now();
+        const sessionSecret = Utils.generateSalt(16);
         const profileData = {
           'google_id': googleId,
           'email': email,
@@ -488,7 +564,8 @@ const AuthService = {
           'profile_picture': profile.picture,
           'email_verified': profile.email_verified,
           'customer_name': name,
-          'updated_at': now
+          'updated_at': now,
+          'session_secret': sessionSecret
         };
 
         if (customer) {
@@ -507,14 +584,15 @@ const AuthService = {
           }
           
           if (rowIndex > -1) {
+            const phoneCol = headers.indexOf('customer_phone');
+            const phone = phoneCol > -1 ? Utils.normalizePhone(data[rowIndex - 1][phoneCol]) : '';
+            if (!phone || phone !== passengerPhone) return Utils.error('Google account is not linked to this verified passenger phone.', 403);
             Utils.updateRow(sheet, rowIndex, profileData);
-            const phone = data[rowIndex-1][headers.indexOf('customer_phone')];
-            return Utils.json({ ok: true, data: { phone, googleId: googleId } });
+            return Utils.json({ ok: true, data: { phone, googleId, token: `pas_${phone}_${sessionSecret}`, name, email, totalRides: Number(customer.total_rides || customer.totalrides || 0), memberSince: customer.created_at || customer.createdat || '' } });
           }
         } else {
           // Create new customer
-          // [FIX BUG-002] Use provided phone or empty string - do NOT use placeholder 0000000000
-          const phone = payload.phone || '';
+          const phone = passengerPhone;
           const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
           const row = new Array(headers.length).fill('');
           
@@ -535,9 +613,10 @@ const AuthService = {
           setVal('family_name', profile.family_name);
           setVal('profile_picture', profile.picture);
           setVal('email_verified', profile.email_verified);
+          setVal('session_secret', sessionSecret);
 
           Utils.appendRowWithRetry(sheet, row);
-          return Utils.json({ ok: true, data: { phone, googleId: googleId } });
+          return Utils.json({ ok: true, data: { phone, googleId, token: `pas_${phone}_${sessionSecret}`, name, email, totalRides: 0, memberSince: now } });
         }
       }
     } catch (e) {

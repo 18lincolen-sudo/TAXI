@@ -36,30 +36,27 @@ export const PassengerProfile: React.FC = () => {
         setIsLoading(true);
         setError('');
         try {
-            const base64Url = response.credential.split('.')[1];
-            const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-            const profile = JSON.parse(window.atob(base64));
-
             const res = await sendToBackend<any>('loginWithGoogle', {
                 type: 'passenger',
-                profile: profile
+                idToken: response.credential,
+                phone: localStorage.getItem('taxi_passenger_phone') || ''
             });
 
             if (res.ok && res.data) {
                 const data = res.data;
                 const newPassenger = {
-                    name: profile.name,
+                    name: data.name || '',
                     phone: data.phone || '',
-                    email: profile.email,
-                    totalRides: 0,
-                    memberSince: new Date().toLocaleDateString('he-IL')
+                    email: data.email || '',
+                    totalRides: Number(data.totalRides || 0),
+                    memberSince: data.memberSince || ''
                 };
                 localStorage.setItem('taxi_passenger_profile', JSON.stringify(newPassenger));
                 localStorage.setItem('taxi_passenger_phone', data.phone || '');
                 localStorage.setItem('taxi_passenger_token', data.token || '');
                 setPassenger(newPassenger);
-                setEditName(profile.name);
-                setEditEmail(profile.email);
+                setEditName(newPassenger.name);
+                setEditEmail(newPassenger.email || '');
             } else {
                 setError(res.error || 'שגיאה בהתחברות עם גוגל');
             }
@@ -125,10 +122,28 @@ export const PassengerProfile: React.FC = () => {
         loadHistory();
     }, [passenger?.phone]);
 
-    const handleSaveProfile = useCallback(() => {
-        const updated = { ...passenger, name: editName, email: editEmail };
-        localStorage.setItem('taxi_passenger_profile', JSON.stringify(updated));
-        setPassenger(updated as PassengerData);
+    useEffect(() => {
+        const phone = localStorage.getItem('taxi_passenger_phone');
+        const token = localStorage.getItem('taxi_passenger_token');
+        if (!phone || !token) return;
+        sendToBackend<PassengerData>('getPassengerProfile', { phone }, { token }).then(res => {
+            if (!res.ok || !res.data) return;
+            setPassenger(res.data);
+            setEditName(res.data.name || '');
+            setEditEmail(res.data.email || '');
+        }).catch(err => console.error('[PassengerProfile] Profile load failed', err));
+    }, [passenger?.phone]);
+
+    const handleSaveProfile = useCallback(async () => {
+        const phone = localStorage.getItem('taxi_passenger_phone') || '';
+        const token = localStorage.getItem('taxi_passenger_token') || '';
+        const res = await sendToBackend<PassengerData>('updatePassengerProfile', { phone, name: editName, email: editEmail }, { token });
+        if (!res.ok || !res.data) {
+            setError(res.error || '×©×ž×™×¨×ª ×”×¤×¨×•×¤×™×œ × ×›×©×œ×”');
+            return;
+        }
+        localStorage.setItem('taxi_passenger_profile', JSON.stringify(res.data));
+        setPassenger(res.data);
         setEditMode(false);
     }, [passenger, editName, editEmail]);
 

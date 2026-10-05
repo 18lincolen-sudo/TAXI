@@ -26,11 +26,27 @@
             "$driverId": {
                 // Drivers can read their own profile
                 ".read": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)",
-                // Drivers can update their own profile; admin can update any
-                ".write": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)",
+                // Only admins may write driver profile/account fields at this node.
+                // Driver clients get narrowly scoped write grants to live status/location below.
+                ".write": "auth != null && auth.token.admin === true",
                 "location": {
                     ".read": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)",
                     ".write": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)"
+                },
+                "online": {
+                    ".write": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)"
+                },
+                "last_heartbeat": {
+                    ".write": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)"
+                },
+                "lat": {
+                    ".write": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)"
+                },
+                "lng": {
+                    ".write": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)"
+                },
+                "status": {
+                    ".write": "auth != null && (auth.token.admin === true || ($driverId === auth.token.driver_id && (newData.val() === 'online' || newData.val() === 'offline' || newData.val() === 'busy')))"
                 }
             }
         },

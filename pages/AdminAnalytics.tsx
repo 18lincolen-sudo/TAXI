@@ -173,7 +173,7 @@ export const AdminAnalytics = () => {
             </motion.div>
 
             {/* Core Metrics Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
                 {[
                     { label: 'מחזור עסקאות', value: `₪${revenueData?.totalRevenue?.toLocaleString() || 0}`, icon: DollarSign, color: 'from-emerald-100 to-emerald-50', iconColor: 'text-emerald-500 dark:text-emerald-300' },
                     { label: 'עמלות תחנה', value: `₪${revenueData?.totalCommission?.toLocaleString() || 0}`, icon: Zap, color: 'from-amber-500/20 to-amber-500/5', iconColor: 'text-amber-400' },
@@ -185,7 +185,7 @@ export const AdminAnalytics = () => {
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: i * 0.1 }}
                         key={i} 
-                        className={`bg-gradient-to-br ${stat.color} p-8 rounded-[2rem] border border-slate-200 shadow-xl relative group overflow-hidden`}
+                        className={`bg-gradient-to-br ${stat.color} p-4 sm:p-8 rounded-2xl sm:rounded-[2rem] border border-slate-200 shadow-xl relative group overflow-hidden`}
                     >
                         <div className="flex flex-col gap-4 relative z-10">
                             <div className={`w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center ${stat.iconColor} border border-slate-200 shadow-inner`}>
@@ -193,7 +193,7 @@ export const AdminAnalytics = () => {
                             </div>
                             <div>
                                 <p className="text-slate-500 text-xs font-black uppercase tracking-widest mb-1">{stat.label}</p>
-                                <p className="text-3xl font-black text-slate-900 tracking-tight">{stat.value}</p>
+                                <p className="text-xl sm:text-3xl font-black text-slate-900 tracking-tight">{stat.value}</p>
                             </div>
                         </div>
                         <ArrowUpRight className="absolute top-6 left-6 text-slate-300 group-hover:text-slate-500 transition-colors" size={24} />
@@ -361,7 +361,7 @@ export const AdminAnalytics = () => {
                 </div>
 
                 <div className="overflow-x-auto">
-                    <table className="w-full text-right">
+                    <table className="w-full min-w-[680px] text-right">
                         <thead>
                             <tr className="text-slate-500 text-[10px] font-black uppercase tracking-widest border-b border-slate-200">
                                 <th className="pb-6 pr-6">נהג</th>

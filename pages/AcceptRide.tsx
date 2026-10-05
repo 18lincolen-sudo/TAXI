@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { acceptRideByPhone, sendToBackend } from '../services/driverApi';
+import { acceptRideByPhone, requestOTP, sendToBackend, verifyOTP } from '../services/driverApi';
 import { Phone, Loader2, CheckCircle, XCircle, AlertTriangle, ShieldCheck, User, Zap, Lock, DollarSign, MapPin } from 'lucide-react';
 import { normalizePhone } from '../utils/phone';
 import { hapticFeedback } from '../utils/haptics';
@@ -25,6 +25,9 @@ export const AcceptRide: React.FC = () => {
     const [identityType, setIdentityType] = useState<'telegram' | 'phone' | null>(null);
     const [tgUser, setTgUser] = useState<any>(null);
     const [phoneNumber, setPhoneNumber] = useState('');
+    const [otpSent, setOtpSent] = useState(false);
+    const [otpCode, setOtpCode] = useState('');
+    const [otpError, setOtpError] = useState('');
 
     // State for Consent
     const [agreedToTerms, setAgreedToTerms] = useState(false);
@@ -55,7 +58,7 @@ export const AcceptRide: React.FC = () => {
             const rawPhone = overridePhone || urlPhone || storedPhone || '';
             const phone = rawPhone ? normalizePhone(rawPhone) : '';
 
-            const res = await sendToBackend<any>('getOfferDetails', { orderId, phone });
+            const res = await sendToBackend<any>('getOfferDetails', { orderId, phone, inviteToken: searchParams.get('inviteToken') || '' });
             const data = res.data && typeof res.data === 'object' && !Array.isArray(res.data) ? res.data : null;
             setOfferData(res.ok ? data : null);
             setOfferLoadState(res.ok && data ? 'loaded' : 'unavailable');
@@ -127,6 +130,50 @@ export const AcceptRide: React.FC = () => {
             setErrorMessage('נא להזין מספר טלפון תקין (מינימום 9 ספרות).');
             setStatus('error');
             return;
+        }
+
+        if (!localStorage.getItem('taxi_driver_token')) {
+            if (identityType !== 'phone') {
+                setIdentityType('phone');
+                setPhoneNumber(phoneNumber || localStorage.getItem('driver_phone') || '');
+                setOtpError('להמשך מאובטח יש לאמת את מספר הטלפון של הנהג.');
+                return;
+            }
+            setOtpError('');
+            setStatus('submitting');
+            try {
+                if (!otpSent) {
+                    const otpResponse = await requestOTP(normalizePhone(phoneNumber));
+                    if (!otpResponse.ok) {
+                        if (otpResponse.error === 'REGISTER_AS_DRIVER' || otpResponse.error === 'DRIVER_NOT_FOUND') {
+                            setStatus('not_registered');
+                        } else {
+                            setStatus('consent_required');
+                            setOtpError(otpResponse.error || 'שליחת קוד האימות נכשלה.');
+                        }
+                        return;
+                    }
+                    setOtpSent(true);
+                    setStatus('consent_required');
+                    return;
+                }
+
+                const verification = await verifyOTP(normalizePhone(phoneNumber), otpCode);
+                if (!verification.ok || !verification.data?.token) {
+                    setStatus('consent_required');
+                    setOtpError(verification.error || 'קוד האימות שגוי או שפג תוקפו.');
+                    return;
+                }
+                localStorage.setItem('taxi_driver_token', verification.data.token);
+                if (verification.data.driverId || verification.data.driver_id) {
+                    localStorage.setItem('taxi_driver_id', verification.data.driverId || verification.data.driver_id);
+                }
+                localStorage.setItem('driver_phone', normalizePhone(phoneNumber));
+            } catch {
+                setStatus('consent_required');
+                setOtpError('לא ניתן לאמת כרגע. נסה שוב.');
+                return;
+            }
         }
 
         setStatus('submitting');
@@ -210,6 +257,8 @@ export const AcceptRide: React.FC = () => {
     const goToRegistration = () => {
         const query = new URLSearchParams();
         query.set('orderId', orderId || '');
+        const inviteToken = searchParams.get('inviteToken');
+        if (inviteToken) query.set('inviteToken', inviteToken);
 
         if (identityType === 'telegram' && tgUser) {
             query.set('telegramId', String(tgUser.id));
@@ -301,6 +350,10 @@ export const AcceptRide: React.FC = () => {
                         setIdentityType={setIdentityType}
                         agreedToTerms={agreedToTerms}
                         setAgreedToTerms={setAgreedToTerms}
+                        otpSent={otpSent}
+                        otpCode={otpCode}
+                        setOtpCode={setOtpCode}
+                        otpError={otpError}
                         handleConfirmAndAccept={handleConfirmAndAccept}
                     />
                 )}

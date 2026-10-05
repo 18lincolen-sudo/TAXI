@@ -370,7 +370,7 @@ const OrderService = {
 
     // 2. Phone-based Check (e.g. from WhatsApp Redirect URL)
     // [FIX] Normalize both sides before comparing — avoids false negatives from format differences (e.g. 0533... vs 972533...)
-    if (!isAuthorized && inputPhone) {
+    if (!isAuthorized && !token && inputPhone) {
         const normalizedDriverPhone = Utils.normalizePhone(driverPhone || '');
 
         if (normalizedDriverPhone && normalizedDriverPhone === inputPhone) {
@@ -409,9 +409,9 @@ const OrderService = {
 
     const isPaid = String(order.payment_completed || order.paymentcompleted || '').toLowerCase() === 'true';
     const commPct = getCommissionPct(settings);
-    const commission = order.commission !== '' && order.commission !== null && order.commission !== undefined
+    const commission = Utils.parsePrice(order.commission) > 0
         ? Utils.parsePrice(order.commission)
-        : Utils.parsePrice(order.price) * (commPct / 100);
+        : calculateCommissionAmount(order.price, settings);
     const driverProfit = order.driver_profit !== '' && order.driver_profit !== null && order.driver_profit !== undefined
         ? Utils.parsePrice(order.driver_profit)
         : Utils.parsePrice(order.price) - commission;
@@ -546,12 +546,21 @@ const OrderService = {
         return Utils.error('הזמנה לא נמצאה', 404);
     }
     
+    const token = payload.authToken || '';
+    const authSettings = settings || SettingsService.getMap();
+    const isAdmin = Utils.checkAuth(token, 'admin', authSettings);
+    const isAssignedDriver = Utils.checkAuth(token, 'driver', authSettings) &&
+      Utils.compareIds(String(token).split('_')[1], order.driver_id || order.driverid);
+    const isOwningPassenger = Utils.checkAuth(token, 'passenger', authSettings) &&
+      Utils.normalizePhone(String(token).split('_')[1] || '') === Utils.normalizePhone(order.customer_phone || order.customerphone || '');
+    if (!isAdmin && !isAssignedDriver && !isOwningPassenger) return Utils.error('Unauthorized order payment lookup', 403);
+
     // Check Status for fail-fast
     const isPaid = String(order.payment_completed || '').toLowerCase() === 'true';
 
     const fullPrice = parseFloat(String(order.price || "0").replace(/[₪,]/g, '').trim()) || 0;
     const commPct = getCommissionPct(settings);
-    const commission = Math.round(fullPrice * (commPct / 100));
+    const commission = Number(order.commission) || Math.round(fullPrice * (commPct / 100));
     
     // [FIX] Return CamelCase for React Frontend
     return Utils.json({
@@ -602,28 +611,52 @@ const OrderService = {
 
   getAll: (payload) => {
     const page = parseInt(payload.page) || 1;
-    const pageSize = parseInt(payload.pageSize) || 20;
+    const pageSize = Math.min(Math.max(parseInt(payload.pageSize) || 20, 1), 100);
     
     // OPTIMIZATION: If page 1, strictly fetch only needed rows + buffer (e.g. 50) from Sheets
     // This avoids reading 1000s of rows for the default view.
     const limit = page === 1 ? Math.max(pageSize, 50) : 0; 
     const data = Utils.getData('Orders', false, limit);
+    const statusFilter = String(payload.status || '').trim();
+    const activeStatuses = new Set([
+      OrderStatus.PENDING, OrderStatus.BROADCASTED, OrderStatus.ASSIGNED,
+      OrderStatus.CONFIRMED, OrderStatus.ARRIVED, OrderStatus.ON_ROUTE,
+      OrderStatus.IN_PROGRESS, OrderStatus.WAITING_APPROVAL, OrderStatus.PAID
+    ].map(Utils.normalizeStatus));
+    const filtered = statusFilter
+      ? data.filter(order => statusFilter.toLowerCase() === 'active'
+          ? activeStatuses.has(Utils.normalizeStatus(order.status))
+          : Utils.normalizeStatus(order.status) === Utils.normalizeStatus(statusFilter))
+      : data;
+    const settings = SettingsService.getMap();
     
     // Sorting by created_at desc (efficient)
-    const sorted = data.sort((a, b) => {
+    const sorted = filtered.slice().sort((a, b) => {
         const tA = Utils.parseDate(a.created_at)?.getTime() || 0;
         const tB = Utils.parseDate(b.created_at)?.getTime() || 0;
         return tB - tA;
     });
     
     const startIdx = (page - 1) * pageSize;
-    const paginated = sorted.slice(startIdx, startIdx + pageSize);
+    const paginated = sorted.slice(startIdx, startIdx + pageSize).map(order => {
+      const fullPrice = Utils.parsePrice(order.price);
+      const commission = Utils.parsePrice(order.commission) > 0
+        ? Utils.parsePrice(order.commission)
+        : calculateCommissionAmount(fullPrice, settings);
+      return {
+        ...order,
+        commission,
+        driver_profit: order.driver_profit !== '' && order.driver_profit !== null && order.driver_profit !== undefined
+          ? Utils.parsePrice(order.driver_profit)
+          : fullPrice - commission
+      };
+    });
     
     return Utils.json({ 
       ok: true, 
       data: { 
         items: paginated, 
-        total: data.length,
+        total: filtered.length,
         timestamp: Utils.now()
       } 
     });
@@ -654,11 +687,17 @@ const OrderService = {
     }
 
     const token = authToken || '';
-    const isAdmin = token && Utils.checkAuth(token, 'admin', settings || SettingsService.getMap());
+    const authSettings = settings || SettingsService.getMap();
+    const isAdmin = token && Utils.checkAuth(token, 'admin', authSettings);
     const inputPhone = Utils.normalizePhone(phone || '');
     const customerPhone = Utils.normalizePhone(order.customer_phone || order.customerphone || '');
     const driverPhone = Utils.normalizePhone(order.driver_phone || order.driverphone || '');
-    const isOrderParty = !!inputPhone && (inputPhone === customerPhone || inputPhone === driverPhone);
+    const isPassenger = token && Utils.checkAuth(token, 'passenger', authSettings) &&
+      Utils.normalizePhone(String(token).split('_')[1] || '') === customerPhone && (!inputPhone || inputPhone === customerPhone);
+    const tokenDriverId = token && Utils.checkAuth(token, 'driver', authSettings) ? String(token).split('_')[1] : '';
+    const isDriver = !!tokenDriverId && Utils.compareIds(tokenDriverId, order.driver_id || order.driverid) &&
+      (!inputPhone || !driverPhone || inputPhone === driverPhone);
+    const isOrderParty = isPassenger || isDriver;
     if (!isAdmin && !isOrderParty) return Utils.error('Unauthorized order lookup', 403);
 
     // Preserve the full dashboard record for authenticated admins.
@@ -760,10 +799,14 @@ const OrderService = {
             if (Utils.compareIds(driverIdFromToken, orderRow.driver_id)) {
                 isAuthorized = true;
             }
+        } else if (adminToken && Utils.checkAuth(adminToken, 'passenger', settings)) {
+            const passengerPhone = Utils.normalizePhone(String(adminToken).split('_')[1] || '');
+            const orderCustomerPhone = Utils.normalizePhone(orderRow.customer_phone || orderRow.customerphone || '');
+            if (passengerPhone && passengerPhone === orderCustomerPhone) isAuthorized = true;
         }
 
         // 2. Phone-based Check (from App URL)
-        if (!isAuthorized && (payload.phone || payload.driverPhone)) {
+        if (!isAuthorized && !adminToken && (payload.phone || payload.driverPhone)) {
             let inputPhone = String(payload.phone || payload.driverPhone || '').trim();
             // Defensive check for common frontend-to-backend "null" strings
             if (inputPhone === 'null' || inputPhone === 'undefined' || inputPhone === 'NONE') {
@@ -807,6 +850,18 @@ const OrderService = {
     ];
     const hasSensitiveUpdates = sensitiveFields.some(f => payload.updates[f] !== undefined);
     const isAdmin = adminToken && Utils.checkAuth(adminToken, 'admin', settings);
+
+    if (!isAdmin && adminToken && Utils.checkAuth(adminToken, 'passenger', settings)) {
+        const onlyCancellation = Object.keys(payload.updates || {}).every(key => key === 'status') &&
+          Utils.normalizeStatus(payload.updates.status) === OrderStatus.CANCELLED;
+        if (!onlyCancellation) return Utils.error('Passengers may only cancel their own order.', 403);
+    }
+    if (!isAdmin && adminToken && Utils.checkAuth(adminToken, 'driver', settings)) {
+        const allowedDriverStatuses = [OrderStatus.ARRIVED, OrderStatus.ON_ROUTE, OrderStatus.IN_PROGRESS];
+        const onlyDriverProgress = Object.keys(payload.updates || {}).every(key => key === 'status' || key === 'arrived_at') &&
+          allowedDriverStatuses.includes(Utils.normalizeStatus(payload.updates.status));
+        if (!onlyDriverProgress) return Utils.error('Driver session may only update ride progress.', 403);
+    }
 
     if (hasSensitiveUpdates && !isAdmin) {
         return Utils.error('Unauthorized: Sensitive field update restricted to admin.', 403);
@@ -1117,11 +1172,21 @@ const OrderService = {
           });
         };
 
+      const commissionIdx = headers.indexOf('commission');
+      const driverProfitIdx = headers.indexOf('driver_profit');
+      const priceIdx = headers.indexOf('price');
+      const assignedPrice = priceIdx > -1 ? Utils.parsePrice(sheet.getRange(rowIndex, priceIdx + 1).getValue()) : 0;
+      const existingCommission = commissionIdx > -1 ? sheet.getRange(rowIndex, commissionIdx + 1).getValue() : '';
+      const assignedCommission = Utils.parsePrice(existingCommission) > 0
+        ? Utils.parsePrice(existingCommission)
+        : calculateCommissionAmount(assignedPrice, SettingsService.getMap());
       Utils.queueFirebaseRowSync(sheet, rowIndex);
       set('status', OrderStatus.ASSIGNED);
       set('drivername', driver.driver_name || driver.driverName);
       set('driverid', driver.driver_id || driver.driverId);
       set('driverphone', Utils.formatPhoneForSheet(driver.phone));
+      if (commissionIdx > -1) set('commission', assignedCommission);
+      if (driverProfitIdx > -1) set('driver_profit', Math.max(0, assignedPrice - assignedCommission));
       set('updatedat', new Date());
       
       // Force commit before reading back to ensure we get the latest state including any potentially triggered formulas (though we shouldn't rely on them)
@@ -1135,6 +1200,8 @@ const OrderService = {
                   driver_id: driver.driver_id,
                   driver_name: driver.driver_name,
                   driver_phone: driver.phone,
+                  commission: assignedCommission,
+                  driver_profit: Math.max(0, assignedPrice - assignedCommission),
                   updated_at: new Date().toISOString()
               });
               if (!firebaseSync.ok) {
@@ -1157,6 +1224,8 @@ const OrderService = {
            pickup_address: freshOrderData['pickup_address'] || freshOrderData['pickupaddress'],
            destination_address: freshOrderData['destination_address'] || freshOrderData['destinationaddress'],
            price: freshOrderData['price'],
+           commission: freshOrderData['commission'],
+           driver_profit: freshOrderData['driver_profit'],
            pickup_notes: freshOrderData['pickup_notes'] || freshOrderData['pickupnotes'],
            destination_notes: freshOrderData['destination_notes'] || freshOrderData['destinationnotes'],
            pickup_datetime: freshOrderData['pickup_datetime'] || freshOrderData['pickupdatetime'],
@@ -1647,18 +1716,6 @@ const OrderService = {
           }
       }
       
-      // 3. Legacy/Phone Auth
-      if (!authorized) {
-          if (storedDriverPhone && inputPhone && storedDriverPhone === inputPhone) {
-              authorized = true;
-          } else if (order.driver_id || order.driverid) {
-              const driverId = order.driver_id || order.driverid;
-              // [REFACTOR] Use Helper
-              const dPhone = Utils.getDriverPhone(driverId);
-              if (dPhone === inputPhone) authorized = true;
-          }
-      }
-
       if (!authorized) {
           Utils.log("WARN", "Unauthorized Payment Attempt", { 
               orderId, 
@@ -1821,6 +1878,13 @@ const OrderService = {
       
       if (orderIdx === -1) return Utils.error(`הזמנה ${orderId} לא נמצאה בסיסטם. אנא וודא שהמספר תקין.`, 404);
       const order = liteData[orderIdx];
+      const sessionToken = payload.authToken || '';
+      const adminSession = Utils.checkAuth(sessionToken, 'admin', settings);
+      const driverSession = Utils.checkAuth(sessionToken, 'driver', settings);
+      const sessionDriverId = driverSession ? String(sessionToken).split('_')[1] : '';
+      if (!adminSession && (!driverSession || !Utils.compareIds(sessionDriverId, order.driver_id || order.driverid))) {
+          return Utils.error('Unauthorized: active driver session for this ride required', 403);
+      }
       const rowIndex = orderIdx + 2; // +1 header, +1 0-index
 
       const getDriverCompletionTotals = (targetDriverId) => {
@@ -1850,7 +1914,7 @@ const OrderService = {
       if (Utils.normalizeStatus(order.status) === OrderStatus.COMPLETED) {
           const retryPhone = Utils.normalizePhone(phone);
           const savedPhone = Utils.normalizePhone(order.driver_phone || order.driverphone || '');
-          let retryAuthorized = !!retryPhone && retryPhone === savedPhone;
+          let retryAuthorized = adminSession || (!!retryPhone && retryPhone === savedPhone && driverSession && Utils.compareIds(sessionDriverId, completedDriverId));
           const completedDriverId = order.driver_id || order.driverid || '';
           if (!retryAuthorized && retryPhone && completedDriverId) {
               const retryDriver = Utils.getDataMap(Schema.Sheets.DRIVERS, 'driver_id').get(String(completedDriverId).trim());

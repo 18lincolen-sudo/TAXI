@@ -470,13 +470,22 @@ const ActionHandlers = {
   'logoutAdmin': (p, s) => Utils.json({ ok: true, message: 'Logged out' }),
   'checkAuth': (p, s, t) => AuthService.checkAuthStatus ? AuthService.checkAuthStatus(p, s, t) : Utils.json({ok:false, error:'checkAuthStatus missing'}),
   'driverLoginWithToken': (p, s) => AuthService.loginWithFirebaseToken(p, s), // @deprecated alias: use loginWithToken
-  'requestOTP': (p, s) => AuthService.requestOTP(p, s),
-  'verifyOTP': (p, s) => AuthService.verifyOTP(p, s),
+  'requestOTP': (p, s, t) => AuthService.requestOTP(p, s, t),
+  'verifyOTP': (p, s, t) => AuthService.verifyOTP(p, s, t),
   'driverLogin': (p, s) => DriverService.login(p.phone || p.phoneNumber),
   'loginDriver': (p, s) => DriverService.login(p.phone || p.phoneNumber),
   'loginWithToken': (p, s, t) => AuthService.loginWithToken(p, s, t),
+  'verifyPassengerToken': (p, s, t) => {
+    const token = t || p.token || '';
+    const tokenPhone = String(token).startsWith('pas_') ? Utils.normalizePhone(String(token).split('_')[1]) : '';
+    const requestedPhone = Utils.normalizePhone(p.phone || '');
+    if (!Utils.checkAuth(token, 'passenger', s) || !tokenPhone || tokenPhone !== requestedPhone) {
+      return Utils.error('Unauthorized', 401);
+    }
+    return Utils.json({ ok: true, data: { valid: true, phone: tokenPhone } });
+  },
   'loginWithFirebaseToken': (p, s) => AuthService.loginWithFirebaseToken(p, s),
-  'loginWithGoogle': (p, s) => AuthService.loginWithGoogle(p, s),
+  'loginWithGoogle': (p, s, t) => AuthService.loginWithGoogle(p, s, t),
   'resetPassengerPassword': (p, s, t) => AuthService.resetPassengerPassword(p, s, t),
   'doDailyMaintenance': (p, s, t) => MaintenanceService.runDaily(),
   'testBridgeConnection': (p, s) => AuthService.testBridgeConnection(p, s),
@@ -524,23 +533,52 @@ const ActionHandlers = {
   },
 
   // Orders
-  'createOrder': (p, s) => OrderService.create(p, s),
+  'createOrder': (p, s, t) => {
+    if (!Utils.checkAuth(t, 'admin', s)) {
+      const sessionPhone = String(t || '').startsWith('pas_') ? Utils.normalizePhone(String(t).split('_')[1]) : '';
+      const orderPhone = Utils.normalizePhone(p.customerPhone || p.customer_phone || '');
+      if (!Utils.checkAuth(t, 'passenger', s) || !sessionPhone || sessionPhone !== orderPhone) return Utils.error('Unauthorized', 401);
+    }
+    return OrderService.create(p, s);
+  },
   'getOrders': (p, s) => OrderService.getAll(p),
   'getOrder': (p, s, t) => OrderService.getOne(p.orderId || p.order_id, p.phone, t, s),
   'getOrderStatus': (p, s, t) => OrderService.getOne(p.orderId || p.order_id, p.phone, t, s), // @deprecated alias: use getOrder
-  'updateOrder': (p, s, t) => OrderService.update({ ...p, authToken: t }, s),
-  'cancelOrder': (p, s) => OrderService.cancel(p, s),
-  'acceptOrder': (p, s) => OrderService.acceptByPhone(p, s),   // @deprecated alias: use acceptRideByPhone
-  'acceptRideByPhone': (p, s) => OrderService.acceptByPhone(p, s),
-  'acceptByTelegramWebApp': (p, s) => OrderService.acceptByTelegramWebApp(p, s),
-  'completeOrder': (p, s) => OrderService.complete(p),
+  'updateOrder': (p, s, t) => OrderService.update({ ...p, authToken: t, skipAuth: false }, s),
+  'cancelOrder': (p, s, t) => OrderService.cancel({ ...p, authToken: t }, s),
+  'acceptOrder': (p, s, t) => {
+    const driverId = Utils.checkAuth(t, 'driver', s) ? String(t).split('_')[1] : '';
+    const driver = driverId ? Utils.getDataMap('Drivers', 'driver_id').get(driverId) : null;
+    if (!driver) return Utils.error('Unauthorized', 401);
+    return OrderService.acceptByPhone({ ...p, phone: driver.phone }, s);
+  },   // @deprecated alias: use acceptRideByPhone
+  'acceptRideByPhone': (p, s, t) => {
+    const driverId = Utils.checkAuth(t, 'driver', s) ? String(t).split('_')[1] : '';
+    const driver = driverId ? Utils.getDataMap('Drivers', 'driver_id').get(driverId) : null;
+    if (!driver) return Utils.error('Unauthorized', 401);
+    return OrderService.acceptByPhone({ ...p, phone: driver.phone }, s);
+  },
+  'acceptByTelegramWebApp': (p, s, t) => {
+    const driverId = Utils.checkAuth(t, 'driver', s) ? String(t).split('_')[1] : '';
+    const driver = driverId ? Utils.getDataMap('Drivers', 'driver_id').get(driverId) : null;
+    if (!driver) return Utils.error('Unauthorized', 401);
+    return OrderService.acceptByPhone({ ...p, phone: driver.phone }, s);
+  },
+  'completeOrder': (p, s, t) => OrderService.complete({ ...p, authToken: t }),
   'assignDriver': (p, s) => DriverService.registerAndAssign(p, s),
   'unassignDriver': (p, s) => OrderService.unassignDriver(p.orderId || p.order_id, s),
   'markPayment': (p, s, t) => OrderService.markPaymentCompleted(p, s, t),   // @deprecated alias: use markPaymentCompleted
   'markPaymentCompleted': (p, s, t) => OrderService.markPaymentCompleted(p, s, t),
-  'getPaymentInfo': (p, s) => OrderService.getPaymentInfo(p, s),
-  'getOrderDetails': (p, s) => OrderService.getOrderDetails(p, s),
-  'getOfferDetails': (p, s) => OrderService.getOfferDetails(p, s),
+  'getPaymentInfo': (p, s, t) => OrderService.getPaymentInfo({ ...p, authToken: t }, s),
+  'getOrderDetails': (p, s, t) => OrderService.getOrderDetails({ ...p, authToken: t }, s),
+  'getOfferDetails': (p, s, t) => {
+    if (!Utils.checkAuth(t, 'admin', s) && !Utils.checkAuth(t, 'driver', s)) {
+      const orderId = String(p.orderId || p.order_id || '').trim();
+      const expected = orderId ? CacheService.getScriptCache().get(`driver_invite_${orderId}`) : '';
+      if (!expected || !p.inviteToken || expected !== String(p.inviteToken)) return Utils.error('Invitation expired or invalid.', 401);
+    }
+    return OrderService.getOfferDetails(p, s);
+  },
   'resendOrderDetails': (p, s) => {
        // A4 FIX: Don't parse raw GAS TextOutput inside the handler.
        // Delegate to OrderService which returns plain objects internally.
@@ -572,14 +610,49 @@ const ActionHandlers = {
     return DriverService.register(p, isAdmin ? DriverStatus.ACTIVE : DriverStatus.PENDING);
   },
   'registerDriverSelf': (p, s, t) => DriverService.register(p, DriverStatus.PENDING), // @deprecated alias: use registerDriver
-  'registerDriverAndAssignOrder': (p, s, t) => DriverService.registerAndAssign(p, s),
+  'registerDriverAndAssignOrder': (p, s, t) => {
+    if (!Utils.checkAuth(t, 'admin', s)) {
+      const orderId = String(p.orderId || p.order_id || '').trim();
+      const supplied = String(p.inviteToken || '');
+      const expected = orderId ? CacheService.getScriptCache().get(`driver_invite_${orderId}`) : '';
+      if (!expected || !supplied || expected !== supplied) return Utils.error('Invitation expired or invalid. Open the latest group invitation.', 401);
+    }
+    const result = DriverService.registerAndAssign(p, s);
+    if (!Utils.checkAuth(t, 'admin', s)) {
+      try {
+        const parsed = JSON.parse(result.getContent());
+        if (parsed && parsed.ok) CacheService.getScriptCache().remove(`driver_invite_${String(p.orderId || p.order_id).trim()}`);
+      } catch (e) { /* Keep the invitation available if registration/assignment needs a retry. */ }
+    }
+    return result;
+  },
   'getDriverPortalData': (p, s, t) => DriverService.getPortalData(t || p.token, p),
   'getAvailableRides': (p, s, t) => DriverService.getAvailableRides(t || p.token),
-  'updateLocation': (p, s) => DriverService.updateLocation(p),
-  'updateDriverLocation': (p, s) => DriverService.updateLocation(p), // @deprecated alias: use updateLocation
-  'linkTelegram': (p, s) => DriverService.linkTelegram(p.phone, p.telegramData),
-  'updateDriverProfile': (p, s) => DriverService.updateProfile(p),
-  'driverStatus': (p, s) => DriverService.updateStatus(p.driverId || p.driver_id, p.status),
+  'updateLocation': (p, s, t) => {
+    const ownDriverId = Utils.checkAuth(t, 'driver', s) ? String(t).split('_')[1] : '';
+    if (!ownDriverId || !Utils.compareIds(ownDriverId, p.driverId || p.driver_id)) return Utils.error('Unauthorized', 401);
+    return DriverService.updateLocation(p);
+  },
+  'updateDriverLocation': (p, s, t) => {
+    const ownDriverId = Utils.checkAuth(t, 'driver', s) ? String(t).split('_')[1] : '';
+    if (!ownDriverId || !Utils.compareIds(ownDriverId, p.driverId || p.driver_id)) return Utils.error('Unauthorized', 401);
+    return DriverService.updateLocation(p);
+  }, // @deprecated alias: use updateLocation
+  'linkTelegram': (p, s, t) => {
+    const ownDriverId = Utils.checkAuth(t, 'driver', s) ? String(t).split('_')[1] : '';
+    const driver = ownDriverId ? Utils.getDataMap('Drivers', 'driver_id').get(ownDriverId) : null;
+    if (!driver || Utils.normalizePhone(driver.phone) !== Utils.normalizePhone(p.phone)) return Utils.error('Unauthorized', 401);
+    return DriverService.linkTelegram(p.phone, p.telegramData);
+  },
+  'updateDriverProfile': (p, s, t) => {
+    const ownDriverId = Utils.checkAuth(t, 'driver', s) ? String(t).split('_')[1] : '';
+    if (!ownDriverId) return Utils.error('Unauthorized', 401);
+    return DriverService.updateProfile({ ...p, driverId: ownDriverId });
+  },
+  'driverStatus': (p, s, t) => {
+    if (!Utils.checkAuth(t, 'admin', s)) return Utils.error('Unauthorized', 401);
+    return DriverService.updateStatus(p.driverId || p.driver_id, p.status);
+  },
   'updateDriverStatus': (p, s) => DriverService.updateStatus(p.driverId || p.driver_id, p.status),
   'deleteDriver': (p, s) => DriverService.softDelete(p.driverId || p.driver_id),
 'blockUser': (p, s, t) => {
@@ -749,6 +822,8 @@ const ActionHandlers = {
   'resetFirebase': (p, s) => Utils.json({ ok: true, message: resetFirebase() }),
   // MISSING-002: Passenger ride history endpoint
   'getPassengerHistory': (p, s, t) => CustomerService.getHistory(p, s, t),
+  'getPassengerProfile': (p, s, t) => CustomerService.getProfile(p, s, t),
+  'updatePassengerProfile': (p, s, t) => CustomerService.updateOwnProfile(p, s, t),
 
   'getLatestLogs': (p, s) => {
       try {
@@ -1006,7 +1081,7 @@ const ActionHandlers = {
           return res;
       };
       
-      const ordersRes = parse(OrderService.getAll({ limit, status: p?.status }));
+      const ordersRes = parse(OrderService.getAll({ page: 1, pageSize: limit, status: p?.status }));
       const statsRes = parse(DashboardService.getStats());
       const driversRes = parse(DriverService.getAll({ limit: 100 }));
       const settingsRes = parse(SettingsService.getAll());
@@ -1162,18 +1237,7 @@ const ActionHandlers = {
     return Utils.error('Driver not found');
   },
   
-  'getCustomerOrders': (p, s) => {
-    const phone = p.customer_phone || p.customerPhone || p.phone;
-    if (!phone) return Utils.error('Missing customer phone');
-    
-    const allOrders = Utils.getData('Orders');
-    const customerOrders = allOrders.filter(o => {
-      const custPhone = o.customer_phone || o.customerPhone;
-      return custPhone && custPhone.replace(/\D/g, '').includes(phone.replace(/\D/g, ''));
-    }).slice(-20); // Last 20 orders
-    
-    return Utils.json({ ok: true, data: customerOrders.map(Utils.toSnakeCase) });
-  },
+  'getCustomerOrders': (p, s, t) => CustomerService.getHistory(p, s, t),
   
   'testWhatsApp': (p, s) => {
     const testMessage = p.message || '🧪 הודעת בדיקה מהמערכת';
@@ -1407,11 +1471,12 @@ function doPost(e) {
         'updateLocation', 'acceptOrder', 'acceptRideByPhone', 'acceptByTelegramWebApp',
         'completeOrder', 'submitRating', 'updateOrder',
         'getPaymentInfo', 'getOrderDetails', 'getOfferDetails', 'markPayment', 'markPaymentCompleted', 
-        'getDriverPortalData', 'getAvailableRides', 'updateDriverProfile', 'resendOrderDetails',
+        'getDriverPortalData', 'getAvailableRides', 'updateDriverProfile',
         'linkTelegram', 'getNews', 'whatsappWebhook',
         'testConnection', 'loginAdmin', 'loginDriver', 'getOrderStatus',
-        'driverStatus', 'loginWithToken', 'driverLoginWithToken',
-        'getDashboardStats', 'getStats'
+        'loginWithToken', 'driverLoginWithToken', 'verifyPassengerToken',
+        'getPassengerHistory', 'getCustomerOrders', 'getPassengerProfile',
+        'updatePassengerProfile', 'cancelOrder'
     ];
 
     // [FIX A2] Auth check BEFORE handler execution - no dead code after return
@@ -1421,6 +1486,27 @@ function doPost(e) {
         Utils.log("WARN", "Unauthorized access attempt", { action, hasAuthToken: !!authToken });
         return Utils.error("Unauthorized", 401, null);
     }
+
+    // Public transport endpoints still require the correct signed account session.
+    // Admin sessions may access every action; driver and passenger sessions are scoped here.
+    const isDriver = Utils.checkAuth(authToken, 'driver', settings);
+    const isPassenger = Utils.checkAuth(authToken, 'passenger', settings);
+    const passengerActions = [
+      'verifyPassengerToken', 'createOrder', 'getPassengerHistory', 'getCustomerOrders',
+      'getPassengerProfile', 'updatePassengerProfile',
+      'getOrder', 'getOrderStatus', 'cancelOrder'
+    ];
+    const driverActions = [
+      'getDriverPortalData', 'getAvailableRides', 'updateLocation', 'updateDriverLocation',
+      'updateDriverProfile', 'linkTelegram', 'getOrderDetails', 'completeOrder',
+      'markPayment', 'markPaymentCompleted', 'acceptOrder', 'acceptRideByPhone',
+      'acceptByTelegramWebApp'
+    ];
+    const sharedPartyActions = ['getPaymentInfo', 'updateOrder'];
+
+    if (!isAdmin && passengerActions.includes(action) && !isPassenger) return Utils.error('Passenger session required', 401);
+    if (!isAdmin && driverActions.includes(action) && !isDriver) return Utils.error('Driver session required', 401);
+    if (!isAdmin && sharedPartyActions.includes(action) && !isDriver && !isPassenger) return Utils.error('Account session required', 401);
     
     // Handle Invalid Action
     if (!ActionHandlers[action]) {

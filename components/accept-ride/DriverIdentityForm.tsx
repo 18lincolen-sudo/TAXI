@@ -11,6 +11,10 @@ interface DriverIdentityFormProps {
     agreedToTerms: boolean;
     setAgreedToTerms: (val: boolean) => void;
     handleConfirmAndAccept: () => void;
+    otpSent: boolean;
+    otpCode: string;
+    setOtpCode: (value: string) => void;
+    otpError: string;
 }
 
 export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
@@ -21,7 +25,11 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
     setIdentityType,
     agreedToTerms,
     setAgreedToTerms,
-    handleConfirmAndAccept
+    handleConfirmAndAccept,
+    otpSent,
+    otpCode,
+    setOtpCode,
+    otpError
 }) => {
     return (
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -88,6 +96,23 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
                     </div>
                 )}
             </div>
+
+            {otpSent && (
+                <div className="mb-4">
+                    <label className="block text-sm font-bold text-slate-700 mb-2">קוד האימות שנשלח לנהג</label>
+                    <input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        value={otpCode}
+                        onChange={event => setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                        className="w-full rounded-xl border border-slate-300 bg-white p-4 text-center text-2xl font-black tracking-[0.4em]"
+                        aria-label="קוד אימות"
+                    />
+                    {otpError && <p className="mt-2 text-sm font-bold text-red-600">{otpError}</p>}
+                </div>
+            )}
 
             {/* Legal Consent */}
             <div className="mb-5 sm:mb-8 p-3 hover:bg-gray-50 rounded-lg transition">

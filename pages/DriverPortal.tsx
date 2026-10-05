@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { getDriverPortalData, getAvailableRides, sendToBackend, acceptRideByPhone, updateDriverProfile } from '../services/driverApi';
+import { getDriverPortalData, getAvailableRides, sendToBackend, acceptRideByPhone, updateDriverProfile, driverApi } from '../services/driverApi';
 import { Toast } from '../components/Toast';
 import { DriverPortalData, Order, Driver } from '../types';
 import { LiquidSwipe } from '../components/LiquidSwipe';
@@ -8,6 +8,7 @@ import { DynamicIslandAlert, AlertData } from '../components/DynamicIslandAlert'
 import { PredictiveHeatmap } from '../components/PredictiveHeatmap';
 import { DriverMap } from '../components/DriverMap';
 import { LogOut, User, DollarSign, List, Check, Shield, BarChart, Edit3, Loader2, Star, AlertCircle, Bell, Clock, TrendingUp, FileText, MapPin, Calendar, Download, Send, Settings, Headset, Menu, Home, ChevronLeft, Briefcase, UserCircle, Car, Zap, Phone, History } from 'lucide-react';
+import { isValidPhone, normalizePhone } from '../utils/phone';
 
 interface DriverPortalProps {
   onLogout: () => void;
@@ -59,6 +60,8 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState<Partial<Driver>>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [phoneOtpSent, setPhoneOtpSent] = useState(false);
+  const [phoneOtp, setPhoneOtp] = useState('');
 
   const navigate = useNavigate();
 
@@ -303,7 +306,6 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
     try {
       const payload = {
         driverName: editForm.driverName,
-        phone: editForm.phone,
         serviceArea: editForm.serviceArea,
         licenseNumber: editForm.licenseNumber,
         taxiPlateNumber: editForm.taxiPlateNumber
@@ -328,6 +330,37 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleRequestPhoneOtp = async () => {
+    const phone = normalizePhone(String(editForm.phone || ''));
+    if (!isValidPhone(phone) || phone === normalizePhone(driver.phone)) {
+      setToast({ message: 'יש להזין מספר טלפון חדש ותקין', type: 'error' });
+      return;
+    }
+    setIsSaving(true);
+    const result = await driverApi.requestPhoneChangeOtp(phone);
+    setIsSaving(false);
+    if (result.ok) {
+      setPhoneOtpSent(true);
+      setToast({ message: 'קוד אימות נשלח למספר החדש', type: 'success' });
+    } else setToast({ message: result.error || 'שליחת קוד האימות נכשלה', type: 'error' });
+  };
+
+  const handleVerifyPhoneOtp = async () => {
+    const phone = normalizePhone(String(editForm.phone || ''));
+    setIsSaving(true);
+    const result = await driverApi.verifyPhoneChangeOtp(phone, phoneOtp);
+    setIsSaving(false);
+    const dataResult = result.data as any;
+    if (result.ok && dataResult?.token) {
+      localStorage.setItem('taxi_driver_token', dataResult.token);
+      localStorage.setItem('driver_phone', dataResult.phone || phone);
+      setData(current => current ? { ...current, driver: { ...current.driver, phone: dataResult.phone || phone } } : current);
+      setPhoneOtpSent(false);
+      setPhoneOtp('');
+      setToast({ message: 'מספר הטלפון אומת ועודכן', type: 'success' });
+    } else setToast({ message: result.error || 'אימות המספר נכשל', type: 'error' });
   };
 
   if (isLoading || !data) {
@@ -707,6 +740,15 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                 <div className="space-y-4">
                   <EditField label="שם מלא" value={editForm.driverName} onChange={v => setEditForm({ ...editForm, driverName: v })} />
                   <EditField label="אזור שירות" value={editForm.serviceArea} onChange={v => setEditForm({ ...editForm, serviceArea: v })} />
+                  <EditField label="מספר מונית / כובע" value={editForm.taxiPlateNumber} onChange={v => setEditForm({ ...editForm, taxiPlateNumber: v })} />
+                  <EditField label="מספר רישיון נהיגה" value={editForm.licenseNumber} onChange={v => setEditForm({ ...editForm, licenseNumber: v })} />
+                  <label className="block text-sm font-semibold text-slate-700">טלפון (עדכן דורש אימות)
+                    <input value={String(editForm.phone || '')} onChange={e => { setEditForm({ ...editForm, phone: e.target.value }); setPhoneOtpSent(false); }} type="tel" dir="ltr" className="mt-1 w-full rounded-xl border border-slate-300 p-3" />
+                  </label>
+                  {phoneOtpSent ? <div className="flex gap-2">
+                    <input value={phoneOtp} onChange={e => setPhoneOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="קוד אימות" className="min-w-0 flex-1 rounded-xl border border-slate-300 p-3" />
+                    <button onClick={handleVerifyPhoneOtp} disabled={isSaving || phoneOtp.length !== 6} className="rounded-xl bg-emerald-600 px-4 font-bold text-white disabled:opacity-50">אמת טלפון</button>
+                  </div> : normalizePhone(String(editForm.phone || '')) !== normalizePhone(driver.phone) && <button onClick={handleRequestPhoneOtp} disabled={isSaving} className="w-full rounded-xl border border-blue-200 bg-blue-50 p-3 font-bold text-blue-800 disabled:opacity-50">שלח קוד למססר החדש</button>}
                   <button onClick={handleSaveProfile} disabled={isSaving} className="btn-primary w-full py-3.5 rounded-xl text-base shadow-sm disabled:opacity-50 mt-2">
                     {isSaving ? <Loader2 className="animate-spin mx-auto" /> : 'שמור שינויים'}
                   </button>

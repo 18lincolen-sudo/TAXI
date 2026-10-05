@@ -12,14 +12,14 @@ interface StatsCardsProps {
 export const StatsCards: React.FC<StatsCardsProps> = ({ stats, currentView, statsPeriod }) => {
     if (!stats || !currentView) {
         return (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
                 <StatCardSkeleton /><StatCardSkeleton /><StatCardSkeleton /><StatCardSkeleton />
             </div>
         );
     }
 
     return (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6">
+        <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-6">
             <StatCard
                 title={statsPeriod === 'today' ? "מחזור היום" : statsPeriod === 'weekly' ? "מחזור שבועי" : "מחזור חודשי"}
                 value={`${(currentView.revenue || 0).toLocaleString()} ₪`}
@@ -37,7 +37,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({ stats, currentView, stat
             />
             <StatCard title="נסיעות שהושלמו" value={stats.completedCount} icon={CheckCircle} colorClass="text-blue-400" iconBgClass="bg-blue-500/10" />
             <StatCard title="נסיעות שבוטלו" value={stats.cancelledCount} icon={XCircle} colorClass="text-red-400" iconBgClass="bg-red-500/10" />
-            <StatCard title="שיעור ביטולים" value={`${((stats.cancelledCount / (Math.max(stats.totalOrders || 1, 1))) * 100).toFixed(1)}%`} icon={UserX} colorClass="text-slate-400" iconBgClass="bg-slate-500/10" />
+            <StatCard title="שיעור ביטולים" value={`${(((Number(stats.cancelledCount) || 0) / Math.max(Number(stats.totalOrders) || 1, 1)) * 100).toFixed(1)}%`} icon={UserX} colorClass="text-slate-400" iconBgClass="bg-slate-500/10" />
             <StatCard title="זמן מענה" value={`${stats.averagePickupTime || 0} דק'`} icon={Clock} colorClass="text-amber-400" iconBgClass="bg-amber-500/10" />
         </div>
     );

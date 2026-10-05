@@ -208,6 +208,12 @@ const WhatsAppService = {
       testedAt: new Date().toISOString()
     };
 
+    const companyName = String((settings && settings.COMPANY_NAME) || '').trim();
+    const originalMessage = String(message || '');
+    const messageText = companyName && !originalMessage.includes(companyName)
+      ? `${originalMessage}\n\n${companyName}`
+      : originalMessage;
+
     if (!recipient || String(recipient).trim().length === 0) {
       result.error = 'Recipient not provided';
       result.errorType = 'NO_RECIPIENT';
@@ -236,13 +242,13 @@ const WhatsAppService = {
       target = phoneValidation.normalized;
     }
 
-    if (!message || String(message).trim().length === 0) {
+    if (!messageText || messageText.trim().length === 0) {
       result.error = 'Message is empty';
       result.errorType = 'EMPTY_MESSAGE';
       return result;
     }
 
-    if (String(message).length > 4096) {
+    if (messageText.length > 4096) {
       result.error = 'Message exceeds maximum length (4096 characters)';
       result.errorType = 'MESSAGE_TOO_LONG';
       return result;
@@ -253,7 +259,7 @@ const WhatsAppService = {
       try {
         const response = WhatsAppService._sendRawMessage(
           target,
-          message,
+          messageText,
           settings,
           timeout,
           { isJid, role: context.role || 'dispatcher' }

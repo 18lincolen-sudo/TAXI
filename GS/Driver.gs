@@ -334,11 +334,12 @@ const DriverService = {
 
         if (rowIndex === -1) return Utils.error('Driver not found');
 
+        // Never accept identity, authorization, contact, or account-state fields here.
+        // Phone changes have a separate authenticated OTP flow.
+
         Utils.queueFirebaseRowSync(sheet, rowIndex);
 
-        // Allowed updates (maps frontend camelCase or snake_case to sheet column)
-        // [FIX IMPROVEMENT-003] 'phone' intentionally excluded - it is the primary auth identifier.
-        // Phone changes must go through an admin action to prevent session invalidation.
+        // Allowlisted profile details only. Phone changes use the verified OTP endpoint below.
         const allowedFields = {
             'driverName': 'driver_name',
             'driver_name': 'driver_name',
@@ -361,7 +362,12 @@ const DriverService = {
                 const headerName = allowedFields[key];
                 const colIdx = headers.indexOf(Utils.normalizeHeader(headerName));
                 if (colIdx > -1) {
-                    const val = updates[key];
+                    const raw = updates[key];
+                    if (raw === null || typeof raw === 'undefined') return;
+                    const val = Utils.sanitize(String(raw).trim());
+                    if (/^[=+@]/.test(val)) return;
+                    if (headerName === 'taxi_plate_number' && val.length > 30) return;
+                    if (headerName === 'license_number' && val.length > 40) return;
                     sheet.getRange(rowIndex, colIdx + 1).setValue(val);
                     updated = true;
                 }
@@ -375,6 +381,36 @@ const DriverService = {
         } else {
             return Utils.json({ ok: true, message: 'No changes made' });
         }
+    });
+  },
+
+  changePhoneAfterOtp: (driverId, newPhone) => {
+    const phone = Utils.normalizePhone(newPhone);
+    if (!driverId || !phone) return Utils.error('Invalid driver or phone');
+    return Utils.withLock(10000, () => {
+      const sheet = Utils.getSS().getSheetByName('Drivers');
+      const values = sheet.getDataRange().getValues();
+      const headers = values[0].map(Utils.normalizeHeader);
+      const idCol = headers.indexOf('driver_id');
+      const phoneCol = headers.indexOf('phone');
+      const secretCol = headers.indexOf('session_secret');
+      const statusCol = headers.indexOf('status');
+      if (idCol < 0 || phoneCol < 0 || secretCol < 0) return Utils.error('Driver phone columns are unavailable');
+      let row = -1;
+      for (let i = 1; i < values.length; i++) {
+        if (String(values[i][idCol]) === String(driverId)) row = i + 1;
+        if (String(values[i][idCol]) !== String(driverId) && Utils.normalizePhone(values[i][phoneCol]) === phone) {
+          return Utils.error('Phone number is already in use');
+        }
+      }
+      if (row < 0) return Utils.error('Driver not found');
+      if (statusCol > -1 && String(values[row - 1][statusCol]) !== DriverStatus.ACTIVE) return Utils.error('Active driver account required');
+      const secret = Utils.generateSalt(16);
+      sheet.getRange(row, phoneCol + 1).setValue(phone);
+      sheet.getRange(row, secretCol + 1).setValue(secret);
+      Utils.clearCache('Drivers');
+      Utils.syncFirebaseRow(sheet, row);
+      return Utils.json({ ok: true, data: { phone, token: `drv_${driverId}_${secret}` } });
     });
   },
 
@@ -774,4 +810,3 @@ const DriverService = {
     }
   }
 };
-

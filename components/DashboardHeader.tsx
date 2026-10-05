@@ -24,7 +24,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 }) => {
     return (
         <header className="grid gap-4 mb-6 min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+            <div className="order-2 flex flex-wrap items-center justify-between gap-3 w-full sm:order-none">
                 <div className="flex flex-wrap gap-2 rounded-2xl p-2 border border-slate-200 bg-slate-50 shadow-sm min-w-0">
                     {(['today', 'weekly', 'monthly'] as const).map(p => (
                         <button
@@ -63,7 +63,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 </div>
             </div>
 
-            <div className="dashboard-panel flex flex-col sm:flex-row sm:items-center gap-5 w-full min-w-0">
+            <div className="dashboard-panel order-1 flex flex-col sm:flex-row sm:items-center gap-5 w-full min-w-0 sm:order-none">
                 <div className="w-16 h-16 bg-primary-600/10 rounded-[1.5rem] flex items-center justify-center text-primary-700 font-black text-3xl shadow-lg shadow-primary-500/10 rotate-3 shrink-0">TX</div>
                 <div className="min-w-0">
                     <h1 className="text-3xl md:text-5xl font-black text-slate-900 tracking-tight">ניהול תחנה</h1>

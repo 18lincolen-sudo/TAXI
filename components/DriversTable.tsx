@@ -118,7 +118,7 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
         <>
             <div className="hidden lg:block overflow-hidden">
                 <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-right border-collapse">
+                    <table className="w-full min-w-[1120px] text-sm text-right border-collapse">
                         <thead>
                             <tr className="bg-transparent border-b border-slate-100">
                                 <th className="px-6 py-6 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em]">שם הנהג</th>
@@ -237,15 +237,15 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
                 </div>
             </div>
 
-            <div className="lg:hidden space-y-5 px-4 pb-10">
+            <div className="lg:hidden space-y-3 px-3 pb-6">
                 {driversState.map(d => (
-                    <div key={d.driverId} className="surface-card rounded-[2.5rem] p-8 shadow-md border border-slate-100 relative overflow-hidden group">
-                        <div className="flex items-center justify-between mb-8 relative z-10">
+                    <div key={d.driverId} className="surface-card rounded-2xl p-4 shadow-sm border border-slate-200 relative overflow-hidden group">
+                        <div className="flex items-center justify-between mb-4 relative z-10">
                             <div 
-                                className="flex items-center gap-5 cursor-pointer group/mobile-name"
+                                className="flex items-center gap-3 cursor-pointer group/mobile-name"
                                 onClick={() => navigate(`/driver/${d.driverId}`)}
                             >
-                                <div className="w-16 h-16 rounded-[1.5rem] bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-700 font-black text-2xl shadow-sm group-hover/mobile-name:border-indigo-200 group-hover/mobile-name:text-indigo-600 transition-all">
+                                <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-700 font-black text-xl shadow-sm group-hover/mobile-name:border-indigo-200 group-hover/mobile-name:text-indigo-600 transition-all">
                                     {d.driverName?.[0]}
                                 </div>
                                 <div>

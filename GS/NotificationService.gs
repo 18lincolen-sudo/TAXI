@@ -169,7 +169,14 @@ const NotificationService = {
     
     let appUrl = (settings['DRIVER_APP_URL'] || 'https://taxipro-il.netlify.app').split('#')[0];
     if (!appUrl.endsWith('/')) appUrl += '/';
-    const baseAcceptLink = `${appUrl}#/accept-ride?orderId=${orderId || ''}`;
+    const inviteCache = CacheService.getScriptCache();
+    const inviteKey = `driver_invite_${orderId}`;
+    let inviteToken = inviteCache.get(inviteKey);
+    if (!inviteToken) {
+      inviteToken = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+      inviteCache.put(inviteKey, inviteToken, 1800);
+    }
+    const baseAcceptLink = `${appUrl}#/accept-ride?orderId=${encodeURIComponent(orderId || '')}&inviteToken=${encodeURIComponent(inviteToken)}`;
     const formattedDate = Utils.formatDateTime(order.pickup_datetime);
 
     const groupMessage = (prefixText ? prefixText + "\n" : "") + MessageTemplates.NEW_RIDE_GROUP(
@@ -191,7 +198,10 @@ const NotificationService = {
     let appUrl = (settings['DRIVER_APP_URL'] || 'https://taxipro-il.netlify.app').split('#')[0];
     if (!appUrl.endsWith('/')) appUrl += '/';
     const rideLink = `${appUrl}#/complete-ride?orderId=${encodeURIComponent(orderId || '')}&phone=${encodeURIComponent(Utils.normalizePhone(driver.phone))}`;
-    const message = MessageTemplates.RIDE_APPROVED_MASKED(orderId, order.customer_name, order.pickup_address, order.destination_address, order.price, 0, Utils.formatDateTime(order.pickup_datetime));
+    const commission = Number(order.commission) > 0
+      ? order.commission
+      : calculateCommissionAmount(order.price, settings);
+    const message = MessageTemplates.RIDE_APPROVED_MASKED(orderId, order.customer_name, order.pickup_address, order.destination_address, order.price, commission, Utils.formatDateTime(order.pickup_datetime));
 
     let whatsappRes = driver.phone ? NotificationService._sendToWhatsApp(message + `\n\n👇 *פרטים ותשלום:*\n${rideLink}`, settings, driver.phone, orderId, 'driver') : { ok: false };
     let telegramRes = driver.telegram_id ? NotificationService._sendToTelegramChatWithButtons(driver.telegram_id, message, [[{ text: '🚙 פרטי נסיעה', web_app: { url: rideLink } }]], settings) : { ok: false };
@@ -318,6 +328,9 @@ const NotificationService = {
     if (!appUrl.endsWith('/')) appUrl += '/';
     const rideLink = `${appUrl}#/complete-ride?orderId=${encodeURIComponent(orderId || '')}&phone=${encodeURIComponent(Utils.normalizePhone(driver.phone))}`;
     
+    const commission = Number(order.commission) > 0
+      ? order.commission
+      : calculateCommissionAmount(order.price, settings);
     const message = MessageTemplates.RIDE_APPROVED(
       orderId, 
       order.customer_name || order.customerName, 
@@ -325,7 +338,7 @@ const NotificationService = {
       order.pickup_address || order.pickupAddress, 
       order.destination_address || order.destinationAddress, 
       order.price, 
-      order.commission || '0', 
+      commission,
       Utils.formatDateTime(order.pickup_datetime || order.pickupDate),
       order.pickup_exact_address || order.pickupExactAddress || '',
       order.destination_exact_address || order.destinationExactAddress || ''

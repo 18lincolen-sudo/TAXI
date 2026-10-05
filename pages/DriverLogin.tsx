@@ -7,7 +7,6 @@ import { DEFAULT_WEBAPP_URL, sendToBackend } from '../services/api';
 import { DRIVER_ROUTES } from '../config/routes';
 import { Car, Phone, Loader2, AlertCircle, ArrowRight } from 'lucide-react';
 import { normalizePhone, isValidPhone } from '../utils/phone';
-import { GoogleProfile } from '../types';
 
 declare global {
   interface Window {
@@ -62,13 +61,9 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
     setIsLoading(true);
     setError('');
     try {
-      const base64Url = response.credential.split('.')[1];
-      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-      const profile = JSON.parse(window.atob(base64)) as GoogleProfile;
-
       const res = await sendToBackend('loginWithGoogle', {
         type: 'driver',
-        profile: profile
+        idToken: response.credential
       });
 
       if (res.ok && res.data) {
