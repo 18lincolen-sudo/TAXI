@@ -133,6 +133,55 @@ const NotificationQueue = {
 };
 
 const NotificationService = {
+  _inviteTtlMs: 30 * 60 * 1000,
+
+  getDriverInviteToken: (orderId) => {
+    const id = String(orderId || '').trim();
+    if (!id) return '';
+    const key = `driver_invite_${id}`;
+    try {
+      const cached = CacheService.getScriptCache().get(key);
+      if (cached) return cached;
+      const raw = PropertiesService.getScriptProperties().getProperty(key);
+      if (!raw) return '';
+      const record = JSON.parse(raw);
+      if (!record || !record.token || Number(record.expiresAt) <= Date.now()) {
+        PropertiesService.getScriptProperties().deleteProperty(key);
+        return '';
+      }
+      CacheService.getScriptCache().put(key, String(record.token), Math.floor(Math.max(1, (Number(record.expiresAt) - Date.now()) / 1000)));
+      return String(record.token);
+    } catch (e) {
+      Utils.log('WARN', 'DriverInviteReadFailed', { orderId: id, error: e.toString() });
+      return '';
+    }
+  },
+
+  createDriverInviteToken: (orderId) => {
+    const id = String(orderId || '').trim();
+    if (!id) return '';
+    const key = `driver_invite_${id}`;
+    const existing = NotificationService.getDriverInviteToken(id);
+    if (existing) return existing;
+    const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+    const expiresAt = Date.now() + NotificationService._inviteTtlMs;
+    try {
+      PropertiesService.getScriptProperties().setProperty(key, JSON.stringify({ token, expiresAt }));
+      CacheService.getScriptCache().put(key, token, Math.floor(NotificationService._inviteTtlMs / 1000));
+    } catch (e) {
+      Utils.log('ERROR', 'DriverInviteWriteFailed', { orderId: id, error: e.toString() });
+    }
+    return token;
+  },
+
+  clearDriverInviteToken: (orderId) => {
+    const key = `driver_invite_${String(orderId || '').trim()}`;
+    try {
+      CacheService.getScriptCache().remove(key);
+      PropertiesService.getScriptProperties().deleteProperty(key);
+    } catch (e) { /* best effort cleanup */ }
+  },
+
   _sendWithRetry: (notificationName, notificationFn, maxAttempts = 3, baseDelayMs = 300) => {
     let lastError = null;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -169,13 +218,7 @@ const NotificationService = {
     
     let appUrl = (settings['DRIVER_APP_URL'] || 'https://taxipro-il.netlify.app').split('#')[0];
     if (!appUrl.endsWith('/')) appUrl += '/';
-    const inviteCache = CacheService.getScriptCache();
-    const inviteKey = `driver_invite_${orderId}`;
-    let inviteToken = inviteCache.get(inviteKey);
-    if (!inviteToken) {
-      inviteToken = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
-      inviteCache.put(inviteKey, inviteToken, 1800);
-    }
+    const inviteToken = NotificationService.createDriverInviteToken(orderId);
     const baseAcceptLink = `${appUrl}#/accept-ride?orderId=${encodeURIComponent(orderId || '')}&inviteToken=${encodeURIComponent(inviteToken)}`;
     const formattedDate = Utils.formatDateTime(order.pickup_datetime);
 

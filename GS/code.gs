@@ -580,8 +580,11 @@ const ActionHandlers = {
   'getOfferDetails': (p, s, t) => {
     if (!Utils.checkAuth(t, 'admin', s) && !Utils.checkAuth(t, 'driver', s)) {
       const orderId = String(p.orderId || p.order_id || '').trim();
-      const expected = orderId ? CacheService.getScriptCache().get(`driver_invite_${orderId}`) : '';
-      if (!expected || !p.inviteToken || expected !== String(p.inviteToken)) return Utils.error('Invitation expired or invalid.', 401);
+      const expected = orderId ? NotificationService.getDriverInviteToken(orderId) : '';
+      if (!expected || !p.inviteToken || expected !== String(p.inviteToken)) {
+        Utils.log('WARN', 'DriverInvitationRejected', { orderId, hasExpected: !!expected, hasSupplied: !!p.inviteToken });
+        return Utils.error('Invitation expired or invalid.', 401);
+      }
     }
     return OrderService.getOfferDetails(p, s);
   },
@@ -620,14 +623,17 @@ const ActionHandlers = {
     if (!Utils.checkAuth(t, 'admin', s)) {
       const orderId = String(p.orderId || p.order_id || '').trim();
       const supplied = String(p.inviteToken || '');
-      const expected = orderId ? CacheService.getScriptCache().get(`driver_invite_${orderId}`) : '';
-      if (!expected || !supplied || expected !== supplied) return Utils.error('Invitation expired or invalid. Open the latest group invitation.', 401);
+      const expected = orderId ? NotificationService.getDriverInviteToken(orderId) : '';
+      if (!expected || !supplied || expected !== supplied) {
+        Utils.log('WARN', 'DriverInvitationRejected', { orderId, hasExpected: !!expected, hasSupplied: !!supplied });
+        return Utils.error('Invitation expired or invalid. Open the latest group invitation.', 401);
+      }
     }
     const result = DriverService.registerAndAssign(p, s);
     if (!Utils.checkAuth(t, 'admin', s)) {
       try {
         const parsed = JSON.parse(result.getContent());
-        if (parsed && parsed.ok) CacheService.getScriptCache().remove(`driver_invite_${String(p.orderId || p.order_id).trim()}`);
+        if (parsed && parsed.ok) NotificationService.clearDriverInviteToken(String(p.orderId || p.order_id).trim());
       } catch (e) { /* Keep the invitation available if registration/assignment needs a retry. */ }
     }
     return result;
