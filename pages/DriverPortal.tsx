@@ -3,10 +3,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getDriverPortalData, getAvailableRides, sendToBackend, acceptRideByPhone, updateDriverProfile, driverApi } from '../services/driverApi';
 import { Toast } from '../components/Toast';
 import { DriverPortalData, Order, Driver } from '../types';
-import { LiquidSwipe } from '../components/LiquidSwipe';
 import { DynamicIslandAlert, AlertData } from '../components/DynamicIslandAlert';
 import { PredictiveHeatmap } from '../components/PredictiveHeatmap';
 import { DriverMap } from '../components/DriverMap';
+import { Skeleton } from '../components/Skeleton';
 import { LogOut, User, DollarSign, List, Check, Shield, BarChart, Edit3, Loader2, Star, AlertCircle, Bell, Clock, TrendingUp, FileText, MapPin, Calendar, Download, Send, Settings, Headset, Menu, Home, ChevronLeft, Briefcase, UserCircle, Car, Zap, Phone, History } from 'lucide-react';
 import { isValidPhone, normalizePhone } from '../utils/phone';
 
@@ -365,8 +365,36 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
 
   if (isLoading || !data) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-100">
-        <Loader2 className="animate-spin text-blue-600" size={48} />
+      <div className="driver-loading-skeleton min-h-screen bg-midnight-950 p-4 sm:p-6" dir="rtl" aria-busy="true" aria-label="טוען את פורטל הנהג">
+        <div className="sr-only" role="status">טוען את פורטל הנהג</div>
+        <div className="mx-auto w-full max-w-2xl space-y-6">
+          <div className="flex items-center justify-between rounded-lg border border-white/10 bg-midnight-900 p-4">
+            <div className="flex items-center gap-3">
+              <Skeleton width={40} height={40} variant="circle" />
+              <div className="space-y-2">
+                <Skeleton width={160} height={20} variant="text" />
+                <Skeleton width={96} height={14} variant="text" />
+              </div>
+            </div>
+            <Skeleton width={72} height={24} variant="text" />
+          </div>
+          <div className="rounded-lg border border-white/10 bg-midnight-900 p-5">
+            <div className="mb-6 flex items-center justify-between">
+              <Skeleton width={132} height={18} variant="text" />
+              <Skeleton width={64} height={24} variant="rect" />
+            </div>
+            <div className="space-y-4">
+              <Skeleton width="78%" height={18} variant="text" />
+              <Skeleton width="58%" height={16} variant="text" />
+              <Skeleton width="38%" height={28} variant="text" />
+            </div>
+            <Skeleton className="mt-6" height={44} variant="rect" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Skeleton height={92} variant="card" />
+            <Skeleton height={92} variant="card" />
+          </div>
+        </div>
       </div>
     );
   }
@@ -437,23 +465,22 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
             {activeRide && (
               <div 
                 onClick={() => navigate(`/complete-ride?orderId=${activeRide.orderId}&phone=${driver.phone}`)}
-                className="bg-gradient-to-r from-primary-600 to-indigo-600 p-6 rounded-[2.5rem] shadow-2xl shadow-primary-500/20 flex flex-col sm:flex-row sm:items-center justify-between border border-primary-400/20 cursor-pointer hover:scale-[1.02] active:scale-95 transition-all group overflow-hidden relative"
+                className="bg-midnight-800 p-5 rounded-lg border border-gold-500/30 flex flex-col sm:flex-row sm:items-center justify-between cursor-pointer transition-colors group overflow-hidden relative"
               >
                 <div className="flex items-center gap-5 relative z-10">
-                  <div className="w-14 h-14 rounded-2xl bg-white/10 flex items-center justify-center text-white backdrop-blur-md border border-white/20 animate-pulse">
+                  <div className="w-12 h-12 rounded-md bg-gold-500/10 flex items-center justify-center text-gold-300 border border-gold-500/20">
                     <Zap size={28} />
                   </div>
                   <div>
                     <p className="text-white font-black text-xl tracking-tight leading-none">נסיעה פעילה בביצוע</p>
-                    <p className="text-indigo-200 text-[10px] font-black uppercase tracking-widest mt-2 flex items-center gap-2">
+                    <p className="text-slate-300 text-xs font-medium mt-2 flex items-center gap-2">
                        {activeRide.pickupAddress} <ChevronLeft size={10} /> 
                     </p>
                   </div>
                 </div>
-                <div className="bg-white text-indigo-600 px-6 py-3 rounded-2xl font-black text-xs shadow-xl relative z-10">
+                <div className="bg-gold-500 text-midnight-950 px-4 py-2.5 rounded-md font-semibold text-sm relative z-10">
                   נהל נסיעה
                 </div>
-                <div className="absolute -right-4 -bottom-4 w-32 h-32 bg-white/5 rounded-full blur-3xl group-hover:bg-white/10 transition-colors" />
               </div>
             )}
 
@@ -636,11 +663,13 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                             <Loader2 className="animate-spin text-blue-700" size={20} />
                           </div>
                         ) : (
-                          <LiquidSwipe 
-                            onAccept={() => handleAcceptRide(ride.orderId)}
-                            text="החלק לאישור"
-                            successText="מאושר!"
-                          />
+                          <button
+                            type="button"
+                            onClick={() => handleAcceptRide(ride.orderId)}
+                            className="w-full min-h-11 rounded-md bg-gold-500 px-4 text-sm font-semibold text-midnight-950 hover:bg-gold-400 transition-colors"
+                          >
+                            אשר נסיעה
+                          </button>
                         )}
                       </div>
                     </div>
@@ -771,37 +800,38 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
             <button onClick={handleLogout} className="w-full mt-6 p-3.5 rounded-xl border border-red-200 bg-red-50 text-red-700 font-semibold text-xs flex items-center justify-center gap-2 hover:bg-red-100 transition-all active:scale-[0.99]">
               <LogOut size={16} /> התנתקות מהמערכת
             </button>
+            <div className="grid grid-cols-2 gap-3 mt-4">
+              <button onClick={() => setActiveTab('rides')} className="min-h-11 flex items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-700">
+                <History size={18} /> היסטוריית נסיעות
+              </button>
+              <button onClick={() => setActiveTab('support')} className="min-h-11 flex items-center justify-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-700">
+                <Headset size={18} /> תמיכה
+              </button>
+            </div>
           </div>
         )}
       </main>
 
-      {/* Bottom Navigation (Clean Institutional) */}
-      <nav className="fixed bottom-0 w-full bg-white/95 backdrop-blur-xl border-t border-slate-200 flex justify-around p-3 pb-safe z-50 shadow-lg">
-        <button onClick={() => setActiveTab('profile')} className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'profile' ? 'text-blue-700 font-bold' : 'text-slate-500 hover:text-slate-800'}`}>
-          <UserCircle size={24} strokeWidth={activeTab === 'profile' ? 2.5 : 2} />
-          <span className="text-[11px] font-semibold">פרופיל</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('support')}
-          className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'support' ? 'text-blue-700 font-bold' : 'text-slate-500 hover:text-slate-800'}`}
-        >
-          <Headset size={24} strokeWidth={activeTab === 'support' ? 2.5 : 2} />
-          <span className="text-[11px] font-semibold">עזרה</span>
-        </button>
-        <button onClick={() => setActiveTab('rides')} className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'rides' ? 'text-blue-700 font-bold' : 'text-slate-500 hover:text-slate-800'}`}>
-          <History size={24} strokeWidth={activeTab === 'rides' ? 2.5 : 2} />
-          <span className="text-[11px] font-semibold">היסטוריה</span>
-        </button>
-        <button onClick={() => setActiveTab('queue')} className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'queue' ? 'text-blue-700 font-bold' : 'text-slate-500 hover:text-slate-800'}`}>
+      {/* Driver navigation: rides, map, earnings, profile */}
+      <nav aria-label="ניווט נהג" className="fixed bottom-0 w-full bg-midnight-900/95 backdrop-blur-xl border-t border-white/10 flex justify-around px-3 py-2 pb-safe z-50">
+        <button onClick={() => setActiveTab('queue')} className={`flex flex-col items-center justify-center gap-1 transition-colors ${activeTab === 'queue' ? 'text-gold-300 font-semibold' : 'text-slate-400 hover:text-white'}`}>
           <div className="relative">
             <Bell size={24} strokeWidth={activeTab === 'queue' ? 2.5 : 2} />
             {pendingRides.length > 0 && <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs">{pendingRides.length}</span>}
           </div>
-          <span className="text-[11px] font-semibold">תור</span>
+          <span className="text-xs">נסיעות</span>
         </button>
-        <button onClick={() => setActiveTab('home')} className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'home' ? 'text-blue-700 font-bold' : 'text-slate-500 hover:text-slate-800'}`}>
-          <Home size={24} strokeWidth={activeTab === 'home' ? 2.5 : 2} />
-          <span className="text-[11px] font-semibold">ראשי</span>
+        <button onClick={() => setActiveTab('home')} className={`flex flex-col items-center justify-center gap-1 transition-colors ${activeTab === 'home' ? 'text-gold-300 font-semibold' : 'text-slate-400 hover:text-white'}`}>
+          <MapPin size={24} strokeWidth={activeTab === 'home' ? 2.5 : 2} />
+          <span className="text-xs">מפה</span>
+        </button>
+        <button onClick={() => setActiveTab('finance')} className={`flex flex-col items-center justify-center gap-1 transition-colors ${activeTab === 'finance' ? 'text-gold-300 font-semibold' : 'text-slate-400 hover:text-white'}`}>
+          <DollarSign size={24} strokeWidth={activeTab === 'finance' ? 2.5 : 2} />
+          <span className="text-xs">הכנסות</span>
+        </button>
+        <button onClick={() => setActiveTab('profile')} className={`flex flex-col items-center justify-center gap-1 transition-colors ${activeTab === 'profile' ? 'text-gold-300 font-semibold' : 'text-slate-400 hover:text-white'}`}>
+          <UserCircle size={24} strokeWidth={activeTab === 'profile' ? 2.5 : 2} />
+          <span className="text-xs">פרופיל</span>
         </button>
       </nav>
 
@@ -864,12 +894,16 @@ const OrderBadge: React.FC<{ status: string }> = ({ status }) => {
     on_route: 'bg-indigo-50 text-indigo-800 border-indigo-200',
     assigned: 'bg-blue-50 text-blue-800 border-blue-200',
     confirmed: 'bg-blue-50 text-blue-800 border-blue-200',
+    driver_en_route: 'bg-blue-50 text-blue-800 border-blue-200',
+    passenger_picked_up: 'bg-blue-50 text-blue-800 border-blue-200',
     arrived: 'bg-teal-50 text-teal-800 border-teal-200',
     in_progress: 'bg-indigo-50 text-indigo-800 border-indigo-200',
     pending: 'bg-amber-50 text-amber-800 border-amber-200',
     broadcasted: 'bg-amber-50 text-amber-800 border-amber-200',
     waiting_approval: 'bg-amber-50 text-amber-800 border-amber-200',
     paid: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    failed: 'bg-red-50 text-red-800 border-red-200',
+    expired: 'bg-slate-100 text-slate-700 border-slate-200',
   };
 
   const labels: Record<string, string> = {
@@ -885,11 +919,16 @@ const OrderBadge: React.FC<{ status: string }> = ({ status }) => {
     broadcasted: 'שודרה',
     waiting_approval: 'ממתין לאישור',
     paid: 'שולם',
+    driver_en_route: 'הנהג בדרך',
+    passenger_picked_up: 'הנוסע נאסף',
+    failed: 'נכשלה',
+    expired: 'פג תוקף',
   };
 
   return (
-    <span className={`px-3 py-1 text-xs font-semibold rounded-lg border shadow-xs ${styles[normalizedStatus] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
-      {labels[normalizedStatus] || status}
+    <span className={`status-badge inline-flex items-center gap-2 px-2.5 py-1 text-xs font-medium rounded-full border ${styles[normalizedStatus] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+      <span className="status-badge-dot" aria-hidden="true" />
+      {labels[normalizedStatus] || status.replace(/[_-]+/g, ' ')}
     </span>
   );
 };

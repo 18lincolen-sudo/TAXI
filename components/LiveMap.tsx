@@ -3,6 +3,7 @@ import isEqual from 'lodash/isEqual';
 import { MapContainer, TileLayer, Marker, Popup, useMap, ZoomControl, Polyline, Tooltip } from 'react-leaflet';
 import * as L from 'leaflet';
 import MarkerClusterGroup from 'react-leaflet-markercluster';
+import { getStatusConfig } from '../config/statusConfig';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.heat';
 // leaflet.marker.slideto extends L.Marker with .slideTo()
@@ -40,10 +41,12 @@ const orangeIcon = createMarkerIcon('#f97316');
 
 const getStatusIcon = (status?: string) => {
     const s = (status || '').toLowerCase();
+    if (s === 'pending' || s === 'broadcasted' || s === 'assigned' || s === 'waiting_assignment') return orangeIcon;
     if (s === 'arrived')                        return orangeIcon;
     if (s === 'in_progress' || s === 'on_route') return blueIcon;
     if (s === 'completed'   || s === 'paid')     return greenIcon;
-    return redIcon;
+    if (s === 'cancelled' || s === 'failed' || s === 'expired') return redIcon;
+    return orangeIcon;
 };
 
 // ─── Passenger Icon ───────────────────────────────────────────────────────────
@@ -97,7 +100,7 @@ const createClusterIcon = (cluster: any) => L.divIcon({
       border-radius: 50%;
       width: 36px; height: 36px;
       display: flex; align-items: center; justify-content: center;
-      font-weight: 900; font-size: 13px;
+      font-weight: 700; font-size: 13px;
       color: #1E293B;
       box-shadow: 0 2px 8px rgba(0,0,0,0.4);
     ">${cluster.getChildCount()}</div>`,
@@ -233,9 +236,9 @@ const LiveOverlay: React.FC<{ orders?: any[]; drivers?: any[]; passengers?: any[
     const livePassengers = passengers?.length ?? 0;
 
     const stats = [
-        { label: 'נהגים פעילים',      value: onlineDrivers,  color: '#FBBF24' },
-        { label: 'נסיעות פעילות',     value: activeRides,    color: '#3b82f6' },
-        { label: 'ממתינות לשיבוץ',    value: pendingOrders,  color: '#ef4444' },
+        { label: 'נהגים פעילים',      value: onlineDrivers,  color: '#C9A45C' },
+        { label: 'נסיעות פעילות',     value: activeRides,    color: '#38bdf8' },
+        { label: 'ממתינות לשיבוץ',    value: pendingOrders,  color: '#f59e0b' },
         { label: 'נוסעים Live',        value: livePassengers, color: '#fb7185' },
     ];
 
@@ -260,7 +263,7 @@ const LiveOverlay: React.FC<{ orders?: any[]; drivers?: any[]; passengers?: any[
                     display: 'inline-block',
                     animation: 'livePulse 1.5s ease-in-out infinite',
                 }}/>
-                <span style={{ color: '#f8fafc', fontSize: 11, fontWeight: 800, letterSpacing: 3, textTransform: 'uppercase' }}>
+                <span style={{ color: '#f8fafc', fontSize: 11, fontWeight: 700, letterSpacing: 3, textTransform: 'uppercase' }}>
                     Live
                 </span>
                 <style>{`
@@ -281,7 +284,7 @@ const LiveOverlay: React.FC<{ orders?: any[]; drivers?: any[]; passengers?: any[
                     display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
                 }}>
                     <span style={{ color: '#94a3b8', fontSize: 10, fontWeight: 500 }}>{s.label}</span>
-                    <span style={{ color: s.color, fontSize: 14, fontWeight: 900 }}>{s.value}</span>
+                    <span style={{ color: s.color, fontSize: 14, fontWeight: 700 }}>{s.value}</span>
                 </div>
             ))}
         </div>
@@ -392,7 +395,7 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
                                         <div className="text-right font-sans" dir="rtl">
                                             <strong className="text-slate-800 block mb-1">נוסע: {o.customerName || 'לקוח מזדמן'}</strong>
                                             <div className="text-xs text-slate-500 mb-2">{o.pickupAddress}</div>
-                                            <div className="text-xs mb-3">סטטוס: <b>{o.status}</b></div>
+                                            <div className="text-xs mb-3">סטטוס: <b>{getStatusConfig(o.status).label}</b></div>
                                             {(o.status === 'pending' || o.status === 'waiting_assignment') && onSmartAssignClick && (
                                                 <button
                                                     onClick={() => onSmartAssignClick(o.orderId)}
@@ -409,16 +412,16 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
                                 <Marker position={dsCoords}
                                         icon={o.status === 'completed' || o.status === 'paid' ? greenIcon : redIcon}>
                                     <Popup>
-                                        <strong>Order #{o.orderId} (Dest)</strong><br />
+                                        <strong dir="ltr">הזמנה #{o.orderId} · יעד</strong><br />
                                         {o.destinationAddress}<br />
-                                        Status: {o.status}
+                                        סטטוס: {getStatusConfig(o.status).label}
                                     </Popup>
                                 </Marker>
                             )}
                             {puCoords && dsCoords && activeStatuses.includes(o.status) && (
                                 <Polyline
                                     positions={[puCoords, dsCoords]}
-                                    color={o.status === 'completed' || o.status === 'paid' ? '#22c55e' : '#3b82f6'}
+                                    color={o.status === 'completed' || o.status === 'paid' ? '#22c55e' : '#C9A45C'}
                                     weight={2} opacity={0.6} dashArray="5, 10"
                                 />
                             )}

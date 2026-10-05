@@ -2,7 +2,6 @@ import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { HashRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { AdminLayout } from '../components/AdminLayout';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { ThemeToggle } from '../components/ThemeToggle';
 import { ADMIN_ROUTES } from '../config/routes';
 import { sendToBackend } from '../services/adminApi';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
@@ -91,9 +90,6 @@ export const AdminApp: React.FC = () => {
 
     return (
         <div className="app-shell-admin relative" dir="rtl">
-            <div className="fixed top-4 right-4 z-50">
-                <ThemeToggle />
-            </div>
             <ErrorBoundary>
                 <HashRouter>
                     <Suspense fallback={<LoadingSpinner />}>

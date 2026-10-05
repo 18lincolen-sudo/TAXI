@@ -2,7 +2,6 @@ import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate, useParams } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { ThemeToggle } from '../components/ThemeToggle';
 import { requestOTP, verifyOTP, sendToBackend } from '../services/passengerApi';
 import { normalizePhone, isValidPhone } from '../utils/phone';
 import { PASSENGER_ROUTES } from '../config/routes';
@@ -174,7 +173,7 @@ const PassengerLanding: React.FC = () => {
             }
         }
         return (
-            <div className="min-h-screen bg-[#F8FAFC] pb-24 font-sans text-slate-900" dir="rtl">
+            <div className="passenger-home min-h-screen pb-24 font-sans text-slate-900" dir="rtl">
                 {/* Status Bar Spacer */}
                 <div className="h-10 bg-slate-900"></div>
 
@@ -287,59 +286,59 @@ const PassengerLanding: React.FC = () => {
 
     // Auth Flow (Native App Style)
     return (
-        <div className="min-h-screen bg-slate-900 text-white font-sans flex flex-col p-8 overflow-hidden relative" dir="rtl">
+        <div className="passenger-auth min-h-screen font-sans flex flex-col p-8 overflow-hidden relative" dir="rtl">
             <div className="absolute top-0 right-0 w-64 h-64 bg-yellow-400/10 rounded-full blur-[100px]"></div>
             <div className="absolute bottom-0 left-0 w-80 h-80 bg-blue-500/10 rounded-full blur-[120px]"></div>
 
             {authStep === 'welcome' && (
                 <div className="flex-1 flex flex-col justify-between relative z-10">
                     <div className="pt-20">
-                        <div className="w-20 h-20 bg-yellow-400 rounded-3xl flex items-center justify-center text-slate-900 mb-8 shadow-2xl shadow-yellow-400/20 rotate-6 translate-x-1">
-                            <Car size={40} strokeWidth={2.5} />
+                        <div className="w-14 h-14 bg-yellow-400 rounded-lg flex items-center justify-center text-slate-900 mb-6">
+                            <Car size={28} strokeWidth={2} />
                         </div>
-                        <h1 className="text-5xl font-black mb-4 leading-tight">הצטרפו למהפכת <br /><span className="text-yellow-400">הנסיעות</span>.</h1>
-                        <p className="text-slate-400 text-lg font-medium">הזמנת מונית נוחה, בטוחה ומהירה <br />ישר מהוואטסאפ שלך.</p>
+                        <h1 className="text-[28px] sm:text-[32px] font-bold mb-4 leading-tight">הצטרפו למהפכת <br /><span className="text-yellow-400">הנסיעות</span>.</h1>
+                        <p className="text-slate-500 text-base font-normal">הזמנת מונית נוחה, בטוחה ומהירה <br />ישר מהוואטסאפ שלך.</p>
                     </div>
-                    <div className="space-y-4 pb-10">
-                        <button onClick={() => { setAuthMode('login'); setAuthStep('phone'); }} className="w-full py-5 bg-yellow-400 text-slate-900 rounded-2xl font-black text-xl shadow-xl shadow-yellow-400/10 active:scale-95 transition-all">התחברות כמנוי</button>
-                        <button onClick={() => { setAuthMode('register'); setAuthStep('phone'); }} className="w-full py-5 bg-white/5 border border-white/10 rounded-2xl font-black text-xl hover:bg-white/10 active:scale-95 transition-all">הירשם כנוסע חדש</button>
+                    <div className="space-y-3 pb-10">
+                        <button onClick={() => { setAuthMode('login'); setAuthStep('phone'); }} className="w-full min-h-12 py-3 bg-yellow-400 text-slate-900 rounded-md font-semibold text-base hover:bg-gold-400 transition-colors">התחברות כמנוי</button>
+                        <button onClick={() => { setAuthMode('register'); setAuthStep('phone'); }} className="w-full min-h-12 py-3 bg-white border border-slate-200 text-slate-700 rounded-md font-medium text-base hover:bg-slate-50 transition-colors">הירשם כנוסע חדש</button>
                     </div>
                 </div>
             )}
 
             {(authStep === 'phone' || authStep === 'otp') && (
                 <div className="flex-1 flex flex-col relative z-10">
-                    <button onClick={() => setAuthStep(authStep === 'otp' ? 'phone' : 'welcome')} className="w-12 h-12 bg-white/5 rounded-2xl flex items-center justify-center mb-12">
+                    <button onClick={() => setAuthStep(authStep === 'otp' ? 'phone' : 'welcome')} className="w-11 h-11 bg-white border border-slate-200 text-slate-700 rounded-md flex items-center justify-center mb-8" aria-label="חזרה">
                         <ArrowLeft className="rotate-180" size={24} />
                     </button>
 
                     <div className="flex-1">
-                        <h2 className="text-3xl font-black mb-2 leading-tight">
+                        <h2 className="text-2xl font-semibold mb-2 leading-tight">
                             {authStep === 'phone' ? (authMode === 'register' ? 'בואו נכיר!' : 'ברוכים השבים!') : 'אימות קוד'}
                         </h2>
-                        <p className="text-slate-400 font-medium mb-12">
+                        <p className="text-slate-500 text-sm font-normal mb-8">
                             {authStep === 'phone' ? 'הזינו את מספר הטלפון להמשך' : `נשלח עבורכם קוד לוואטסאפ: ${phone}`}
                         </p>
 
                         <div className="space-y-6">
                             {authStep === 'phone' && authMode === 'register' && (
                                 <div>
-                                    <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-3">שם מלא</label>
-                                    <input value={name} onChange={e => setName(e.target.value)} placeholder="ישראל ישראלי" className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-xl font-bold outline-none focus:ring-2 focus:ring-yellow-400/50 transition-all placeholder-slate-600" />
+                                    <label className="block text-[13px] font-medium text-slate-700 mb-1.5">שם מלא</label>
+                                    <input value={name} onChange={e => setName(e.target.value)} placeholder="ישראל ישראלי" className="w-full h-11 bg-white border border-slate-200 rounded-md px-3 text-base font-normal outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/15 transition-colors placeholder-slate-400" />
                                 </div>
                             )}
 
                             {authStep === 'phone' && (
                                 <div>
-                                    <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-3">מספר טלפון</label>
-                                    <input value={phone} onChange={e => setPhone(e.target.value)} type="tel" dir="ltr" placeholder="05X-XXXXXXX" className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-2xl font-black outline-none focus:ring-2 focus:ring-yellow-400/50 transition-all text-center tracking-widest placeholder-slate-600" />
+                                    <label className="block text-[13px] font-medium text-slate-700 mb-1.5">מספר טלפון</label>
+                                    <input value={phone} onChange={e => setPhone(e.target.value)} type="tel" dir="ltr" placeholder="05X-XXXXXXX" className="w-full h-11 bg-white border border-slate-200 rounded-md px-3 text-base font-medium outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/15 transition-colors text-center tracking-wider placeholder-slate-400" />
                                 </div>
                             )}
 
                             {authStep === 'otp' && (
                                 <div>
-                                    <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-3">קוד אימות (6 ספרות)</label>
-                                    <input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} maxLength={6} type="tel" dir="ltr" autoFocus className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-4xl font-black outline-none focus:ring-2 focus:ring-yellow-400/50 transition-all text-center tracking-widest placeholder-slate-600" />
+                                    <label className="block text-[13px] font-medium text-slate-700 mb-1.5">קוד אימות (6 ספרות)</label>
+                                    <input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} maxLength={6} type="tel" dir="ltr" autoFocus className="w-full h-11 bg-white border border-slate-200 rounded-md px-3 text-base font-medium outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/15 transition-colors text-center tracking-widest placeholder-slate-400" />
                                 </div>
                             )}
 
@@ -347,16 +346,16 @@ const PassengerLanding: React.FC = () => {
                         </div>
                     </div>
 
-                    <div className="pb-10 space-y-4">
+                    <div className="pb-10 space-y-3">
                         <button
                             onClick={authStep === 'phone' ? handleSendCode : handleVerifyCode}
                             disabled={isLoading}
-                            className="w-full py-5 bg-yellow-400 text-slate-900 rounded-2xl font-black text-xl shadow-xl shadow-yellow-400/10 active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
+                            className="w-full min-h-12 py-3 bg-yellow-400 text-slate-900 rounded-md font-semibold text-base hover:bg-gold-400 transition-colors flex items-center justify-center gap-3 disabled:opacity-50"
                         >
                             {isLoading ? <Loader2 className="animate-spin" /> : (authStep === 'phone' ? 'המשך לוואטסאפ' : 'אמת והמשך')}
                         </button>
                         {authStep === 'otp' && (
-                            <button onClick={handleLogout} className="w-full py-3 text-slate-500 font-bold hover:text-white transition-colors">שינוי מספר טלפון</button>
+                            <button onClick={handleLogout} className="w-full min-h-11 py-2 text-slate-500 font-medium hover:text-slate-900 transition-colors">שינוי מספר טלפון</button>
                         )}
                     </div>
                 </div>
@@ -370,10 +369,7 @@ const PassengerLanding: React.FC = () => {
 // ==========================================
 export const PassengerApp: React.FC = () => {
     return (
-        <div className="app-shell relative" dir="rtl">
-            <div className="fixed top-4 right-4 z-50">
-                <ThemeToggle />
-            </div>
+        <div className="app-shell app-shell-passenger relative" dir="rtl">
             <HelmetProvider>
                 <ErrorBoundary>
                     <BrowserRouter>
@@ -402,4 +398,3 @@ export const PassengerApp: React.FC = () => {
         </div>
     );
 };
-

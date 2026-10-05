@@ -1,7 +1,6 @@
 import React, { useState, useEffect, lazy, Suspense, useCallback } from 'react';
 import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { ThemeToggle } from '../components/ThemeToggle';
 import { DRIVER_ROUTES } from '../config/routes';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
 
@@ -57,9 +56,6 @@ export const DriverApp: React.FC = () => {
 
     return (
         <div className="app-shell-driver relative" dir="rtl">
-            <div className="fixed top-4 right-4 z-50">
-                <ThemeToggle />
-            </div>
             <ErrorBoundary>
                 <HashRouter>
                     <Suspense fallback={<LoadingSpinner />}>

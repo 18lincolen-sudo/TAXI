@@ -155,8 +155,8 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
         </Link>
 
         <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-brand-yellow/15 rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm">
-            <Car className="text-brand-yellow w-8 h-8" />
+          <div className="w-14 h-14 bg-gold-500/10 rounded-lg flex items-center justify-center mx-auto mb-4">
+            <Car className="text-gold-300 w-7 h-7" />
           </div>
           <h1 className="text-3xl font-bold text-slate-900">פורטל נהגים</h1>
           <p className="text-slate-500 mt-2 text-sm">הזדהות מאובטחת באמצעות וואטסאפ או גוגל</p>
@@ -174,11 +174,13 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">טלפון נייד</label>
                 <div className="relative">
-                  <Phone className="absolute right-3 top-3 text-gray-400 w-5 h-5" />
+                  <Phone className="absolute left-3 top-3 text-slate-400 w-5 h-5" />
                   <input
                     type="tel"
+                    dir="ltr"
+                    inputMode="tel"
                     required
-                    className="w-full pr-10 pl-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition text-black"
+                    className="w-full h-11 pl-10 pr-3 text-left border border-white/10 rounded-md focus:ring-2 focus:ring-gold-500/20 focus:border-gold-500 outline-none transition-colors"
                     placeholder="050-1234567"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
@@ -191,7 +193,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
               <button
                 type="submit"
                 disabled={isLoading || !phone}
-                className="w-full bg-brand-yellow text-slate-900 font-bold py-3 rounded-lg hover:bg-yellow-500 transition shadow-md flex items-center justify-center gap-2 disabled:bg-slate-400"
+                className="w-full min-h-11 bg-gold-500 text-midnight-950 font-semibold py-2.5 rounded-md hover:bg-gold-400 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {isLoading ? <Loader2 className="animate-spin" /> : 'שלח קוד אימות בוואטסאפ'}
               </button>

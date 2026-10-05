@@ -300,7 +300,7 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({ orders, isLoading, onE
                 onClose={() => setConfirmModalOrder(null)}
                 onConfirm={handleConfirmPayment}
                 title="אישור תשלום עמלה"
-                message={`האם אתה בטוח שברצונך לאשר תשלום עמלה ${confirmModalOrder?.commission ? `על סך ${confirmModalOrder?.commission} ₪` : ''} עבור הזמנה ${confirmModalOrder?.orderId}?`}
+                message={`האם אתה בטוח שברצונך לאשר תשלום עמלה ${confirmModalOrder?.commission ? `על סך ₪${confirmModalOrder?.commission}` : ''} עבור הזמנה ${confirmModalOrder?.orderId}?`}
                 type="success"
                 confirmText="אשר תשלום"
             />

@@ -112,7 +112,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
             if (res.ok && res.data && res.data.price) {
                 setValue('price', res.data.price);
                 setToast({
-                    message: res.data.fallbackWarning || `המחיר המחושב הוא ${res.data.price} ₪`,
+                    message: res.data.fallbackWarning || `המחיר המחושב הוא ₪${res.data.price}`,
                     type: res.data.fallbackWarning ? 'warning' : 'success'
                 });
             } else {
@@ -479,4 +479,3 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
         </div>
     );
 };
-

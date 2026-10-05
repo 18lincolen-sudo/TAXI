@@ -21,9 +21,9 @@ export const Input: React.FC<InputProps> = ({
     const inputId = id || React.useId();
 
     const sizeClasses = {
-        sm: 'py-2 sm:py-2.5 px-3 sm:px-4 text-xs sm:text-sm',
-        md: 'py-2.5 sm:py-3 md:py-3.5 px-3 sm:px-4 md:px-5 text-xs sm:text-sm md:text-base',
-        lg: 'py-3 sm:py-3.5 md:py-4 px-4 sm:px-5 md:px-6 text-sm sm:text-base md:text-lg',
+        sm: 'h-11 px-3 text-sm',
+        md: 'h-11 px-3 text-sm',
+        lg: 'h-12 px-4 text-base',
     };
 
     return (
@@ -31,7 +31,7 @@ export const Input: React.FC<InputProps> = ({
             {label && (
                 <label
                     htmlFor={inputId}
-                    className="block text-[10px] sm:text-xs md:text-sm font-bold text-slate-600 mb-1 sm:mb-1.5"
+                    className="block text-[13px] font-medium text-slate-600 mb-1.5"
                 >
                     {label}
                 </label>
@@ -45,13 +45,13 @@ export const Input: React.FC<InputProps> = ({
                 <input
                     id={inputId}
                     className={`
-                        w-full bg-white border-2 rounded-xl outline-none transition-all duration-200
+                        w-full h-11 bg-white border rounded-md outline-none transition-all duration-200
                         placeholder:text-slate-400
-                        ${icon ? 'pl-8 sm:pl-10 md:pl-12 pr-3 sm:pr-4 md:pr-5' : 'px-3 sm:px-4 md:px-5'}
+                        ${icon ? 'pl-10 pr-3' : 'px-3'}
                         ${sizeClasses[inputSize]}
                         ${error
-                            ? 'border-danger-300 bg-danger-50/50 focus:border-danger-400 focus:ring-4 focus:ring-danger-100'
-                            : 'border-slate-200 hover:border-slate-300 focus:border-primary-400 focus:ring-4 focus:ring-primary-100'
+                            ? 'border-danger bg-danger/5 focus:border-danger focus:ring-2 focus:ring-danger/15'
+                            : 'border-slate-200 hover:border-slate-300 focus:border-gold-500 focus:ring-2 focus:ring-gold-500/15'
                         }
                         ${className}
                     `}
@@ -64,7 +64,7 @@ export const Input: React.FC<InputProps> = ({
             {error && (
                 <p
                     id={`${inputId}-error`}
-                    className="text-danger-600 text-[9px] sm:text-xs md:text-sm mt-1 sm:mt-1.5 font-bold flex items-center gap-1 animate-slide-down"
+                    className="text-danger text-xs mt-1.5 font-medium flex items-center gap-1 animate-slide-down"
                 >
                     <span className="w-1 h-1 rounded-full bg-danger-500" />
                     {error}
@@ -74,7 +74,7 @@ export const Input: React.FC<InputProps> = ({
             {!error && helperText && (
                 <p
                     id={`${inputId}-helper`}
-                    className="text-slate-400 text-[9px] sm:text-xs md:text-sm mt-1 sm:mt-1.5"
+                    className="text-slate-500 text-xs mt-1.5"
                 >
                     {helperText}
                 </p>
@@ -105,7 +105,7 @@ export const Textarea: React.FC<TextareaProps> = ({
             {label && (
                 <label
                     htmlFor={inputId}
-                    className="block text-[10px] sm:text-xs md:text-sm font-bold text-slate-600 mb-1 sm:mb-1.5"
+                    className="block text-[13px] font-medium text-slate-600 mb-1.5"
                 >
                     {label}
                 </label>
@@ -113,12 +113,12 @@ export const Textarea: React.FC<TextareaProps> = ({
             <textarea
                 id={inputId}
                 className={`
-                    w-full bg-white border-2 rounded-xl outline-none transition-all duration-200
-                    px-3 sm:px-4 md:px-5 py-2 sm:py-3 md:py-4 min-h-[80px] sm:min-h-[100px] md:min-h-[120px] resize-y text-xs sm:text-sm md:text-base
+                    w-full bg-white border rounded-md outline-none transition-all duration-200
+                    px-3 py-3 min-h-[96px] resize-y text-sm
                     placeholder:text-slate-400
                     ${error
-                        ? 'border-danger-300 bg-danger-50/50 focus:border-danger-400 focus:ring-4 focus:ring-danger-100'
-                        : 'border-slate-200 hover:border-slate-300 focus:border-primary-400 focus:ring-4 focus:ring-primary-100'
+                        ? 'border-danger bg-danger/5 focus:border-danger focus:ring-2 focus:ring-danger/15'
+                        : 'border-slate-200 hover:border-slate-300 focus:border-gold-500 focus:ring-2 focus:ring-gold-500/15'
                     }
                     ${className}
                 `}
@@ -128,13 +128,13 @@ export const Textarea: React.FC<TextareaProps> = ({
             />
 
             {error && (
-                <p id={`${inputId}-error`} className="text-danger-600 text-[9px] sm:text-xs md:text-sm mt-1 sm:mt-1.5 font-bold">
+                <p id={`${inputId}-error`} className="text-danger text-xs mt-1.5 font-medium">
                     {error}
                 </p>
             )}
 
             {!error && helperText && (
-                <p id={`${inputId}-helper`} className="text-slate-400 text-[9px] sm:text-xs md:text-sm mt-1 sm:mt-1.5">
+                <p id={`${inputId}-helper`} className="text-slate-500 text-xs mt-1.5">
                     {helperText}
                 </p>
             )}

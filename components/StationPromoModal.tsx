@@ -92,7 +92,7 @@ export const StationPromoModal: React.FC<StationPromoModalProps> = ({ isOpen, on
                             <div className="absolute top-0 left-0 bg-yellow-400 text-black text-[10px] font-black px-3 py-1 rounded-br-2xl">פריימרי</div>
                             <div className="flex justify-between items-center mb-1">
                                 <span className="font-bold text-lg text-white">מודל עמלות</span>
-                                <span className="text-xl font-black text-yellow-400">0 ₪ <span className="text-xs font-normal text-gray-500">/ חודש</span></span>
+                                <span className="text-xl font-black text-yellow-400">₪0 <span className="text-xs font-normal text-gray-500">/ חודש</span></span>
                             </div>
                             <p className="text-xs text-gray-400">תשלום לפי נסיעה בלבד. אידיאלי לתחנות בצמיחה.</p>
                         </div>
@@ -101,7 +101,7 @@ export const StationPromoModal: React.FC<StationPromoModalProps> = ({ isOpen, on
                         <div className="group p-4 border border-white/10 rounded-3xl hover:border-yellow-400/50 hover:bg-white/5 transition-all cursor-pointer relative">
                             <div className="flex justify-between items-center mb-1">
                                 <span className="font-bold text-lg text-white">רישיון מלא (SaaS)</span>
-                                <span className="text-xl font-black text-white">499 ₪ <span className="text-xs font-normal text-gray-500">/ חודש</span></span>
+                                <span className="text-xl font-black text-white">₪499 <span className="text-xs font-normal text-gray-500">/ חודש</span></span>
                             </div>
                             <p className="text-xs text-gray-400">הכל כלול: מיתוג אישי, ללא עמלות נסיעה ותמיכה VIP.</p>
                         </div>

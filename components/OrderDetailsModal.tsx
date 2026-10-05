@@ -77,7 +77,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ orderId, o
             if (res.ok && res.data && res.data.price) {
                 setValue('price', res.data.price);
                 setToast({
-                    message: res.data.fallbackWarning || `המחיר המחושב הוא ${res.data.price} ₪`,
+                    message: res.data.fallbackWarning || `המחיר המחושב הוא ₪${res.data.price}`,
                     type: res.data.fallbackWarning ? 'warning' : 'success'
                 });
             } else {
@@ -519,7 +519,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ orderId, o
                                     </button>
                                 </div>
                             ) : (
-                                <p className="font-mono text-lg font-bold text-green-600">{order.price} ₪</p>
+                                <p className="font-mono text-lg font-bold text-green-600">₪{order.price}</p>
                             )}
                             {!editMode && (
                                 <button

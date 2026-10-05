@@ -116,7 +116,7 @@
 .taxi-loading-vibrant .taxi-loading-label {
   color: #fff;
   font-size: 1.2rem;
-  font-weight: 900;
+  font-weight: 700;
 }
 .taxi-loading-vibrant .taxi-loading-detail { color: #cbd5e1; }
 
@@ -870,4 +870,779 @@
 
 *::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* TAXIPRO Design System */
+:root {
+  --tp-midnight-950: #070d18;
+  --tp-midnight-900: #0b1220;
+  --tp-midnight-800: #111a2b;
+  --tp-midnight-700: #162238;
+  --tp-midnight-600: #1c2940;
+
+  --tp-gold-700: #80632f;
+  --tp-gold-600: #a9823d;
+  --tp-gold-500: #c9a45c;
+  --tp-gold-400: #d4b36f;
+  --tp-gold-300: #e1c78f;
+
+  --tp-success: #22c55e;
+  --tp-success-bg: rgba(34, 197, 94, 0.1);
+  --tp-warning: #f59e0b;
+  --tp-warning-bg: rgba(245, 158, 11, 0.1);
+  --tp-danger: #ef4444;
+  --tp-danger-bg: rgba(239, 68, 68, 0.1);
+  --tp-info: #38bdf8;
+  --tp-info-bg: rgba(56, 189, 248, 0.1);
+
+  --tp-text-primary: #f8fafc;
+  --tp-text-secondary: #cbd5e1;
+  --tp-text-muted: #94a3b8;
+  --tp-text-disabled: #64748b;
+
+  --tp-light-bg: #f6f8fc;
+  --tp-light-surface: #ffffff;
+  --tp-light-surface-2: #f1f5f9;
+  --tp-light-text: #0f172a;
+  --tp-light-text-secondary: #475569;
+  --tp-light-text-muted: #64748b;
+  --tp-light-border: #e2e8f0;
+
+  --tp-font-sans: "Inter", "Heebo", system-ui, sans-serif;
+  --tp-text-xs: 12px;
+  --tp-text-sm: 13px;
+  --tp-text-md: 14px;
+  --tp-text-base: 15px;
+  --tp-text-lg: 16px;
+  --tp-text-xl: 18px;
+  --tp-text-2xl: 20px;
+  --tp-text-3xl: 24px;
+  --tp-text-4xl: 28px;
+  --tp-text-5xl: 32px;
+  --tp-text-6xl: 40px;
+
+  --tp-space-1: 4px;
+  --tp-space-2: 8px;
+  --tp-space-3: 12px;
+  --tp-space-4: 16px;
+  --tp-space-5: 20px;
+  --tp-space-6: 24px;
+  --tp-space-8: 32px;
+  --tp-space-10: 40px;
+  --tp-space-12: 48px;
+  --tp-space-16: 64px;
+
+  --tp-radius-sm: 6px;
+  --tp-radius-md: 8px;
+  --tp-radius-lg: 12px;
+  --tp-radius-xl: 16px;
+  --tp-radius-full: 9999px;
+
+  --tp-duration-fast: 120ms;
+  --tp-duration-normal: 200ms;
+  --tp-duration-slow: 300ms;
+}
+
+.app-shell,
+.app-shell-passenger {
+  --tp-page-bg: var(--tp-light-bg);
+  --tp-surface: var(--tp-light-surface);
+  --tp-surface-secondary: var(--tp-light-surface-2);
+  --tp-page-text: var(--tp-light-text);
+  --tp-page-text-secondary: var(--tp-light-text-secondary);
+  --tp-page-text-muted: var(--tp-light-text-muted);
+  --tp-page-border: var(--tp-light-border);
+  background: var(--tp-page-bg);
+  color: var(--tp-page-text);
+}
+
+.app-shell-admin,
+.app-shell-driver {
+  --tp-page-bg: var(--tp-midnight-950);
+  --tp-surface: var(--tp-midnight-800);
+  --tp-surface-secondary: var(--tp-midnight-900);
+  --tp-page-text: var(--tp-text-primary);
+  --tp-page-text-secondary: var(--tp-text-secondary);
+  --tp-page-text-muted: var(--tp-text-muted);
+  --tp-page-border: rgba(255, 255, 255, 0.07);
+  min-height: 100vh;
+  background: var(--tp-page-bg);
+  color: var(--tp-page-text);
+  color-scheme: dark;
+}
+
+.app-shell-admin .admin-shell,
+.app-shell-driver {
+  background: var(--tp-page-bg);
+  color: var(--tp-page-text);
+}
+
+.app-shell-admin .admin-sidebar {
+  background: var(--tp-midnight-900);
+  border-color: var(--tp-page-border);
+  color: var(--tp-text-secondary);
+}
+
+.app-shell-admin .admin-card,
+.app-shell-admin .admin-panel,
+.app-shell-admin .admin-section,
+.app-shell-admin .dashboard-panel,
+.app-shell-admin .dashboard-summary-card,
+.app-shell-admin .table-container,
+.app-shell-driver .card,
+.app-shell-driver .panel-card,
+.app-shell-driver .dashboard-panel,
+.app-shell-driver .admin-panel {
+  background: var(--tp-surface);
+  border-color: var(--tp-page-border);
+  color: var(--tp-page-text);
+  border-radius: var(--tp-radius-lg);
+  box-shadow: none;
+}
+
+:is(.app-shell-admin, .app-shell-driver, .app-shell-passenger) :is(.font-black, .font-extrabold) {
+  font-weight: 700;
+}
+
+.driver-loading-skeleton .skeleton {
+  background: linear-gradient(90deg, #111a2b 25%, #1c2940 50%, #111a2b 75%);
+  background-size: 200% 100%;
+}
+
+.app-shell-admin .text-slate-900,
+.app-shell-admin .text-slate-800,
+.app-shell-admin .text-slate-700,
+.app-shell-driver .text-slate-900,
+.app-shell-driver .text-slate-800,
+.app-shell-driver .text-slate-700 {
+  color: var(--tp-text-primary);
+}
+
+.app-shell-admin .text-slate-600,
+.app-shell-admin .text-slate-500,
+.app-shell-driver .text-slate-600,
+.app-shell-driver .text-slate-500 {
+  color: var(--tp-text-secondary);
+}
+
+.app-shell-admin .text-slate-400,
+.app-shell-driver .text-slate-400 {
+  color: var(--tp-text-muted);
+}
+
+.app-shell-admin .bg-white,
+.app-shell-driver .bg-white {
+  background-color: var(--tp-surface);
+}
+
+.app-shell-admin .bg-slate-50,
+.app-shell-driver .bg-slate-50 {
+  background-color: var(--tp-midnight-900);
+}
+
+.app-shell-admin .bg-slate-100,
+.app-shell-driver .bg-slate-100 {
+  background-color: var(--tp-midnight-800);
+}
+
+.app-shell-admin .border-slate-100,
+.app-shell-admin .border-slate-200,
+.app-shell-admin .border-slate-300,
+.app-shell-driver .border-slate-100,
+.app-shell-driver .border-slate-200,
+.app-shell-driver .border-slate-300 {
+  border-color: var(--tp-page-border);
+}
+
+.app-shell-admin .btn-accent,
+.app-shell-admin .admin-button-primary,
+.app-shell-admin .tab-pill-active,
+.app-shell-driver .btn-accent {
+  background: var(--tp-gold-500);
+  border-color: var(--tp-gold-500);
+  color: var(--tp-midnight-950);
+  box-shadow: none;
+}
+
+.app-shell-admin .btn-accent:hover,
+.app-shell-admin .admin-button-primary:hover,
+.app-shell-admin .tab-pill-active:hover,
+.app-shell-driver .btn-accent:hover {
+  background: var(--tp-gold-400);
+  border-color: var(--tp-gold-400);
+  color: var(--tp-midnight-950);
+}
+
+.app-shell-admin input:not([type="checkbox"]):not([type="radio"]),
+.app-shell-admin select,
+.app-shell-admin textarea,
+.app-shell-driver input:not([type="checkbox"]):not([type="radio"]),
+.app-shell-driver select,
+.app-shell-driver textarea {
+  background-color: var(--tp-midnight-900);
+  border-color: var(--tp-page-border);
+  color: var(--tp-text-primary);
+}
+
+.app-shell-admin input:focus,
+.app-shell-admin select:focus,
+.app-shell-admin textarea:focus,
+.app-shell-driver input:focus,
+.app-shell-driver select:focus,
+.app-shell-driver textarea:focus {
+  border-color: var(--tp-gold-500);
+  box-shadow: 0 0 0 3px rgba(201, 164, 92, 0.16);
+}
+
+.app-shell-admin .toast-notification > div,
+.app-shell-driver .toast-notification > div {
+  background-color: var(--tp-midnight-800);
+  border-color: var(--tp-page-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.app-shell-admin .toast-notification p,
+.app-shell-driver .toast-notification p {
+  color: var(--tp-text-primary);
+}
+
+.app-shell-passenger {
+  color-scheme: light;
+}
+
+.passenger-home {
+  background: var(--tp-light-bg);
+  color: var(--tp-light-text);
+}
+
+.passenger-home .bg-yellow-400,
+.passenger-auth .bg-yellow-400 {
+  background-color: var(--tp-gold-500);
+}
+
+.passenger-home .text-yellow-400,
+.passenger-auth .text-yellow-400 {
+  color: var(--tp-gold-500);
+}
+
+.passenger-home .bg-slate-900,
+.passenger-auth .bg-slate-900 {
+  background-color: var(--tp-midnight-900);
+}
+
+.passenger-auth {
+  background: var(--tp-light-bg);
+  color: var(--tp-light-text);
+}
+
+.passenger-auth .text-white {
+  color: var(--tp-light-text);
+}
+
+.passenger-auth .text-slate-400,
+.passenger-auth .text-slate-500 {
+  color: var(--tp-light-text-secondary);
+}
+
+.passenger-auth input {
+  min-height: 44px;
+  border: 1px solid var(--tp-light-border);
+  border-radius: var(--tp-radius-md);
+  background: var(--tp-light-surface);
+  color: var(--tp-light-text);
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  transition-duration: var(--tp-duration-normal);
+}
+
+body {
+  font-family: var(--tp-font-sans);
+  font-size: var(--tp-text-base);
+}
+
+input[type="text"],
+input[type="email"],
+input[type="tel"],
+input[type="password"],
+input[type="number"],
+input[type="search"],
+input[type="date"],
+input[type="time"],
+select,
+textarea {
+  border-radius: var(--tp-radius-md);
+  font-size: var(--tp-text-base);
+}
+
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="tel"]:focus,
+input[type="password"]:focus,
+input[type="number"]:focus,
+input[type="search"]:focus,
+input[type="date"]:focus,
+input[type="time"]:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--tp-gold-500);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(201, 164, 92, 0.16);
+}
+
+.card,
+.panel-card,
+.metric-card,
+.table-container {
+  border-radius: var(--tp-radius-lg);
+  box-shadow: none;
+}
+
+.card-hover:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.btn-primary,
+.btn-accent,
+.btn-premium,
+.btn-premium-accent,
+.admin-button-primary {
+  min-height: 40px;
+  border-radius: var(--tp-radius-md);
+  background: var(--tp-gold-500);
+  color: var(--tp-midnight-950);
+  font-size: var(--tp-text-md);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.btn-primary:hover,
+.btn-accent:hover,
+.btn-premium:hover,
+.btn-premium-accent:hover,
+.admin-button-primary:hover {
+  background: var(--tp-gold-400);
+  color: var(--tp-midnight-950);
+  box-shadow: none;
+}
+
+.btn-danger,
+.btn-success {
+  min-height: 40px;
+  border-radius: var(--tp-radius-md);
+  font-size: var(--tp-text-md);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.tab-pill {
+  min-height: 40px;
+  border-radius: var(--tp-radius-md);
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.tab-pill-active {
+  background: var(--tp-gold-500);
+  border-color: var(--tp-gold-500);
+  color: var(--tp-midnight-950);
+  box-shadow: none;
+}
+
+.table-container {
+  border: 1px solid var(--tp-page-border, var(--tp-light-border));
+  overflow-x: auto;
+}
+
+.table-header {
+  background: var(--tp-surface-secondary, var(--tp-light-surface-2));
+  color: var(--tp-page-text-muted, var(--tp-light-text-muted));
+}
+
+.table-row {
+  min-height: 56px;
+  border-color: var(--tp-page-border, var(--tp-light-border));
+}
+
+.table-cell {
+  font-size: var(--tp-text-md);
+}
+
+.modal-content {
+  border-radius: var(--tp-radius-xl);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.app-shell-admin .modal-content,
+.app-shell-driver .modal-content {
+  background: var(--tp-midnight-800);
+  border-color: var(--tp-page-border);
+  color: var(--tp-text-primary);
+}
+
+.app-shell-admin .table-container,
+.app-shell-driver .table-container {
+  background: var(--tp-midnight-800);
+}
+
+.app-shell-admin .table-header,
+.app-shell-driver .table-header {
+  background: var(--tp-midnight-900);
+  color: var(--tp-text-muted);
+}
+
+.app-shell-admin .table-cell,
+.app-shell-driver .table-cell {
+  color: var(--tp-text-secondary);
+}
+
+.app-shell-admin .table-row:hover,
+.app-shell-driver .table-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.app-shell-driver .status-badge-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: var(--tp-radius-full);
+  background: currentColor;
+}
+
+.app-shell-admin :is(.admin-card, .admin-panel, .admin-section, .dashboard-panel, .dashboard-summary-card),
+.app-shell-driver :is(.admin-card, .admin-panel, .admin-section, .dashboard-panel, .dashboard-summary-card) {
+  border: 1px solid var(--tp-page-border);
+  border-radius: var(--tp-radius-lg);
+  box-shadow: none;
+}
+
+.app-shell-passenger :is(.card, .panel-card, .table-container),
+.app-shell-passenger :is(.bg-white.rounded-2xl, .bg-white.rounded-3xl) {
+  border-radius: var(--tp-radius-lg);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+.app-shell-admin h1,
+.app-shell-driver h1 {
+  font-size: clamp(28px, 2.5vw, 32px);
+  font-weight: 700;
+}
+
+.app-shell-admin h2,
+.app-shell-driver h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.app-shell-admin h3,
+.app-shell-driver h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.app-shell-admin table {
+  border-collapse: collapse;
+}
+
+.app-shell-admin table th {
+  height: 48px;
+  padding-block: 12px;
+  color: var(--tp-text-muted);
+  font-size: var(--tp-text-xs);
+  font-weight: 500;
+  text-align: start;
+}
+
+.app-shell-admin table td {
+  height: 60px;
+  padding-block: 12px;
+  border-inline-start: 0;
+  border-inline-end: 0;
+  border-color: var(--tp-page-border);
+  color: var(--tp-text-secondary);
+  font-size: var(--tp-text-md);
+}
+
+.app-shell-admin table tbody td:first-child {
+  color: var(--tp-text-primary);
+  font-weight: 600;
+}
+
+.app-shell-admin table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.app-shell-admin .admin-login input,
+.app-shell-driver input[type="tel"],
+.app-shell-driver input[type="email"],
+.app-shell-driver input[type="number"],
+.app-shell-driver input[inputmode="numeric"] {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: isolate;
+}
+
+.app-shell :is(.order-id, [data-order-id], .font-mono) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.skeleton {
+  opacity: 0.75;
+}
+
+:is(.app-shell-admin, .app-shell-driver) :is(
+  .bg-white,
+  .bg-white\/80,
+  .bg-white\/90,
+  .bg-white\/95,
+  .bg-slate-50,
+  .bg-slate-100,
+  .bg-slate-200,
+  .bg-gray-50,
+  .bg-gray-100
+) {
+  background-color: var(--tp-midnight-800);
+}
+
+:is(.app-shell-admin, .app-shell-driver) :is(
+  .text-slate-900,
+  .text-slate-800,
+  .text-slate-700,
+  .text-slate-600,
+  .text-gray-900,
+  .text-gray-800,
+  .text-gray-700,
+  .text-gray-600
+) {
+  color: var(--tp-text-primary);
+}
+
+:is(.app-shell-admin, .app-shell-driver) :is(
+  .text-slate-500,
+  .text-slate-400,
+  .text-slate-300,
+  .text-gray-500,
+  .text-gray-400,
+  .text-gray-300
+) {
+  color: var(--tp-text-muted);
+}
+
+:is(.app-shell-admin, .app-shell-driver) :is(
+  .border-slate-50,
+  .border-slate-100,
+  .border-slate-200,
+  .border-slate-300,
+  .border-gray-100,
+  .border-gray-200,
+  .border-gray-300
+) {
+  border-color: var(--tp-page-border);
+}
+
+:is(.app-shell-admin, .app-shell-driver) :is(
+  .bg-blue-50,
+  .bg-blue-100,
+  .bg-indigo-50,
+  .bg-indigo-100,
+  .bg-violet-50,
+  .bg-violet-100
+) {
+  background-color: var(--tp-info-bg);
+}
+
+:is(.app-shell-admin, .app-shell-driver) :is(
+  .text-blue-600,
+  .text-blue-700,
+  .text-indigo-600,
+  .text-indigo-700,
+  .text-violet-600,
+  .text-violet-700
+) {
+  color: var(--tp-info);
+}
+
+:is(.app-shell-admin, .app-shell-driver) :is(
+  button,
+  a
+):is(
+  .bg-blue-500,
+  .bg-blue-600,
+  .bg-blue-700,
+  .bg-indigo-500,
+  .bg-indigo-600,
+  .bg-indigo-700,
+  .bg-amber-400,
+  .bg-amber-500,
+  .bg-amber-600,
+  .bg-yellow-400,
+  .bg-yellow-500,
+  .bg-yellow-600
+) {
+  background-color: var(--tp-gold-500);
+  color: var(--tp-midnight-950);
+  border-color: var(--tp-gold-500);
+  box-shadow: none;
+}
+
+:is(.app-shell-admin, .app-shell-driver) input:not([type="checkbox"]):not([type="radio"]),
+:is(.app-shell-admin, .app-shell-driver) select,
+:is(.app-shell-admin, .app-shell-driver) textarea {
+  color: var(--tp-text-primary);
+}
+
+:is(.app-shell-admin, .app-shell-driver) input::placeholder,
+:is(.app-shell-admin, .app-shell-driver) textarea::placeholder {
+  color: var(--tp-text-muted);
+  opacity: 1;
+}
+
+:is(.app-shell-admin, .app-shell-driver) .tab-pill,
+:is(.app-shell-admin, .app-shell-driver) .table-container,
+:is(.app-shell-admin, .app-shell-driver) .dashboard-panel {
+  border-color: var(--tp-page-border);
+  box-shadow: none;
+}
+
+:is(.app-shell-admin, .app-shell-driver) .tab-pill {
+  background-color: var(--tp-midnight-800);
+  color: var(--tp-text-secondary);
+}
+
+:is(.app-shell-admin, .app-shell-driver) .tab-pill-active {
+  background-color: var(--tp-gold-500);
+  color: var(--tp-midnight-950);
+}
+
+.app-shell-driver nav.fixed.bottom-0 {
+  min-height: 64px;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  background: rgba(11, 18, 32, 0.97);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.app-shell-driver nav.fixed.bottom-0 button {
+  min-width: 56px;
+  min-height: 44px;
+}
+
+.app-shell-driver nav.fixed.bottom-0 button[class*="text-blue-"],
+.app-shell-driver nav.fixed.bottom-0 button[class*="text-gold-"] {
+  color: var(--tp-gold-300);
+}
+
+.app-shell-passenger nav.fixed.bottom-0 {
+  min-height: 64px;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.97);
+  border-color: var(--tp-light-border);
+  box-shadow: 0 -2px 8px rgba(15, 23, 42, 0.08);
+}
+
+.app-shell-passenger nav.fixed.bottom-0 a,
+.app-shell-passenger nav.fixed.bottom-0 button {
+  min-width: 56px;
+  min-height: 44px;
+}
+
+.app-shell-passenger .passenger-home button,
+.app-shell-passenger .passenger-home a,
+.app-shell-passenger .passenger-auth button {
+  min-height: 44px;
+}
+
+.app-shell-passenger .bg-customer {
+  background-color: var(--tp-light-bg);
+}
+
+.app-shell-passenger .passenger-auth > .absolute {
+  display: none;
+}
+
+.app-shell-passenger input[type="tel"],
+.app-shell-passenger input[type="email"],
+.app-shell-passenger input[type="number"],
+.app-shell-passenger input[inputmode="numeric"] {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: isolate;
+}
+
+.app-shell-passenger .passenger-auth input {
+  text-align: inherit;
+}
+
+.app-shell-passenger .passenger-home .bg-yellow-400,
+.app-shell-passenger .passenger-auth .bg-yellow-400 {
+  box-shadow: none;
+  border-radius: var(--tp-radius-md);
+  color: var(--tp-midnight-950);
+}
+
+.app-shell-passenger .passenger-home .rounded-3xl,
+.app-shell-passenger .passenger-home .rounded-2xl,
+.app-shell-passenger .passenger-auth .rounded-3xl,
+.app-shell-passenger .passenger-auth .rounded-2xl {
+  border-radius: var(--tp-radius-lg);
+}
+
+:is(.app-shell-admin, .app-shell-driver, .app-shell-passenger) .toast-notification {
+  bottom: max(16px, env(safe-area-inset-bottom));
+  top: auto;
+}
+
+.app-shell-admin .toast-notification > div,
+.app-shell-driver .toast-notification > div {
+  border-right-width: 4px;
+  border-right-style: solid;
+  border-left-width: 1px;
+}
+
+.app-shell-admin .leaflet-tile,
+.app-shell-driver .leaflet-tile {
+  filter: none;
+}
+
+:is(.app-shell-admin, .app-shell-driver, .app-shell-passenger) button,
+:is(.app-shell-admin, .app-shell-driver, .app-shell-passenger) a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:is(.app-shell-admin, .app-shell-driver, .app-shell-passenger) button {
+  min-height: 44px;
+}
+
+:is(.app-shell-admin, .app-shell-driver, .app-shell-passenger) :is(
+  button,
+  a,
+  input,
+  select,
+  textarea
+):focus-visible {
+  outline-color: var(--tp-gold-500);
+  outline-offset: 2px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--tp-gold-500);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(201, 164, 92, 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

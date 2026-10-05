@@ -59,7 +59,7 @@ export const Toast: React.FC<ToastProps> = ({ message, type = 'info', onClose, d
     }, [duration, onClose]);
 
     return (
-        <div className="fixed top-4 left-4 right-4 sm:right-auto sm:left-6 sm:max-w-md z-[9999] animate-slide-down">
+        <div className="toast-notification fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-md z-[9999] animate-slide-up md:left-auto md:right-4 md:translate-x-0">
             <div className={`
                 ${styles.container}
                 rounded-2xl shadow-card-lg p-4 

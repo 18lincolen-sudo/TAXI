@@ -36,7 +36,7 @@ export const SystemHealth: React.FC<SystemHealthProps> = ({ currentView, bridgeS
                         <div className="w-full sm:flex-1">
                             <p className="metric-label">הכנסה נטו לצי</p>
                             <p className="metric-value text-emerald-600">
-                                {((currentView.revenue || 0) - (currentView.commission || 0)).toLocaleString()} ₪
+                                ₪{((currentView.revenue || 0) - (currentView.commission || 0)).toLocaleString()}
                             </p>
                         </div>
                         <div className="metric-card-icon bg-emerald-500/10 text-emerald-600"><DollarSign size={22} className="md:scale-125" /></div>
@@ -45,7 +45,7 @@ export const SystemHealth: React.FC<SystemHealthProps> = ({ currentView, bridgeS
                     <div className="bg-gradient-to-br from-indigo-600 to-indigo-800 p-5 sm:p-6 md:p-8 rounded-2xl md:rounded-3xl shadow-xl relative overflow-hidden group/card items-center flex flex-col sm:flex-row justify-between gap-4">
                         <div className="relative z-10 w-full">
                             <p className="text-indigo-200 text-[10px] sm:text-xs md:text-sm font-black uppercase tracking-wider md:tracking-[0.2em] mb-2 sm:mb-3">רווח תחנה צפוי</p>
-                            <h4 className="text-3xl sm:text-4xl md:text-5xl font-black text-white mb-3 sm:mb-4">{(currentView.commission || 0).toLocaleString()} ₪</h4>
+                            <h4 className="text-3xl sm:text-4xl md:text-5xl font-black text-white mb-3 sm:mb-4">₪{(currentView.commission || 0).toLocaleString()}</h4>
                             <div className="w-full bg-white/10 rounded-full h-2 overflow-hidden">
                                 <div
                                     className="bg-white h-full transition-all duration-1000 shadow-[0_0_10px_#fff]"

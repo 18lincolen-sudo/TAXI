@@ -52,6 +52,7 @@ import { OrdersTable } from '../components/OrdersTable';
 import { DriversTable } from '../components/DriversTable';
 import { Toast } from '../components/Toast';
 import { ConfirmationModal } from '../components/ConfirmationModal';
+import { getStatusConfig } from '../config/statusConfig';
 
 // Modals and heavy Map remain lazy to reduce initial chunk size
 const AdminAnalytics = React.lazy(() => import('./AdminAnalytics').then(m => ({ default: m.AdminAnalytics })));
@@ -578,13 +579,13 @@ export const AdminDashboard: React.FC = () => {
               const amount = (order as any).price || 'סכום לא ידוע';
 
               setToast({
-                message: `${driverName} דיווח על העברת תשלום בסך ${amount} ₪`,
+                message: `${driverName} דיווח על העברת תשלום בסך ₪${amount}`,
                 type: 'success'
               });
 
               if (window.Notification && window.Notification.permission === "granted") {
                 new Notification("תשלום ממתין לאישור", {
-                  body: `${driverName} דיווח על העברת תשלום בסך ${amount} ₪`,
+                  body: `${driverName} דיווח על העברת תשלום בסך ₪${amount}`,
                   icon: '/vite.svg'
                 });
               }
@@ -642,6 +643,10 @@ export const AdminDashboard: React.FC = () => {
       });
     };
   }, [fetchData]);
+
+  const liveOperationsOrders = mapData.orders.filter(
+    order => !['completed', 'cancelled', 'failed', 'expired'].includes(order.status)
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 relative font-sans selection:bg-indigo-500 selection:text-slate-900" dir="rtl">
@@ -1022,33 +1027,91 @@ export const AdminDashboard: React.FC = () => {
         )}
 
         {activeTab === 'map' && (
-          <React.Suspense fallback={<div className="h-64 flex items-center justify-center admin-card animate-pulse text-slate-900">טוען מפה...</div>}>
-            <div className="card h-[calc(100vh-280px)] min-h-[500px] overflow-hidden border-none shadow-2xl relative">
-              <LiveMap
-                orders={mapData.orders}
-                drivers={mapData.drivers}
-                passengers={Object.values(passengerLocations)}
-                globalMode={true}
-                apiKey={settings.googleMapsApiKey || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || settings['GOOGLE_MAPS_API_KEY']}
-                heatmapData={heatmapData}
-                showHeatmap={false}
-                onSmartAssignClick={handleSmartAssign}
-              />
-              {/* Map Floating HUD */}
-              <div className="absolute top-6 left-6 z-[1000] flex flex-col gap-3 max-w-[min(360px,calc(100%-3rem))]">
-                <div className="bg-white/95 backdrop-blur-md p-4 rounded-3xl shadow-2xl border border-slate-200/80 flex flex-col sm:flex-row sm:items-center gap-4">
-                  <div className="flex-1 flex flex-col">
-                    <span className="text-[10px] text-slate-400 font-black uppercase tracking-widest">נסיעות פעילות</span>
-                    <span className="text-2xl font-black text-slate-900">{mapData.orders.length}</span>
+          <React.Suspense fallback={<div className="h-64 flex items-center justify-center admin-card text-slate-900">טוען מפה...</div>}>
+            <section className="live-operations overflow-hidden rounded-xl border border-white/10 bg-midnight-900" aria-labelledby="live-operations-title">
+              <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-4 sm:px-6">
+                <div>
+                  <h2 id="live-operations-title" className="text-lg font-semibold text-text-primary">תפעול בזמן אמת</h2>
+                  <p className="mt-1 text-sm text-text-muted">נסיעות פעילות ומיקומי נהגים</p>
+                </div>
+                <span className="inline-flex items-center gap-2 rounded-full border border-success/30 bg-success/10 px-3 py-1.5 text-xs font-medium text-success">
+                  <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
+                  LIVE
+                </span>
+              </header>
+
+              <div className="grid grid-cols-1 xl:grid-cols-12">
+                <aside className="border-b border-white/10 xl:col-span-4 xl:border-b-0 xl:border-l" aria-label="נסיעות פעילות">
+                  <div className="flex items-center justify-between border-b border-white/10 px-4 py-4 sm:px-5">
+                    <h3 className="text-sm font-semibold text-text-primary">נסיעות פעילות</h3>
+                    <span className="rounded-full bg-midnight-700 px-2.5 py-1 text-xs font-medium text-text-secondary">
+                      {liveOperationsOrders.length}
+                    </span>
                   </div>
-                  <div className="w-px h-8 bg-slate-200 hidden sm:block"></div>
-                  <div className="flex-1 flex flex-col">
-                    <span className="text-[10px] text-slate-400 font-black uppercase tracking-widest">נהגים מחוברים</span>
-                    <span className="text-2xl font-black text-slate-900">{mapData.drivers.filter(d => d.lat && d.lng).length}</span>
+                  <div className="max-h-[280px] space-y-2 overflow-y-auto p-3 xl:max-h-[calc(100vh-370px)] xl:min-h-[420px]">
+                    {liveOperationsOrders.length === 0 ? (
+                      <div className="flex min-h-48 flex-col items-center justify-center px-5 text-center">
+                        <Car size={28} className="mb-3 text-text-muted" aria-hidden="true" />
+                        <p className="text-sm font-medium text-text-primary">אין נסיעות פעילות</p>
+                        <p className="mt-1 text-xs text-text-muted">נסיעות פעילות יופיעו כאן בזמן אמת.</p>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('orders')}
+                          className="mt-4 min-h-11 rounded-md border border-white/10 px-4 text-sm font-medium text-text-secondary transition-colors hover:bg-midnight-800"
+                        >
+                          מעבר להזמנות
+                        </button>
+                      </div>
+                    ) : liveOperationsOrders.map(order => {
+                      const status = getStatusConfig(order.status);
+                      return (
+                        <button
+                          key={order.orderId}
+                          type="button"
+                          onClick={() => handleEditOrder(order.orderId)}
+                          className="w-full rounded-lg border border-white/10 bg-midnight-800 p-4 text-right transition-colors hover:border-gold-500/40 hover:bg-midnight-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-500"
+                          aria-label={`פתיחת הזמנה ${order.orderId}, ${status.label}`}
+                        >
+                          <div className="mb-3 flex items-center justify-between gap-3">
+                            <span className="font-mono text-sm font-semibold text-text-primary" dir="ltr">#{order.orderId}</span>
+                            <span className="inline-flex items-center gap-2 text-xs text-text-secondary">
+                              <span className={`h-2 w-2 rounded-full ${status.dotColor}`} aria-hidden="true" />
+                              {status.label}
+                            </span>
+                          </div>
+                          <p className="truncate text-sm font-medium text-text-primary">{order.customerName || 'נוסע'}</p>
+                          <p className="mt-1 truncate text-xs text-text-muted">{order.driverName || 'ממתין לשיוך נהג'}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </aside>
+
+                <div className="relative min-h-[420px] xl:col-span-8 xl:min-h-[calc(100vh-280px)]">
+                  <LiveMap
+                    orders={mapData.orders}
+                    drivers={mapData.drivers}
+                    passengers={Object.values(passengerLocations)}
+                    globalMode={true}
+                    apiKey={settings.googleMapsApiKey || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || settings['GOOGLE_MAPS_API_KEY']}
+                    heatmapData={heatmapData}
+                    showHeatmap={false}
+                    onSmartAssignClick={handleSmartAssign}
+                    className="h-full min-h-[420px] w-full"
+                  />
+                  <div className="absolute left-4 top-4 z-[1000] flex gap-2 sm:left-6 sm:top-6">
+                    <div className="rounded-lg border border-white/10 bg-midnight-900/95 px-3 py-2 backdrop-blur">
+                      <span className="block text-xs text-text-muted">נסיעות פעילות</span>
+                      <span className="text-lg font-semibold text-text-primary">{liveOperationsOrders.length}</span>
+                    </div>
+                    <div className="rounded-lg border border-white/10 bg-midnight-900/95 px-3 py-2 backdrop-blur">
+                      <span className="block text-xs text-text-muted">נהגים מחוברים</span>
+                      <span className="text-lg font-semibold text-text-primary">{mapData.drivers.filter(d => d.lat && d.lng).length}</span>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+            </section>
           </React.Suspense>
         )}
 
