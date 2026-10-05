@@ -1394,16 +1394,32 @@ const ALLOWED = [
       
       if (colIndices.length === 0) return [];
 
-      // 2. Fetch ALL Data (Optimization: Fetch once, map in memory)
-      
-      const data = sheet.getDataRange().getValues();
+      // 2. Read only the requested columns.  getDataRange() used to fetch every
+      // column in wide sheets, which made the "lite" path as expensive as a full
+      // read.  Group adjacent columns so most calls still use one range request.
+      const sorted = colIndices.slice().sort((a, b) => a.idx - b.idx);
+      const groups = [];
+      sorted.forEach(col => {
+          const last = groups[groups.length - 1];
+          if (!last || col.idx !== last.end + 1) {
+              groups.push({ start: col.idx, end: col.idx, columns: [col] });
+          } else {
+              last.end = col.idx;
+              last.columns.push(col);
+          }
+      });
+      const rowCount = lastRow - 1;
+      groups.forEach(group => {
+          group.values = sheet.getRange(2, group.start + 1, rowCount, group.end - group.start + 1).getValues();
+      });
       const result = [];
-      
-      for (let i = 1; i < data.length; i++) {
-          const row = data[i];
+      for (let i = 0; i < rowCount; i++) {
           const obj = {};
-          colIndices.forEach(col => {
-             obj[col.key] = row[col.idx]; 
+          groups.forEach(group => {
+             const row = group.values[i];
+             group.columns.forEach(col => {
+               obj[col.key] = row[col.idx - group.start];
+             });
           });
           // Add helpful metadata (row index)
           obj._rowIndex = i + 1;

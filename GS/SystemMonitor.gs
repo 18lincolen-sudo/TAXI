@@ -20,7 +20,12 @@ const SystemMonitor = {
         muteHttpExceptions: true,
         headers: { 'x-api-key': settings['BRIDGE_API_KEY'] }
       });
-      return resp.getResponseCode() === 200 ? 'ONLINE' : 'DOWN';
+      if (resp.getResponseCode() !== 200) return 'DOWN';
+      const body = JSON.parse(resp.getContentText() || '{}');
+      const data = body.data || body;
+      const roles = data.userData?.roles || data.roles || {};
+      const rolesReady = ['dispatcher', 'driver', 'passenger'].every(role => roles[role]?.connected === true);
+      return rolesReady ? 'ONLINE' : 'DEGRADED';
     } catch (e) { return 'UNREACHABLE'; }
   },
 

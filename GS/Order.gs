@@ -353,7 +353,7 @@ const OrderService = {
     // try { const fbOrder = Firebase.get(...) } catch ...
 
     // Fallback: Use LiteData for ultra-fast lookup from Sheets
-    const liteOrders = Utils.getLiteData('Orders', Schema.Columns.Orders);
+    const liteOrders = SheetRepository.getLite('Orders', Schema.Columns.Orders);
     let orderIdx = liteOrders.findIndex(o => Utils.compareIds(o.order_id, lookupId));
 
     // [FIX] Robust ID fallback: if frontend sends "1092" without "TAXI-" prefix, retry with prefix
@@ -1716,7 +1716,7 @@ const OrderService = {
       const { phone, authToken } = payload;
       
       // OPTIMIZATION: Use getLiteData for ultra-fast lookup
-      const liteData = Utils.getLiteData('Orders', Schema.Columns.Orders); // Use full schema for consistency
+      const liteData = SheetRepository.getLite('Orders', Schema.Columns.Orders); // Use full schema for consistency
       const orderIdx = liteData.findIndex(o => Utils.compareIds(o.order_id, orderId));
       
       if (orderIdx === -1) return Utils.error('הזמנה לא נמצאה', 404);

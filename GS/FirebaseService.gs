@@ -89,9 +89,65 @@ const Firebase = {
     }
     const operation = method === 'delete' ? 'delete' : 'upsert';
     const ticket = Firebase.isEnabled() ? Firebase._queueTicketForRootPath(path, operation) : null;
+    const oldOrder = method === 'delete' ? Firebase._getOrderProjectionSource(path) : null;
     const result = Firebase._safeRequest(path, method, data);
     Firebase._settleQueueTicket(ticket, result);
+    if (result && result.ok) {
+      if (method !== 'delete') Firebase._syncDirectOrderProjection(path, data);
+      else Firebase._removeDirectOrderProjection(path, oldOrder);
+    }
     return result;
+  },
+
+  _getOrderProjectionSource: (path) => {
+    const parts = String(path || '').split('/').filter(Boolean);
+    if (parts[0] !== 'active_orders' || !parts[1]) return null;
+    return Firebase._getEntityFromSheets('Orders', `TAXI-${String(parts[1]).replace(/^TAXI-/i, '')}`);
+  },
+
+  _removeDirectOrderProjection: (path, order) => {
+    const parts = String(path || '').split('/').filter(Boolean);
+    if (parts[0] !== 'active_orders' || !parts[1]) return;
+    const key = String(parts[1]).replace(/^TAXI-/i, '');
+    const driverId = String(order && (order.driver_id || order.driverid) || '').trim().toUpperCase().replace(/^TAXI-/, '');
+    const phone = Utils.normalizePhone(order && (order.customer_phone || order.customerphone) || '');
+    if (driverId) Firebase._safeRequest(`driver_views/${driverId}/orders/${key}`, 'delete');
+    if (phone) Firebase._safeRequest(`passenger_views/${phone}/orders/${key}`, 'delete');
+  },
+
+  _syncDirectOrderProjection: (path, data) => {
+    const parts = String(path || '').split('/').filter(Boolean);
+    if (!parts.length || parts[0] !== 'active_orders' || !data || typeof data !== 'object') return;
+    const projectOne = (orderKey, patch) => {
+      const normalizedKey = String(orderKey || '').replace(/^TAXI-/i, '');
+      if (!normalizedKey) return;
+      const orderId = patch.order_id || patch.orderId || `TAXI-${normalizedKey}`;
+      const stored = Firebase._getEntityFromSheets('Orders', orderId) || {};
+      const merged = Object.assign({}, stored, patch, { order_id: orderId });
+      const sanitized = { _synced_at: Date.now(), _source_of_truth: 'SHEETS' };
+      Object.keys(merged).forEach(k => {
+        if (k.startsWith('_') || k === 'rating_token' || k === 'rated_at') return;
+        const v = merged[k];
+        sanitized[k] = v instanceof Date ? v.toISOString() : (v === null || v === undefined ? '' : v);
+      });
+      const status = String(sanitized.status || '').toLowerCase();
+      const isPaid = status === 'paid' || status === 'completed' || status === 'in_progress' || sanitized.payment_completed === true || String(sanitized.payment_completed || '').toLowerCase() === 'true';
+      if (!isPaid) {
+        if (sanitized.customer_phone && String(sanitized.customer_phone).length > 4) {
+          const phone = String(sanitized.customer_phone);
+          sanitized.customer_phone = phone.slice(0, 3) + '****' + phone.slice(-2);
+        }
+        if (sanitized.customer_name) sanitized.customer_name = String(sanitized.customer_name).charAt(0) + '***';
+        sanitized.pickup_exact_address = '';
+        sanitized.destination_exact_address = '';
+      }
+      Firebase._syncRoleViews('Orders', merged, sanitized);
+    };
+    if (parts.length >= 2) {
+      projectOne(parts[1], data);
+    } else {
+      Object.keys(data).forEach(key => projectOne(key, data[key] || {}));
+    }
   },
 
   set: (path, data) => Firebase._writePath(path, 'put', data),
@@ -342,7 +398,32 @@ const Firebase = {
     
     const result = Firebase._safeRequest(path, 'patch', sanitized);
     Firebase._settleQueueTicket(ticket, result);
+    // Role-specific read models keep clients from listing another role's data.
+    // A projection failure must not make the canonical Sheets -> Firebase sync
+    // look successful or roll it back; the reconciliation queue will retry the
+    // canonical entity and the projection is retried on the next sync.
+    if (result && result.ok) Firebase._syncRoleViews(sheetName, rowObj, sanitized);
     return result;
+  },
+
+  _syncRoleViews: (sheetName, rowObj, sanitized) => {
+    try {
+      if (sheetName === 'Orders') {
+        const orderKey = Utils.getFirebaseOrderKey(rowObj.order_id || '');
+        if (!orderKey) return;
+        const driverId = String(rowObj.driver_id || rowObj.driverid || '').trim().toUpperCase().replace(/^TAXI-/, '');
+        const passengerPhone = Utils.normalizePhone(rowObj.customer_phone || rowObj.customerphone || '');
+        if (driverId) Firebase._safeRequest(`driver_views/${driverId}/orders/${orderKey}`, 'patch', sanitized);
+        if (passengerPhone) Firebase._safeRequest(`passenger_views/${passengerPhone}/orders/${orderKey}`, 'patch', sanitized);
+      } else if (sheetName === 'Drivers') {
+        const driverId = String(rowObj.driver_id || '').trim().toUpperCase().replace(/^TAXI-/, '');
+        if (!driverId) return;
+        const profile = { _synced_at: Date.now(), driver_id: rowObj.driver_id || '', name: rowObj.name || '', phone: rowObj.phone || '', taxi_number: rowObj.taxi_number || rowObj.taxiNumber || '', hat_number: rowObj.hat_number || rowObj.hatNumber || '', status: rowObj.status || '', online: rowObj.online === true || String(rowObj.online).toLowerCase() === 'true', location: rowObj.location || null, lat: rowObj.lat || '', lng: rowObj.lng || '', last_heartbeat: rowObj.last_heartbeat || '' };
+        Firebase._safeRequest(`driver_views/${driverId}/profile`, 'patch', profile);
+      }
+    } catch (e) {
+      Utils.log('WARN', 'FirebaseRoleProjectionFailed', { sheetName, error: e.toString() });
+    }
   },
 
   syncDriverLocation: (driverId, locationData) => {

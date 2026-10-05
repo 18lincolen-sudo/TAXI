@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
-import { sendToBackend, markPaymentCompleted, compareIds } from '../services/adminApi'; // Added markPaymentCompleted
+import { sendToBackend, compareIds } from '../services/adminApi';
 import { RideDetailsData } from '../types';
 import { hapticFeedback } from '../utils/haptics';
 import { ImpactStyle } from '@capacitor/haptics';
 import { startBackgroundTracking, stopBackgroundTracking } from '../services/location';
+import { sendDriverCommand } from '../services/driverCommandQueue';
 
 import {
     MapPin,
@@ -240,18 +241,16 @@ export const RideDetails: React.FC = () => {
     const handleStartRide = async () => {
         hapticFeedback.impact(ImpactStyle.Heavy);
         setStarting(true);
-        const response = await sendToBackend('updateOrder', {
+        const response = await sendDriverCommand('updateOrder', {
             orderId,
             phone: getDriverPhone(),
             updates: { status: 'in_progress' }
         });
         if (response.ok) {
-            const nowIso = new Date().toISOString();
-            setData(prev => prev ? ({
-                ...prev,
-                status: 'in_progress',
-                updatedAt: nowIso // Optimistic timestamp to block stale Firebase data
-            }) : null);
+            if (!response.queued) {
+                const nowIso = new Date().toISOString();
+                setData(prev => prev ? ({ ...prev, status: 'in_progress', updatedAt: nowIso }) : null);
+            }
             setToast({ message: 'הנסיעה החלה! המפה החיה הופעלה.', type: 'success' });
             hapticFeedback.success();
         } else {
@@ -265,10 +264,11 @@ export const RideDetails: React.FC = () => {
         hapticFeedback.impact(ImpactStyle.Heavy);
         setCompleting(true);
         const phone = getDriverPhone();
-        const response = await sendToBackend('completeOrder', { orderId, phone });
+        const response = await sendDriverCommand('completeOrder', { orderId, phone });
         if (response.ok) {
             // [FIX] BUG #11: Merge response data (commission, driverProfit, fullPrice) into state
-            setData(prev => prev ? ({ ...prev, status: 'completed', ...(response.data || {}) }) : null);
+            if (!response.queued) setData(prev => prev ? ({ ...prev, status: 'completed', ...(response.data || {}) }) : null);
+            if (response.queued) setToast({ message: 'הסיום נשמר במכשיר ויישלח עם חזרת החיבור.', type: 'info' });
             hapticFeedback.success();
         } else {
             setToast({ message: 'שגיאה בסיום הנסיעה: ' + response.error, type: 'error' });
@@ -279,18 +279,16 @@ export const RideDetails: React.FC = () => {
 
     const handleArrived = async () => {
         hapticFeedback.impact(ImpactStyle.Heavy);
-        const response = await sendToBackend('updateOrder', {
+        const response = await sendDriverCommand('updateOrder', {
             orderId,
             phone: getDriverPhone(),
             updates: { status: 'arrived' }
         });
         if (response.ok) {
-            const nowIso = new Date().toISOString();
-            setData(prev => prev ? ({
-                ...prev,
-                status: 'arrived',
-                updatedAt: nowIso // Optimistic timestamp to block stale Firebase data
-            }) : null);
+            if (!response.queued) {
+                const nowIso = new Date().toISOString();
+                setData(prev => prev ? ({ ...prev, status: 'arrived', updatedAt: nowIso }) : null);
+            }
             // TASK 2: Save arrived state and change button color to green
             localStorage.setItem(`arrivedAt_${orderId}`, 'true');
             setArrivedAt(true);
@@ -312,12 +310,12 @@ export const RideDetails: React.FC = () => {
         hapticFeedback.impact(ImpactStyle.Medium);
         setLoading(true); // Temp loading
         try {
-            const res = await markPaymentCompleted({ orderId: orderId!, phone });
+            const res = await sendDriverCommand('markPaymentCompleted', { orderId: orderId!, phone });
             if (res.ok) {
                 setPaymentReported(true);
                 setToast({ message: 'דיווח תשלום התקבל! בבדיקה...', type: 'success' });
                 // Optimistically update status to waiting view
-                setData(prev => prev ? ({ ...prev, status: 'waiting_approval' }) : null);
+                if (!res.queued) setData(prev => prev ? ({ ...prev, status: 'waiting_approval' }) : null);
                 hapticFeedback.success();
             } else {
                 setToast({ message: 'שגיאה: ' + res.error, type: 'error' });

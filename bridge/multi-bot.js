@@ -400,6 +400,20 @@ app.get('/health', (req, res) => {
     res.json({ status: 'ok', uptime: Math.round(process.uptime()), sessions: statusRpt });
 });
 
+// Readiness is intentionally separate from liveness. Render may keep the
+// process alive while WhatsApp is reconnecting; callers that need to send a
+// message must verify that all role sessions are actually connected.
+app.get('/ready', (req, res) => {
+    const sessionsReport = {};
+    let ready = true;
+    for (const role of Object.values(ROLES)) {
+        const connected = !!sessionStates[role]?.connected;
+        sessionsReport[role] = connected;
+        if (!connected) ready = false;
+    }
+    res.status(ready ? 200 : 503).json({ ready, uptime: Math.round(process.uptime()), sessions: sessionsReport });
+});
+
 // QR Code endpoint — גש מהדפדפן כדי לסרוק
 // GET /qr?role=dispatcher&key=YOUR_API_KEY
 app.get('/qr', authMiddleware, (req, res) => {
@@ -461,6 +475,8 @@ app.get('/status', authMiddleware, (req, res) => {
             connected,
             queueDepth: st.queue?.length || 0,
             waitingForQr: !!st.qr,
+            qr: st.qrDataUrl || null,
+            qrDataUrl: st.qrDataUrl || null,
             hebrewName: hebrewNames[r] || r,
         } : 'not_initialized';
         if (st?.qrDataUrl && !anyQrDataUrl) {
@@ -484,7 +500,10 @@ app.get('/status', authMiddleware, (req, res) => {
                 roles: sessionsReport,
                 qrRole: qrRole ? hebrewNames[qrRole] || qrRole : null,
                 hebrewNames 
-            }
+            },
+            // Keep this explicit so monitoring clients can distinguish a
+            // connected process from a bridge that is missing one WhatsApp account.
+            ready: allConnected
         }
     });
 });

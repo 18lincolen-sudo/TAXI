@@ -19,6 +19,31 @@ const GraphHopperService = {
   _cacheMaxAge: 86400000, // 24 hours in ms
   _pendingRequests: {}, // Prevent duplicate simultaneous requests
 
+  _persistentCacheKey: (kind, value) => {
+    const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, `${kind}:${value}`);
+    return `route_cache_${kind}_${Utilities.base64EncodeWebSafe(digest).replace(/=+$/, '')}`.substring(0, 240);
+  },
+
+  _readPersistentCache: (kind, value) => {
+    try {
+      const raw = CacheService.getScriptCache().get(GraphHopperService._persistentCacheKey(kind, value));
+      if (!raw) return null;
+      const entry = JSON.parse(raw);
+      return entry && entry.timestamp && Date.now() - Number(entry.timestamp) < GraphHopperService._cacheMaxAge
+        ? entry.result : null;
+    } catch (e) { return null; }
+  },
+
+  _writePersistentCache: (kind, value, result) => {
+    try {
+      CacheService.getScriptCache().put(
+        GraphHopperService._persistentCacheKey(kind, value),
+        JSON.stringify({ timestamp: Date.now(), result }),
+        Math.min(21600, Math.floor(GraphHopperService._cacheMaxAge / 1000))
+      );
+    } catch (e) { Utils.log('DEBUG', 'Route cache write skipped', { kind, error: e.toString() }); }
+  },
+
   /**
    * Error classification for GraphHopper responses
    * @private
@@ -140,6 +165,11 @@ const GraphHopperService = {
     if (cached && Date.now() - cached.timestamp < GraphHopperService._cacheMaxAge) {
       return { ...cached.result, cached: true };
     }
+    const persistentCached = GraphHopperService._readPersistentCache('geocode', normalizedAddress);
+    if (persistentCached) {
+      GraphHopperService._geocodeCache[cacheKey] = { result: persistentCached, timestamp: Date.now() };
+      return { ...persistentCached, cached: true };
+    }
 
     // Check for pending request to prevent duplicate calls
     if (GraphHopperService._pendingRequests[cacheKey]) {
@@ -161,6 +191,7 @@ const GraphHopperService = {
           result,
           timestamp: Date.now()
         };
+        GraphHopperService._writePersistentCache('geocode', normalizedAddress, result);
       }
 
       return result;
@@ -329,6 +360,11 @@ const GraphHopperService = {
     if (cached && Date.now() - cached.timestamp < GraphHopperService._cacheMaxAge) {
       return { ...cached.result, cached: true };
     }
+    const persistentCached = GraphHopperService._readPersistentCache('route', cacheKey);
+    if (persistentCached) {
+      GraphHopperService._routeCache[cacheKey] = { result: persistentCached, timestamp: Date.now() };
+      return { ...persistentCached, cached: true };
+    }
 
     // Check for pending request
     if (GraphHopperService._pendingRequests[cacheKey]) {
@@ -349,6 +385,7 @@ const GraphHopperService = {
           result,
           timestamp: Date.now()
         };
+        GraphHopperService._writePersistentCache('route', cacheKey, result);
       }
 
       return result;

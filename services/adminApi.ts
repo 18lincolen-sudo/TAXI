@@ -19,7 +19,7 @@ export { DEFAULT_WEBAPP_URL, compareIds, sendToBackend, initializeApiUrl, toCame
 
 // --- Auth ---
 export const loginAdmin = (payload: LoginPayload) =>
-  sendToBackend<{ token: string }>('loginAdmin', payload);
+  sendToBackend<{ token: string; expires_in?: number }>('loginAdmin', payload);
 
 export const logoutAdmin = () =>
   sendToBackend<any>('logoutAdmin');
@@ -50,6 +50,9 @@ export const getHeatmapData = () =>
 
 export const getSystemHealth = () =>
   sendToBackend<any>('getSystemHealth');
+
+export const resetBridgeSession = (bridgeUrl: string, role: 'dispatcher' | 'driver' | 'passenger') =>
+  sendToBackend<any>('resetBridgeSession', { bridgeUrl, role });
 
 export const getBridgeStatus = (bridgeUrl: string) => {
   // Re-using core infrastructure if possible, or implementing bridge check

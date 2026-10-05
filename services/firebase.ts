@@ -49,7 +49,10 @@ export const listenToOrder = (orderId: string, callback: (data: Order | null) =>
  */
 export const listenToActiveOrders = (callback: (orders: Order[]) => void) => {
     if (noDb()) return () => { };
-    const activeQuery = query(ref(db, 'active_orders'), limitToLast(200));
+    // Orders are projected with an ISO updated_at value. Querying by that
+    // field keeps stale completed rows out of the listener even if cleanup is
+    // delayed, and avoids relying on Firebase's lexical key order.
+    const activeQuery = query(ref(db, 'active_orders'), orderByChild('updated_at'), limitToLast(200));
 
     const listener = (snapshot: DataSnapshot) => {
         const val = snapshot.val();
@@ -69,6 +72,32 @@ export const listenToActiveOrders = (callback: (orders: Order[]) => void) => {
 
     onValue(activeQuery, listener);
     return () => off(activeQuery, 'value', listener);
+};
+
+/** Role-scoped order projection. Drivers never need to list the global queue. */
+export const listenToDriverOrders = (driverId: string, callback: (orders: Order[]) => void) => {
+    if (!driverId || noDb()) return () => { };
+    const cleanId = String(driverId).trim().toUpperCase().replace(/^TAXI-/, '');
+    const ordersRef = query(ref(db, `driver_views/${cleanId}/orders`), orderByChild('updated_at'), limitToLast(100));
+    const listener = (snapshot: DataSnapshot) => {
+        const val = snapshot.val() || {};
+        callback(Object.values(val).map(o => toCamelCase(o)).filter((o: any) => o && o.orderId) as Order[]);
+    };
+    onValue(ordersRef, listener);
+    return () => off(ordersRef, 'value', listener);
+};
+
+/** Role-scoped passenger history projection. */
+export const listenToPassengerOrders = (phone: string, callback: (orders: Order[]) => void) => {
+    if (!phone || noDb()) return () => { };
+    const cleanPhone = String(phone).replace(/\D/g, '');
+    const ordersRef = query(ref(db, `passenger_views/${cleanPhone}/orders`), orderByChild('updated_at'), limitToLast(100));
+    const listener = (snapshot: DataSnapshot) => {
+        const val = snapshot.val() || {};
+        callback(Object.values(val).map(o => toCamelCase(o)).filter((o: any) => o && o.orderId) as Order[]);
+    };
+    onValue(ordersRef, listener);
+    return () => off(ordersRef, 'value', listener);
 };
 
 /**
@@ -339,9 +368,8 @@ export const listenToPassengerLocations = (callback: (locations: Record<string, 
     const passengersRef = ref(db, 'passenger_locations');
     const listener = (snapshot: DataSnapshot) => {
         const val = snapshot.val();
-        if (val) callback(val);
+        callback(val || {});
     };
     onValue(passengersRef, listener);
     return () => off(passengersRef, 'value', listener);
 };
-

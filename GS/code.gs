@@ -242,6 +242,7 @@ function forceUpdateSettings() {
 function hourlyMaintenance() {
   if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
   TriggersService.ensureTriggersAlive();
+  IdempotencyService.cleanup();
   SchemaEnforcerService.enforceAll();
   MaintenanceService.rollUpDailyStats();
   DashboardService.syncStats();
@@ -516,6 +517,25 @@ const ActionHandlers = {
     } catch (e) {
       return Utils.json({ ok: false, error: e.toString() });
     }
+  },
+  'resetBridgeSession': (p, s, t) => {
+    try {
+      if (!Utils.checkAuth(t, 'admin', s)) return Utils.error('Unauthorized: Admin access required', 401);
+      const url = String(p.bridgeUrl || '').replace(/\/$/, '');
+      const role = String(p.role || '').trim().toLowerCase();
+      const key = Utils.getSecret('BRIDGE_API_KEY') || s['BRIDGE_API_KEY'];
+      if (!url || !['dispatcher', 'driver', 'passenger'].includes(role)) return Utils.error('Bridge URL and valid role are required', 400);
+      const parsed = new URL(url);
+      const domain = parsed.hostname.toLowerCase();
+      const allowed = ['render.com', 'onrender.com', 'ngrok.io', 'trycloudflare.com', 'localhost'].some(d => domain === d || domain.endsWith('.' + d));
+      if (!allowed) return Utils.error('Domain not authorized for proxy', 403);
+      const resp = UrlFetchApp.fetch(`${url}/reset-session`, {
+        method: 'post', contentType: 'application/json', payload: JSON.stringify({ role }),
+        headers: { 'x-api-key': key }, muteHttpExceptions: true, timeout: 10000
+      });
+      const body = JSON.parse(resp.getContentText() || '{}');
+      return Utils.json({ ok: resp.getResponseCode() >= 200 && resp.getResponseCode() < 300, data: body, status_code: resp.getResponseCode() });
+    } catch (e) { return Utils.error('Bridge session reset failed: ' + e.toString(), 502); }
   },
 
   // Orders
@@ -1526,7 +1546,13 @@ function doPost(e) {
     }
 
     // --- Execution ---
-    return ActionHandlers[action](payload, settings, authToken);
+    // Mutating clients send an idempotency key. A repeated mobile/browser
+    // request receives the original response and cannot repeat the business
+    // operation (assign, payment, completion, cancellation, etc.).
+    const requestId = payload.idempotencyKey || payload.requestId || '';
+    return IdempotencyService.execute(action, requestId, () =>
+      ActionHandlers[action](payload, settings, authToken)
+    );
 
   } catch (e) {
     if (Utils && Utils.log) Utils.log("FATAL", "doPost Error", { error: e.toString(), stack: e.stack });

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { getSystemSettings, saveSettings, getSystemHealth, sendToBackend, setTelegramWebhook, deleteTelegramWebhook } from '../services/adminApi';
+import { getSystemSettings, saveSettings, getSystemHealth, sendToBackend, setTelegramWebhook, deleteTelegramWebhook, resetBridgeSession } from '../services/adminApi';
 import { initializeApiUrl, getBothBridgeStatuses, DEFAULT_RENDER_URL } from '../services/api';
 import { Toast } from '../components/Toast';
 import { Save, ArrowLeft, Loader2, CheckCircle, Plus, Trash2, Zap, AlertTriangle, Power, Send, Check } from 'lucide-react';
@@ -14,8 +14,10 @@ export const Settings: React.FC = () => {
   const formatKey = (k: string) => k.replace(/_/g, ' ');
 
   // Dual Bridge Status State
-  const [localStatus, setLocalStatus] = useState<{ connected: boolean; error?: string; qr?: string } | null>(null);
-  const [renderStatus, setRenderStatus] = useState<{ connected: boolean; error?: string; qr?: string } | null>(null);
+  type SessionStatus = { connected: boolean; error?: string; qr?: string; qrDataUrl?: string; hebrewName?: string };
+  type BridgeStatus = { connected: boolean; error?: string; qr?: string; sessions?: Record<string, SessionStatus> };
+  const [localStatus, setLocalStatus] = useState<BridgeStatus | null>(null);
+  const [renderStatus, setRenderStatus] = useState<BridgeStatus | null>(null);
   const [isCheckingBridge, setIsCheckingBridge] = useState(false);
 
 
@@ -184,7 +186,8 @@ export const Settings: React.FC = () => {
       // Process local bridge result
       if (res.local) {
         if (res.local.ok && res.local.data) {
-          setLocalStatus({ connected: !!res.local.data.connected, qr: res.local.data.qr || undefined });
+          const data = res.local.data;
+          setLocalStatus({ connected: !!data.connected, qr: data.qr || undefined, sessions: data.userData?.roles || data.user_data?.roles || {} });
         } else {
           setLocalStatus({ connected: false, error: res.local.error || 'הגשר לא מגיב' });
         }
@@ -195,7 +198,8 @@ export const Settings: React.FC = () => {
       // Process render bridge result
       if (res.render) {
         if (res.render.ok && res.render.data) {
-          setRenderStatus({ connected: !!res.render.data.connected, qr: res.render.data.qr || undefined });
+          const data = res.render.data;
+          setRenderStatus({ connected: !!data.connected, qr: data.qr || undefined, sessions: data.userData?.roles || data.user_data?.roles || {} });
         } else {
           setRenderStatus({ connected: false, error: res.render.error || 'הגשר לא מגיב' });
         }
@@ -217,6 +221,24 @@ export const Settings: React.FC = () => {
       if (!silent) setIsCheckingBridge(false);
       setLastChecked(new Date());
     }
+  };
+
+  const handleResetWhatsAppSession = async (role: 'dispatcher' | 'driver' | 'passenger') => {
+    const bridgeUrl = settings['BRIDGE_MODE'] === 'LOCAL'
+      ? (settings['WHATSAPP_BRIDGE_URL'] || settings['WHATSAPP_RENDER_URL'])
+      : (settings['WHATSAPP_RENDER_URL'] || settings['WHATSAPP_BRIDGE_URL']);
+    if (!bridgeUrl) {
+      setToast({ message: 'לא הוגדר URL לגשר WhatsApp', type: 'error' });
+      return;
+    }
+    setToast({ message: `מכין QR חדש עבור ${role === 'dispatcher' ? 'מערכת' : role === 'driver' ? 'נהג' : 'נוסע'}...`, type: 'info' });
+    const res = await resetBridgeSession(bridgeUrl, role);
+    if (!res.ok) {
+      setToast({ message: res.error || 'איפוס החשבון נכשל', type: 'error' });
+      return;
+    }
+    setToast({ message: 'החשבון אופס. ה־QR יופיע לאחר שהשרת ייצור אותו.', type: 'success' });
+    window.setTimeout(() => checkBridgeConnection(undefined, true), 1500);
   };
 
 
@@ -422,6 +444,27 @@ export const Settings: React.FC = () => {
                 )}
               </div>
               <p className="text-[11px] text-slate-500 font-mono mb-1 truncate">{settings['WHATSAPP_RENDER_URL'] || 'לא הוגדר URL ענן'}</p>
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {([
+                  ['dispatcher', 'מערכת'],
+                  ['driver', 'נהג'],
+                  ['passenger', 'נוסע']
+                ] as const).map(([role, label]) => {
+                  const session = renderStatus?.sessions?.[role] || localStatus?.sessions?.[role];
+                  const qr = session?.qrDataUrl || session?.qr;
+                  return (
+                    <div key={role} className={`rounded-2xl border p-3 ${session?.connected ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className="font-black text-xs text-slate-700">WhatsApp {label}</span>
+                        <span className={`text-[10px] font-bold ${session?.connected ? 'text-green-700' : 'text-red-700'}`}>{session?.connected ? 'מחובר' : 'מנותק'}</span>
+                      </div>
+                      {!session?.connected && qr && <img src={qr} className="w-28 h-28 mx-auto bg-white rounded-xl p-1" alt={`QR ${label}`} />}
+                      {!session?.connected && !qr && <div className="h-28 flex items-center justify-center text-[10px] text-red-600 text-center">ממתין ל־QR מהשרת</div>}
+                      <button onClick={() => handleResetWhatsAppSession(role)} className="w-full mt-2 px-2 py-1.5 rounded-xl bg-white border border-slate-200 text-[10px] font-black text-slate-700 hover:bg-slate-100">{session?.connected ? 'החלף חשבון' : 'צור QR חדש'}</button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
             </div>
           </div>

@@ -40,6 +40,7 @@ import {
   getHeatmapData,
   compareIds,
   toCamelCase,
+  getSystemHealth,
 } from '../services/adminApi';
 import { Order, Driver, DashboardStats, SystemSettings } from '../types';
 
@@ -127,6 +128,33 @@ export const AdminDashboard: React.FC = () => {
   // GAS provides the canonical snapshot. Firebase enriches it with live
   // updates and must never block the dashboard from opening.
   const [firebaseError, setFirebaseError] = useState<string | null>(null);
+  const lastWhatsAppAlertState = useRef<string>('');
+
+  // Notify the administrator as soon as any of the three WhatsApp accounts
+  // drops. The bridge readiness contract is 503 in that state, while the
+  // authenticated status payload still contains the role and QR details.
+  useEffect(() => {
+    let stopped = false;
+    const checkWhatsAppSessions = async () => {
+      const res = await getSystemHealth();
+      if (stopped || !res.ok || !res.data) return;
+      const roles = res.data.userData?.roles || res.data.user_data?.roles || {};
+      const roleLabels: Record<string, string> = { dispatcher: 'מערכת', driver: 'נהג', passenger: 'נוסע' };
+      const disconnected = Object.keys(roleLabels).filter(role => roles[role]?.connected !== true);
+      const state = disconnected.join(',') || 'ready';
+      if (disconnected.length && state !== lastWhatsAppAlertState.current) {
+        const names = disconnected.map(role => roleLabels[role]).join(', ');
+        setToast({ message: `WhatsApp מנותק: ${names}. עבור להגדרות לסריקת QR.`, type: 'warning' });
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+          new Notification('התראת WhatsApp', { body: `החשבונות המנותקים: ${names}. יש לסרוק QR בהגדרות.` });
+        }
+      }
+      lastWhatsAppAlertState.current = state;
+    };
+    checkWhatsAppSessions();
+    const timer = window.setInterval(checkWhatsAppSessions, 30_000);
+    return () => { stopped = true; window.clearInterval(timer); };
+  }, []);
 
   // AI State
   const [aiCommand, setAiCommand] = useState('');

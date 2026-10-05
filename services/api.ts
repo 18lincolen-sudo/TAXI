@@ -175,6 +175,36 @@ export interface SendOptions {
   isRetry?: boolean;
 }
 
+const IDEMPOTENT_ACTIONS = new Set([
+  'createOrder',
+  'updateOrder',
+  'acceptRideByPhone',
+  'acceptByTelegramWebApp',
+  'completeOrder',
+  'markPayment',
+  'markPaymentCompleted',
+  'cancelOrder',
+  'registerDriverSelf',
+  'updateDriverProfile'
+]);
+
+export const createRequestId = (action: string): string => {
+  const random = typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `web-${action}-${random}`;
+};
+
+export const ensureIdempotencyKey = (action: string, payload: any): string => {
+  if (!IDEMPOTENT_ACTIONS.has(action)) return '';
+  if (payload && (payload.idempotencyKey || payload.requestId)) {
+    return String(payload.idempotencyKey || payload.requestId);
+  }
+  const key = createRequestId(action);
+  if (payload && typeof payload === 'object') payload.idempotencyKey = key;
+  return key;
+};
+
 /**
  * Core communication utility with GAS backend
  * [FIX IMP-001] Auto-refreshes admin token on 401 Unauthorized responses
@@ -207,6 +237,12 @@ export const sendToBackend = async <T>(
         ) as Promise<T>,
       ]);
 
+    const requestPayload = { ...payload };
+    const idempotencyKey = ensureIdempotencyKey(action, payload);
+    if (idempotencyKey && !requestPayload.idempotencyKey && !requestPayload.requestId) {
+      requestPayload.idempotencyKey = idempotencyKey;
+    }
+
     const response = await withTimeout(
       fetch(url, {
         method: 'POST',
@@ -215,7 +251,7 @@ export const sendToBackend = async <T>(
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           action,
-          payload: toSnakeCaseLite(payload),
+          payload: toSnakeCaseLite(requestPayload),
           authToken: token,
         }),
       }),

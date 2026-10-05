@@ -7,7 +7,7 @@
             // an individual order node below; passengers use the phone-checked GAS API.
             ".read": "auth != null && auth.token.admin === true",
             ".write": "auth != null && auth.token.admin === true",
-            ".indexOn": ["status", "driver_id"],
+            ".indexOn": ["status", "driver_id", "updated_at"],
             "$orderId": {
                 // [FIX C04] Drivers can only read their OWN assigned order, admins read all
                 ".read": "auth != null && (auth.token.admin === true || data.child('driver_id').val() === auth.token.driver_id)",
@@ -68,7 +68,7 @@
         },
         "orders": {
             ".write": "auth != null && auth.token.admin === true",
-            ".indexOn": ["status", "driver_id"],
+            ".indexOn": ["status", "driver_id", "updated_at"],
             "$orderId": {
                 ".read": "auth != null && (auth.token.admin === true || data.child('driver_id').val() === auth.token.driver_id)",
                 ".write": "auth != null && auth.token.admin === true"
@@ -81,6 +81,36 @@
         "customers": {
             ".read": "auth != null && auth.token.admin === true",
             ".write": "auth != null && auth.token.admin === true"
+        },
+        "driver_views": {
+            "$driverId": {
+                ".read": "auth != null && (auth.token.admin === true || $driverId === auth.token.driver_id)",
+                ".write": "auth != null && auth.token.admin === true",
+                "orders": {
+                    ".indexOn": ["updated_at", "status"],
+                    "$orderId": {
+                        ".read": "auth != null && (auth.token.admin === true || $driverId === auth.token.driver_id)",
+                        ".write": "auth != null && auth.token.admin === true"
+                    }
+                },
+                "profile": {
+                    ".read": "auth != null && (auth.token.admin === true || $driverId === auth.token.driver_id)",
+                    ".write": "auth != null && auth.token.admin === true"
+                }
+            }
+        },
+        "passenger_views": {
+            "$phone": {
+                ".read": "auth != null && (auth.token.admin === true || $phone === auth.token.passenger_phone)",
+                ".write": "auth != null && auth.token.admin === true",
+                "orders": {
+                    ".indexOn": ["updated_at", "status"],
+                    "$orderId": {
+                        ".read": "auth != null && (auth.token.admin === true || $phone === auth.token.passenger_phone)",
+                        ".write": "auth != null && auth.token.admin === true"
+                    }
+                }
+            }
         },
         "passenger_locations": {
             ".read": "auth != null && auth.token.admin === true",
