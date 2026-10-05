@@ -425,35 +425,28 @@ const DashboardService = {
       const ss = Utils.getSS();
       let sheet = ss.getSheetByName('CityDemand');
 
-      // Ensure sheet and headers exist
+      // Ensure canonical headers exist. Consumers use header names because
+      // older installations may have the previous five-column layout.
       if (!sheet) {
         sheet = ss.insertSheet('CityDemand');
-        sheet.appendRow(['city', 'lat', 'lng', 'total_orders']);
-        sheet.getRange(1, 1, 1, 4)
-          .setFontWeight('bold')
-          .setBackground('#f3f3f3')
-          .setBorder(true, true, true, true, true, true);
-        sheet.setFrozenRows(1);
-      } else if (sheet.getLastRow() === 0) {
-        sheet.appendRow(['city', 'lat', 'lng', 'total_orders']);
-        sheet.getRange(1, 1, 1, 4)
-          .setFontWeight('bold')
-          .setBackground('#f3f3f3')
-          .setBorder(true, true, true, true, true, true);
-        sheet.setFrozenRows(1);
       }
+      if (sheet.getLastRow() === 0) sheet.getRange(1, 1, 1, Schema.Columns.CityDemand.length).setValues([Schema.Columns.CityDemand]);
+      else Utils.ensureHeaders('CityDemand', Schema.Columns.CityDemand);
+      const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
+      const col = name => headers.indexOf(Utils.normalizeHeader(name));
+      const cityCol = col('city'), latCol = col('lat'), lngCol = col('lng'), ordersCol = col('total_orders');
 
       // Read existing lat/lng per city (if any) so we don't lose manual tuning
       const existingCoords = {};
       const lastRow = sheet.getLastRow();
       if (lastRow > 1) {
-        const existingData = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+        const existingData = sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).getValues();
         existingData.forEach(row => {
-          const cityName = String(row[0] || '').trim();
+          const cityName = String(row[cityCol] || '').trim();
           if (!cityName) return;
           existingCoords[cityName] = {
-            lat: row[1],
-            lng: row[2]
+            lat: latCol > -1 ? row[latCol] : '',
+            lng: lngCol > -1 ? row[lngCol] : ''
           };
         });
       }
@@ -480,21 +473,21 @@ const DashboardService = {
 
       // Clear old data (keep header)
       if (sheet.getLastRow() > 1) {
-        sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).clearContent();
+        sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).clearContent();
       }
 
       const cities = Object.keys(cityCounts).sort();
       if (cities.length > 0) {
         const rows = cities.map(city => {
           const coords = existingCoords[city] || {};
-          return [
-            city,
-            coords.lat || '',
-            coords.lng || '',
-            cityCounts[city]
-          ];
+          const row = new Array(sheet.getLastColumn()).fill('');
+          row[cityCol] = city;
+          if (latCol > -1) row[latCol] = coords.lat || '';
+          if (lngCol > -1) row[lngCol] = coords.lng || '';
+          if (ordersCol > -1) row[ordersCol] = cityCounts[city];
+          return row;
         });
-        sheet.getRange(2, 1, rows.length, 4).setValues(rows);
+        sheet.getRange(2, 1, rows.length, sheet.getLastColumn()).setValues(rows);
       }
 
       return Utils.json({
@@ -522,21 +515,18 @@ const DashboardService = {
 
       // 1) Prefer pre-aggregated CityDemand sheet if it exists
       if (citySheet && citySheet.getLastRow() > 1) {
-        const data = citySheet.getRange(2, 1, citySheet.getLastRow() - 1, 4).getValues();
+        const headers = citySheet.getRange(1, 1, 1, citySheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
+        const cityIdx = headers.indexOf('city'), latIdx = headers.indexOf('lat'), lngIdx = headers.indexOf('lng'), countIdx = headers.indexOf('total_orders');
+        const data = citySheet.getRange(2, 1, citySheet.getLastRow() - 1, citySheet.getLastColumn()).getValues();
         const pointsFromSheet = data
-          .filter(row => row[0] && row[1] && row[2]) // city, lat, lng
+          .filter(row => cityIdx > -1 && latIdx > -1 && lngIdx > -1 && row[cityIdx] && row[latIdx] && row[lngIdx])
           .map(row => [
-            Number(row[1]), // lat
-            Number(row[2]), // lng
-            row[3] ? Number(row[3]) : 1 // intensity = total_orders (fallback 1)
+            Number(row[latIdx]),
+            Number(row[lngIdx]),
+            countIdx > -1 && row[countIdx] ? Number(row[countIdx]) : 1
           ]);
 
-        return Utils.json({
-          ok: true,
-          data: pointsFromSheet,
-          count: pointsFromSheet.length,
-          source: 'CityDemand'
-        });
+        if (pointsFromSheet.length) return Utils.json({ ok: true, data: pointsFromSheet, count: pointsFromSheet.length, source: 'CityDemand' });
       }
 
       // 2) Fallback: use raw pickup coordinates from Orders sheet (backwards compatible)

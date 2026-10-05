@@ -5,6 +5,7 @@
 
 const MaintenanceService = {
    runDaily: () => {
+     if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
      Utils.log('INFO', 'Maintenance: Starting daily tasks...');
      MaintenanceService.runArchive();
      MaintenanceService.runCleanup();

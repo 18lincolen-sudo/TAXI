@@ -27,6 +27,9 @@ const Firebase = {
 
   _safeRequest: (path, method, data = null) => {
     try {
+      if (method !== 'get' && typeof SystemResetService !== 'undefined' && SystemResetService.shouldBlockExternalWrites()) {
+        return { ok: false, error: 'System data reset is in progress' };
+      }
       const baseUrl = Firebase.getBaseUrl();
       const token = Firebase.getAuthToken();
       if (!baseUrl || !token) return { ok: false, error: 'Firebase config missing' };
@@ -81,6 +84,9 @@ const Firebase = {
   },
 
   _writePath: (path, method, data) => {
+    if (typeof SystemResetService !== 'undefined' && SystemResetService.shouldBlockExternalWrites()) {
+      return { ok: false, error: 'System data reset is in progress' };
+    }
     const operation = method === 'delete' ? 'delete' : 'upsert';
     const ticket = Firebase.isEnabled() ? Firebase._queueTicketForRootPath(path, operation) : null;
     const result = Firebase._safeRequest(path, method, data);
@@ -429,5 +435,6 @@ const FirebaseSync = {
 };
 
 function retryFirebaseOrderSyncQueue() {
+  if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
   return Firebase.retryOrderSyncQueue();
 }

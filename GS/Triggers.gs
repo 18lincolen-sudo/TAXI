@@ -3,6 +3,17 @@
  * Automated task management and self-healing triggers
  */
 const TriggersService = {
+  // Only these handler names belong to this subsystem. Setup must not delete
+  // unrelated user/project triggers.
+  MANAGED_HANDLERS: [
+    'hourlyMaintenance', 'doDailyMaintenance', 'checkBridgeHeartbeat',
+    'checkPaymentTimeouts', 'generateDailyFinanceReport', 'backupSystem',
+    'onEditInstallable', 'runDailyArchive', 'retryFailedNotifications',
+    'retryFirebaseOrderSyncQueue', 'checkAndEscalateFailedNotifications',
+    'backupFirebaseData', 'runDailyRetention', 'cleanupOldFirebaseOrders',
+    'checkRetentionFrequent', 'runSystemHeartbeat'
+  ],
+
   /**
    * Main entry point for setting up all system triggers.
    * Can be called manually or during system setup.
@@ -12,7 +23,7 @@ const TriggersService = {
     try {
       if (!lock.tryLock(30000)) return Utils.json({ ok: false, error: 'Could not acquire lock for trigger setup' });
 
-      TriggersService.clearAll();
+      TriggersService.clearManaged();
       
       const ss = Utils.getSS();
       const settings = SettingsService.getMap();
@@ -99,6 +110,13 @@ const TriggersService = {
         .everyDays(1)
         .create();
 
+      // System health monitoring (used to be installed separately and was
+      // accidentally removed by setupSystem's previous clear-all behavior).
+      ScriptApp.newTrigger('runSystemHeartbeat')
+        .timeBased()
+        .everyMinutes(30)
+        .create();
+
       // 8. [PERFORMANCE] Warm-Up Trigger (Every 30 minutes to prevent cold starts)
       // [FIX A4] warmUp function removed - using SystemMonitor.checkBridge instead
       // ScriptApp.newTrigger('warmUp')
@@ -106,21 +124,7 @@ const TriggersService = {
       //   .everyMinutes(30)
       //   .create();
 
-      // 9. [RETENTION] Frequent Check (Every 10 mins) - End of Ride
-      ScriptApp.newTrigger('checkRetentionFrequent')
-        .timeBased()
-        .everyMinutes(10)
-        .create();
-
-      // 10. [RETENTION] Daily Check (10:00 AM) - Long term retention
-      ScriptApp.newTrigger('runDailyRetention')
-        .timeBased()
-        .atHour(10)
-        .nearMinute(0)
-        .everyDays(1)
-        .create();
-
-      // 11. [MAP CLEANUP] Removal of old completed orders (Every 10 mins)
+      // Remove old completed Firebase map entries (every 10 minutes).
       ScriptApp.newTrigger('cleanupOldFirebaseOrders')
         .timeBased()
         .everyMinutes(10)
@@ -150,6 +154,21 @@ const TriggersService = {
     });
   },
 
+  /** Replace this subsystem's triggers while preserving unrelated triggers. */
+  clearManaged: () => {
+    const managed = new Set(TriggersService.MANAGED_HANDLERS);
+    ScriptApp.getProjectTriggers().forEach(trigger => {
+      if (!managed.has(trigger.getHandlerFunction())) return;
+      try {
+        ScriptApp.deleteTrigger(trigger);
+      } catch (e) {
+        Utils.log('WARN', 'Failed to replace managed trigger', {
+          functionName: trigger.getHandlerFunction(), error: e.toString()
+        });
+      }
+    });
+  },
+
   /**
    * Self-healing check: Run periodically to ensure triggers are still there
    */
@@ -171,6 +190,7 @@ const TriggersService = {
  * Trigger Handler Wrapper for Payment Timeouts
  */
 function checkPaymentTimeouts() {
+  if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
   const settings = SettingsService.getMap();
   OrderService.checkPaymentTimeouts(settings);
 }
@@ -179,6 +199,7 @@ function checkPaymentTimeouts() {
  * Trigger Handler Wrapper for Bridge Heartbeat
  */
 function checkBridgeHeartbeat() {
+  if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
   // [FIX A4/O3] Use SystemMonitor instead of missing Heartbeat service
   SystemMonitor.checkBridge();
 }
@@ -187,6 +208,7 @@ function checkBridgeHeartbeat() {
  * Trigger Handler Wrapper for Daily Report
  */
 function generateDailyFinanceReport() {
+  if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
   const report = BillingService.getDailyReport();
   const settings = SettingsService.getMap();
   
@@ -208,6 +230,7 @@ function generateDailyFinanceReport() {
  * Syncs specific row changes to Firebase
  */
 function onEditInstallable(e) {
+    if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
     if (!e || !e.range) return;
     
     // [RELIABILITY] Throttle sync to prevent API exhaustion during bulk edits
@@ -271,12 +294,25 @@ function onEditInstallable(e) {
  * [NEW] Daily Archive Trigger Handler
  */
 function runDailyArchive() {
+    if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
     OrderService.archiveOldOrders();
 }
 
 function runDailyRetention() {
+      if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
       MaintenanceService.runRetention();
   }
+
+/** Trigger entry points must be top-level Apps Script functions. */
+function retryFailedNotifications() {
+  if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
+  return OrderService.retryFailedNotifications();
+}
+
+function cleanupOldFirebaseOrders() {
+  if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
+  return OrderService.cleanupOldFirebaseOrders();
+}
 
 /**
  * Global wrapper to be visible in the Apps Script Run dropdown
@@ -284,5 +320,3 @@ function runDailyRetention() {
 function runSetupAutomation() {
   return TriggersService.setupAutomation();
 }
-
-

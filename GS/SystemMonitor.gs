@@ -60,4 +60,7 @@ const SystemMonitor = {
   }
 };
 
-function runSystemHeartbeat() { SystemMonitor.checkAll(); }
+function runSystemHeartbeat() {
+  if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
+  SystemMonitor.checkAll();
+}

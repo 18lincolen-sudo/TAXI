@@ -41,7 +41,9 @@ const AuthService = {
     // Rate-limit by hashed password + IP-ish identifier (best-effort bucket)
     const clientKey = String(payload.clientId || payload._clientId || 'anon');
     const bucket = 'admin_login_' + clientKey;
-    if (!authRateLimitPass(bucket, 5, 300)) {
+    const configuredMaxAttempts = Number.parseInt(settings['LOGIN_MAX_ATTEMPTS'], 10);
+    const maxAttempts = Number.isFinite(configuredMaxAttempts) && configuredMaxAttempts > 0 ? configuredMaxAttempts : 5;
+    if (!authRateLimitPass(bucket, maxAttempts, 300)) {
       Utils.log('WARN', 'Admin login rate-limited', { bucket });
       return Utils.json({
         ok: false,

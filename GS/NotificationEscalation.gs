@@ -37,6 +37,7 @@ function clearFailedNotification(orderId) {
 
 // --- ESCALATION CHECK ---
 function checkAndEscalateFailedNotifications() {
+  if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
   const lock = LockService.getScriptLock();
   try {
     if (!lock.tryLock(15000)) return;

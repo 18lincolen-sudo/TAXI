@@ -149,8 +149,13 @@ function runSyncAudit() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let auditSheet = ss.getSheetByName("AuditLogs") || ss.insertSheet("AuditLogs");
-  auditSheet.clear().appendRow(["Timestamp", new Date().toLocaleString()]).appendRow(["Key", "Status"]);
-  results.forEach(r => auditSheet.appendRow([r.key, r.status]));
+  auditSheet.clearContents();
+  auditSheet.getRange(1, 1, 1, 3).setValues([['timestamp', 'key', 'status']]);
+  if (results.length) {
+    auditSheet.getRange(2, 1, results.length, 3).setValues(results.map(r => [new Date(), r.key, r.status]));
+  }
+  auditSheet.getRange(1, 1, 1, 3).setFontWeight('bold').setBackground('#f3f3f3');
+  auditSheet.setFrozenRows(1);
   return { ok: true, summary: results.map(r => `${r.key}: ${r.status}`).join("\n") };
 }
 

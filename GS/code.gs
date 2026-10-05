@@ -43,14 +43,22 @@ function onOpen() {
     .addSubMenu(ui.createMenu('⚙️ System')
       .addItem('Setup System (Init)', 'setupSystem')
       .addItem('Run System Diagnostics', 'getSystemDiagnostics')
-      .addItem('Run Sync Audit', 'runSyncAudit'))
+      .addItem('Run Sync Audit', 'runSyncAudit')
+      .addSeparator()
+      .addItem('Preview / Reset Production Data', 'showProductionDataResetDialog'))
     .addToUi();
 }
 
 // --- INITIALIZATION ---
 
 function setupSystem() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = Utils.getSS();
+  const activeSpreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  if (activeSpreadsheet && activeSpreadsheet.getId() !== ss.getId()) {
+    const message = 'Setup stopped: TARGET_SPREADSHEET_ID points to a different spreadsheet than the one currently open.';
+    try { SpreadsheetApp.getUi().alert(message); } catch (e) {}
+    return Utils.error(message, 409);
+  }
   const msgs = [];
   
   // 1. Rename Hebrew Sheets if they exist to match internal English logic
@@ -72,50 +80,86 @@ function setupSystem() {
     }
   });
 
-  // 2. Ensure Sheets & Headers from Schema
+  // 2. Ensure every canonical sheet and header exists. Existing data and
+  //    existing column order are preserved; only missing headers are appended.
   Object.keys(Schema.Columns).forEach(sheetName => {
     let sheet = ss.getSheetByName(sheetName);
     if (!sheet) {
         sheet = ss.insertSheet(sheetName);
         msgs.push(`Created Sheet: ${sheetName}`);
     }
-    
-    // Check if headers exist
-    if (sheet.getLastRow() === 0) {
+    const wasEmpty = sheet.getLastRow() === 0;
+    if (wasEmpty) {
       const headers = Schema.Columns[sheetName];
-      sheet.appendRow(headers);
-      sheet.getRange(1, 1, 1, headers.length)
-        .setFontWeight("bold")
-        .setBackground("#f3f3f3")
-        .setBorder(true, true, true, true, true, true);
-      sheet.setFrozenRows(1);
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
       msgs.push(`Initialized Headers: ${sheetName}`);
     } else {
-        const currentHeaders = sheet.getRange(1, 1, 1, Math.max(1, sheet.getLastColumn())).getValues()[0].map(h => String(h).trim());
-        const requiredHeaders = Schema.Columns[sheetName];
-        
-        requiredHeaders.forEach(h => {
-             if (!currentHeaders.includes(h) && !currentHeaders.includes(Utils.normalizeHeader(h))) {
-                 const nextCol = sheet.getLastColumn() + 1;
-                 sheet.getRange(1, nextCol).setValue(h).setFontWeight("bold").setBackground("#e6f7ff");
-                 msgs.push(`Added Missing Column to ${sheetName}: ${h}`);
-             }
-        });
+      const before = sheet.getLastColumn();
+      Utils.ensureHeaders(sheetName, Schema.Columns[sheetName]);
+      if (sheet.getLastColumn() > before) msgs.push(`Added missing headers: ${sheetName}`);
+    }
+    const headerWidth = sheet.getLastColumn();
+    if (headerWidth > 0) {
+      sheet.getRange(1, 1, 1, headerWidth).setFontWeight('bold').setBackground('#f3f3f3');
+      sheet.setFrozenRows(1);
     }
   });
 
-  // 3. Inject/Update Settings Defaults
+  // 3. Add missing settings only. Never replace or delete user-entered values.
   SettingsService.ensureDefaults(ss);
-  const removedCount = SettingsService.resetToDefaults();
-  if (removedCount > 0) msgs.push(`Settings: Removed ${removedCount} obsolete key(s)`);
+  msgs.push('Settings preserved; missing defaults added');
+  const effectiveSettings = SettingsService.getMap(true);
+  const missingSetupConfig = [];
+  ['ADMIN_PASSWORD', 'ADMIN_SALT', 'BRIDGE_API_KEY', 'FIREBASE_AUTH_SECRET', 'FIREBASE_API_KEY', 'TELEGRAM_BOT_TOKEN'].forEach(key => {
+    if (!Utils.isValidSecret(Utils.getSecret(key) || effectiveSettings[key])) missingSetupConfig.push(key);
+  });
+  if (!Utils.getSecret('FIREBASE_CLIENT_EMAIL') || !Utils.getSecret('FIREBASE_PRIVATE_KEY')) {
+    missingSetupConfig.push('FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY (Firebase custom-token login)');
+  }
+  if (!Utils.getSecret('GOOGLE_MAPS_API_KEY') && !Utils.getSecret('GH_API_KEY')) {
+    missingSetupConfig.push('GOOGLE_MAPS_API_KEY or GH_API_KEY (route calculation)');
+  }
+  if (!effectiveSettings.TARGET_GROUP_JID || !effectiveSettings.WHATSAPP_RENDER_URL) {
+    missingSetupConfig.push('TARGET_GROUP_JID/WHATSAPP_RENDER_URL (WhatsApp group dispatch)');
+  }
+  if (String(effectiveSettings.ENABLE_TELEGRAM).toUpperCase() === 'TRUE' &&
+      (!Utils.getSecret('TELEGRAM_BOT_TOKEN') || !effectiveSettings.TELEGRAM_CHAT_ID)) {
+    missingSetupConfig.push('TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID (outgoing Telegram)');
+  }
+  if (String(effectiveSettings.ENABLE_TELEGRAM).toUpperCase() === 'TRUE' && !Utils.isValidSecret(effectiveSettings.TELEGRAM_WEBHOOK_TOKEN)) {
+    missingSetupConfig.push('TELEGRAM_WEBHOOK_TOKEN (incoming Telegram webhook)');
+  }
+  if (missingSetupConfig.length) msgs.push(`Configuration needs review (values not logged): ${missingSetupConfig.join(', ')}`);
+  msgs.push('Render environment variables and connected WhatsApp sessions must be verified in Render');
   
-  // 4. Auto-link External Ads Sheet
+  // 4. Reconcile the sequential order counter without ever decreasing it.
   const currentSettings = SettingsService.getMap(true);
-  const adsKey = 'GOOGLE_ADS_EXTERNAL_SHEET_URL';
-  if (!String(currentSettings[adsKey] || '').startsWith('https://')) {
-      const ssUrl = ss.getUrl();
-      SettingsService.save({ [adsKey]: ssUrl });
-      msgs.push("Auto-linked GOOGLE_ADS_EXTERNAL_SHEET_URL");
+  // OrderService allocates IDs from ScriptProperties, so reconcile it with
+  // the station setting and the highest ID already stored before accepting work.
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const orderSheet = ss.getSheetByName(Schema.Sheets.ORDERS);
+    const orderHeaders = orderSheet.getRange(1, 1, 1, orderSheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
+    const idCol = orderHeaders.indexOf('order_id');
+    let highestStoredId = 0;
+    if (idCol > -1 && orderSheet.getLastRow() > 1) {
+      orderSheet.getRange(2, idCol + 1, orderSheet.getLastRow() - 1, 1).getValues().forEach(([value]) => {
+        const rawId = String(value || '').trim();
+        const match = rawId.match(/^TAXI-(\d+)$/i) || rawId.match(/^(\d+)$/);
+        if (match) highestStoredId = Math.max(highestStoredId, Number(match[1]) || 0);
+      });
+    }
+    const configuredId = Number.parseInt(currentSettings.LAST_ORDER_ID, 10) || 0;
+    const propertyId = Number.parseInt(props.getProperty('LAST_ORDER_ID'), 10) || 0;
+    const reconciledId = Math.max(configuredId, propertyId, highestStoredId);
+    if (reconciledId > 0) {
+      props.setProperty('LAST_ORDER_ID', String(reconciledId));
+      if (configuredId !== reconciledId) SettingsService.save({ LAST_ORDER_ID: reconciledId });
+      msgs.push(`LAST_ORDER_ID reconciled to ${reconciledId}`);
+    }
+  } catch (e) {
+    msgs.push('LAST_ORDER_ID reconciliation failed; inspect order ID settings');
+    Utils.log('ERROR', 'Setup order ID reconciliation failed', e.toString());
   }
 
   // 5. Standardize all headers (Enforce snake_case)
@@ -129,64 +173,38 @@ function setupSystem() {
   TriggersService.setupAutomation();
   msgs.push("Installed/Reset All Triggers");
 
-  // 8. Bootstrap Initial Data
-  const driversSheet = ss.getSheetByName('Drivers');
-  if (driversSheet && driversSheet.getLastRow() === 1) {
-    const adminEmail = currentSettings['ADMIN_EMAIL'] || 'admin@taxi.co.il';
-    driversSheet.appendRow(['DRV-1001', 'מנהל מערכת', '0500000000', '', 'ACTIVE', 'מרכז', '123456', '77-888-99', 'Taxi', 'White', 0, 0, new Date(), '', new Date(), 5, 0, 'dummy_secret', 32.0, 34.8, adminEmail]);
-    driversSheet.appendRow(['DRV-1002', 'נהג בדיקה', '0549946953', '', 'ACTIVE', 'מרכז', '654321', '11-222-33', 'Toyota', 'Black', 0, 0, new Date(), '', new Date(), 5, 0, 'dummy_secret', 32.0, 34.8, 'driver@taxi.co.il']);
-    msgs.push("Added Bootstrap Drivers (DRV-1001, DRV-1002)");
-  }
-
-  const customersSheet = ss.getSheetByName('Customers');
-  if (customersSheet && customersSheet.getLastRow() === 1) {
-    customersSheet.appendRow(['0549946953', 'לקוח נסיון', 0, 0, new Date(), new Date(), '', 'customer@taxi.co.il', 'לקוח', 'נסיון', '', '', '']);
-    msgs.push("Added Bootstrap Customer");
-  }
-
-  const ordersSheet = ss.getSheetByName('Orders');
-  if (ordersSheet && ordersSheet.getLastRow() === 1) {
-    const defaultHeaders = Schema.Columns.Orders;
-    const row = new Array(defaultHeaders.length).fill('');
-    row[0] = 'ORD-' + Date.now();
-    row[1] = 'לקוח נסיון';
-    row[2] = '0549946953';
-    row[3] = 'תל אביב';
-    row[4] = 'ירושלים';
-    row[5] = new Date();
-    row[6] = 250;
-    row[7] = 'pending';
-    row[11] = new Date();
-    row[12] = new Date();
-    ordersSheet.appendRow(row);
-    msgs.push("Added Bootstrap Order");
-  }
-
-  // 9. Initialize Firebase backup sheets for diagnostics
-  [
+  // 8. Create operational/support sheets used by logs, queues and maintenance.
+  const supportSheets = [
+    { name: 'DailyStats', headers: ['date', 'orders', 'revenue', 'commission'] },
+    { name: 'NotificationQueue', headers: ['created_at', 'order_id', 'channel', 'target', 'message', 'retry_count', 'last_error'] },
+    { name: 'SYSTEM_HEALTH', headers: ['timestamp', 'service', 'status', 'latency_ms', 'error', 'last_success', 'last_failure', 'failure_count', 'details'] },
+    { name: 'STRUCTURED_LOGS', headers: ['timestamp', 'level', 'action', 'service', 'success', 'error_message', 'latency_ms', 'request_id', 'user_id', 'payload'] },
+    { name: 'PublishedPosts', headers: ['title', 'content', 'image_url', 'published_at', 'results'] },
+    { name: 'Archived_Orders', headers: Schema.Columns.Orders },
+    { name: 'AuditLogs', headers: ['timestamp', 'key', 'status'] },
+    { name: 'Audit_Log', headers: ['timestamp', 'action', 'user_id', 'details'] },
     { name: 'Firebase_Backup_Orders', headers: ['backup_date', 'order_id', 'status', 'pickup_address', 'destination_address', 'driver_id', 'raw_json'] },
     { name: 'Firebase_Backup_Drivers', headers: ['backup_date', 'driver_id', 'driver_name', 'lat', 'lng', 'last_heartbeat', 'raw_json'] },
     { name: 'Firebase_Orders_Backup', headers: ['firebase_key', 'raw_json', 'backup_date'] }
-  ].forEach(({ name, headers }) => {
+  ];
+  supportSheets.forEach(({ name, headers }) => {
     let sheet = ss.getSheetByName(name);
     if (!sheet) {
       sheet = ss.insertSheet(name);
-      sheet.appendRow(headers);
-      sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#f3f3f3');
-      sheet.setFrozenRows(1);
-      msgs.push(`Initialized Sheet: ${name}`);
     }
+    if (sheet.getLastRow() === 0) sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    else Utils.ensureHeaders(name, headers);
+    sheet.getRange(1, 1, 1, sheet.getLastColumn()).setFontWeight('bold').setBackground('#f3f3f3');
+    sheet.setFrozenRows(1);
+    msgs.push(`Ensured support sheet: ${name}`);
   });
 
-  // 10. Initial Firebase full sync if configured
-  if (Firebase.isEnabled()) {
-    try {
-      forceSync();
-      msgs.push("Initial Firebase sync completed");
-    } catch (e) {
-      msgs.push("Initial Firebase sync failed: " + e.toString());
-    }
-  }
+  // Stats is a derived sheet; rebuild it from the canonical Orders schema.
+  if (typeof StatsService !== 'undefined') StatsService.setupFormulas();
+
+  // Firebase synchronization is intentionally not run as part of setup because
+  // it can overwrite remote data. Use the dedicated sync/audit action instead.
+  msgs.push('No bootstrap data added; Firebase data was not overwritten');
 
   Utils.log("AUDIT", "System Setup Completed", { messages: msgs });
   
@@ -199,57 +217,22 @@ function setupSystem() {
 }
 
 /**
- * Force Update User Settings
- * Runs through DEFAULT_SETTINGS and forcibly overwrites existing rows in Settings Sheet.
- * Useful when defaults change (like WA numbers) and we need them to apply over old data.
- * NOTE: Keys marked [SECURELY_STORED_IN_PROPS] or [HIDDEN] will NOT overwrite real secrets.
+ * Legacy compatibility function. Settings defaults are now additive so this
+ * cannot silently replace station-specific values in the Settings sheet.
  */
 function forceUpdateSettings() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = Utils.getSS();
   const sheet = ss.getSheetByName('Settings');
   if (!sheet) return;
-
-  const data = sheet.getDataRange().getValues();
-  const existingKeys = {};
-  
-  // Map row indexes
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][0]) existingKeys[String(data[i][0]).trim()] = i + 1;
-  }
-
-  let updatedCount = 0;
-  
-  DEFAULT_SETTINGS.forEach(item => {
-    const key = item.key;
-    const defaultVal = item.value;
-    
-    // Skip secrets so we don't accidentally overwrite working API keys with [HIDDEN]
-    if (defaultVal === '[HIDDEN]' || defaultVal === '[SECURELY_STORED_IN_PROPS]' || defaultVal === '[NOT_SET]' || defaultVal === '***') {
-        return;
-    }
-    
-    if (existingKeys[key]) {
-      // Overwrite existing
-      const currentVal = String(data[existingKeys[key]-1][1]).trim();
-      if (currentVal !== defaultVal) {
-          sheet.getRange(existingKeys[key], 2).setValue(defaultVal);
-          updatedCount++;
-      }
-    } else {
-      // Append new
-      sheet.appendRow([key, defaultVal]);
-      updatedCount++;
-    }
-  });
-  
-  // Clear Caches
+  const before = sheet.getLastRow();
+  SettingsService.ensureDefaults(sheet);
+  const addedCount = Math.max(0, sheet.getLastRow() - before);
   if (typeof SettingsService !== 'undefined') {
       SettingsService._cache = null;
       CacheService.getScriptCache().remove('tx_v4_app_settings_v4');
   }
-  
-  Utils.log("AUDIT", `Force Update Settings Completed. Updated ${updatedCount} rows.`);
-  return `✅ איפוס ההגדרות הושלם (עודכנו ${updatedCount} ערכים). נא לרענן את הגיליון.`;
+  Utils.log('AUDIT', 'Additive Settings Defaults Completed', { addedCount });
+  return `Settings checked. Added ${addedCount} missing defaults; existing values were preserved.`;
 }
 
 /**
@@ -257,6 +240,7 @@ function forceUpdateSettings() {
  * Runs periodically to keep system healthy
  */
 function hourlyMaintenance() {
+  if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
   TriggersService.ensureTriggersAlive();
   SchemaEnforcerService.enforceAll();
   MaintenanceService.rollUpDailyStats();
@@ -280,6 +264,7 @@ function deleteTriggers() {
 }
 
 function backupSystem() {
+    if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
     // Basic backup implementation - create a copy of the spreadsheet
     try {
         const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -303,6 +288,7 @@ function backupSystem() {
  * Recommended: Add this to a daily trigger at 4 AM.
  */
 function backupFirebaseData() {
+    if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
     try {
         if (!Firebase.isEnabled()) {
             Utils.log("INFO", "Firebase Backup Skipped", "Firebase not enabled");
@@ -819,7 +805,9 @@ const ActionHandlers = {
   // Maintenance (Admin Only)
   'setupSystem': (p, s) => setupSystem(),
   'forceSync': (p, s) => Utils.json({ ok: true, message: forceSync() }),
-  'resetFirebase': (p, s) => Utils.json({ ok: true, message: resetFirebase() }),
+  'resetFirebase': () => Utils.error('Deprecated partial reset blocked. Use the guarded Production Data Reset flow.'),
+  'previewProductionDataReset': (p, s) => Utils.json({ ok: true, data: previewProductionDataReset() }),
+  'executeProductionDataReset': (p, s) => Utils.json(executeProductionDataReset(p)),
   // MISSING-002: Passenger ride history endpoint
   'getPassengerHistory': (p, s, t) => CustomerService.getHistory(p, s, t),
   'getPassengerProfile': (p, s, t) => CustomerService.getProfile(p, s, t),
@@ -1290,6 +1278,7 @@ const ActionHandlers = {
 
 function forceSync() {
     try {
+        if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return '⏸️ System data reset in progress';
         if (!Firebase.isEnabled()) return "❌ Firebase Not Configured (Check URL/Secret)";
         
         // [FIX] Flush and clear cache to ensure we read LATEST data from Sheet
@@ -1377,38 +1366,16 @@ function forceSync() {
 }
 
 function resetFirebase() {
-    try {
-        if (!Firebase.isEnabled()) return "❌ Firebase Not Configured";
-        
-        // 1. Remove core nodes
-        Firebase.remove('active_orders');
-        Firebase.remove('drivers');
-        
-        // 2. Reset Stats to Zeros
-        const resetStats = {
-            ordersToday: 0,
-            completedCount: 0,
-            cancelledCount: 0,
-            totalOrders: 0,
-            totalRevenue: 0,
-            stationCommission: 0,
-            activeCount: 0,
-            activeDriversCount: 0,
-            lastSync: Utils.now()
-        };
-        Firebase.set('dashboard_stats', resetStats);
-        Utils.saveStoredStats(resetStats);
-        
-        Utils.log("AUDIT", "Firebase Reset Executed", { success: true });
-        return "✅ Firebase 'active_orders', 'drivers' and 'stats' cleared. Run forceSync() to rebuild with current data.";
-    } catch (e) {
-        return "❌ Reset Failed: " + e.toString();
-    }
+    return 'Deprecated partial reset blocked. Use the guarded Production Data Reset flow.';
 }
 
 function doPost(e) {
   try {
     if (!e || !e.postData) return Utils.error("No payload");
+
+    if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) {
+      return Utils.error('System data reset is in progress. Retry shortly.', 503);
+    }
     
     const request = JSON.parse(e.postData.contents);
     const settings = SettingsService.getMap(); 
@@ -1545,10 +1512,15 @@ function doPost(e) {
 
     // Login rate limiting (admin login)
     if (action === Actions.LOGIN_ADMIN || action === 'adminLogin') {
-        const maxAttempts = parseInt(settings['LOGIN_MAX_ATTEMPTS']) || CONSTANTS.MAX_LOGIN_ATTEMPTS || 5;
-        const lockoutMinutes = parseInt(settings['LOGIN_LOCKOUT_MINUTES']) || 15;
-        const lockoutSec = lockoutMinutes * 60;
-        if (!RateLimiter.check('login_admin_attempts_global', maxAttempts, lockoutSec)) {
+        const configuredMaxAttempts = Number.parseInt(settings['LOGIN_MAX_ATTEMPTS'], 10);
+        const maxAttempts = Number.isFinite(configuredMaxAttempts) && configuredMaxAttempts > 0
+          ? configuredMaxAttempts
+          : (CONSTANTS.MAX_LOGIN_ATTEMPTS || 5);
+        const configuredLockoutMinutes = Number.parseInt(settings['LOGIN_LOCKOUT_MINUTES'], 10);
+        const lockoutMinutes = Number.isFinite(configuredLockoutMinutes) && configuredLockoutMinutes >= 0
+          ? configuredLockoutMinutes
+          : 15;
+        if (lockoutMinutes > 0 && !RateLimiter.check('login_admin_attempts_global', maxAttempts, lockoutMinutes * 60)) {
             return Utils.error(`Too many login attempts. Please wait ${lockoutMinutes} minutes.`, 429);
         }
     }

@@ -23,6 +23,7 @@
         },
         "drivers": {
             ".read": "auth != null && auth.token.admin === true",
+            ".write": "auth != null && auth.token.admin === true",
             "$driverId": {
                 // Drivers can read their own profile
                 ".read": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)",
@@ -51,6 +52,7 @@
             }
         },
         "notifications": {
+            ".write": "auth != null && auth.token.admin === true",
             "$driverId": {
                 ".read": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)",
                 ".write": "auth != null && auth.token.admin === true"
@@ -65,6 +67,7 @@
             }
         },
         "orders": {
+            ".write": "auth != null && auth.token.admin === true",
             ".indexOn": ["status", "driver_id"],
             "$orderId": {
                 ".read": "auth != null && (auth.token.admin === true || data.child('driver_id').val() === auth.token.driver_id)",
@@ -104,7 +107,14 @@
         "admin_config": {
             ".read": "auth != null && auth.token.admin === true",
             ".write": "auth != null && auth.token.admin === true"
+        },
+        "driver_tokens": {
+            ".read": "auth != null && auth.token.admin === true",
+            ".write": "auth != null && auth.token.admin === true"
+        },
+        "system_test": {
+            ".read": "auth != null && auth.token.admin === true",
+            ".write": "auth != null && auth.token.admin === true"
         }
     }
 }
-

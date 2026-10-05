@@ -105,14 +105,37 @@ const StatsService = {
 
       // Sync to CityDemand sheet for persistence if needed
       try {
-        const sheet = Utils.getSS().getSheetByName(Schema.Sheets.CITY_DEMAND);
-        if (sheet) {
-           sheet.clearContents();
-           sheet.appendRow(Schema.Columns.CityDemand);
-           heatmap.slice(0, 20).forEach(h => {
-             sheet.appendRow([h.city, h.count, 0, h.rate, Utils.now()]);
-           });
+        let sheet = Utils.getSS().getSheetByName(Schema.Sheets.CITY_DEMAND);
+        if (!sheet) sheet = Utils.getSS().insertSheet(Schema.Sheets.CITY_DEMAND);
+        if (sheet.getLastRow() === 0) sheet.getRange(1, 1, 1, Schema.Columns.CityDemand.length).setValues([Schema.Columns.CityDemand]);
+        else Utils.ensureHeaders(Schema.Sheets.CITY_DEMAND, Schema.Columns.CityDemand);
+        const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
+        const col = name => headers.indexOf(Utils.normalizeHeader(name));
+        const cityCol = col('city'), latCol = col('lat'), lngCol = col('lng');
+        const existingCoords = {};
+        if (sheet.getLastRow() > 1) {
+          sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues().forEach(row => {
+            const city = String(row[cityCol] || '').trim();
+            if (city) existingCoords[city] = { lat: latCol > -1 ? row[latCol] : '', lng: lngCol > -1 ? row[lngCol] : '' };
+          });
+          sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).clearContent();
         }
+        const rows = heatmap.slice(0, 20).map(h => {
+          const row = new Array(sheet.getLastColumn()).fill('');
+          row[cityCol] = h.city;
+          if (latCol > -1) row[latCol] = existingCoords[h.city]?.lat || '';
+          if (lngCol > -1) row[lngCol] = existingCoords[h.city]?.lng || '';
+          ['total_orders', 'active_drivers', 'demand_score', 'last_updated'].forEach((field, i) => {
+            const idx = col(field);
+            if (idx < 0) return;
+            if (field === 'total_orders') row[idx] = h.count;
+            else if (field === 'active_drivers') row[idx] = 0;
+            else if (field === 'demand_score') row[idx] = parseFloat(h.rate) || 0;
+            else row[idx] = Utils.now();
+          });
+          return row;
+        });
+        if (rows.length) sheet.getRange(2, 1, rows.length, sheet.getLastColumn()).setValues(rows);
       } catch (ee) {}
 
       return Utils.json({ ok: true, data: heatmap });
@@ -201,26 +224,40 @@ const StatsService = {
 
       sheet.clearContents();
 
-      // Orders column mapping (1-indexed, matching Schema.Columns.Orders):
-      // A=order_id, B=customer_name, C=customer_phone, D=pickup_address,
-      // E=destination_address, F=pickup_datetime, G=price, H=status,
-      // I=driver_id, J=driver_name, K=driver_phone, L=created_at
       const o = Schema.Sheets.ORDERS; // 'Orders'
+      const orderHeaders = ss.getSheetByName(o).getRange(1, 1, 1, ss.getSheetByName(o).getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
+      const colLetter = (name) => {
+        let n = orderHeaders.indexOf(Utils.normalizeHeader(name)) + 1;
+        if (n < 1) throw new Error(`Missing Orders header: ${name}`);
+        let label = '';
+        while (n > 0) {
+          const rem = (n - 1) % 26;
+          label = String.fromCharCode(65 + rem) + label;
+          n = Math.floor((n - 1) / 26);
+        }
+        return label;
+      };
+      const orderId = colLetter('order_id');
+      const status = colLetter('status');
+      const price = colLetter('price');
+      const createdAt = colLetter('created_at');
+      const assignedAt = colLetter('assigned_at');
+      const arrivedAt = colLetter('arrived_at');
       const today = Utilities.formatDate(new Date(), 'Asia/Jerusalem', 'yyyy-MM-dd');
 
       const rows = [
         ['label',             'value'],
-        ['totalOrders',       `=COUNTA(${o}!A2:A)-COUNTBLANK(${o}!A2:A)`],
-        ['completedCount',    `=COUNTIF(${o}!H2:H,"completed")+COUNTIF(${o}!H2:H,"paid")`],
-        ['cancelledCount',    `=COUNTIF(${o}!H2:H,"cancelled")`],
-        ['pending',           `=COUNTIF(${o}!H2:H,"pending")+COUNTIF(${o}!H2:H,"broadcasted")`],
-        ['activeCount',       `=COUNTIF(${o}!H2:H,"assigned")+COUNTIF(${o}!H2:H,"arrived")+COUNTIF(${o}!H2:H,"in_progress")+COUNTIF(${o}!H2:H,"on_route")`],
-        ['waitingApproval',   `=COUNTIF(${o}!H2:H,"waiting_approval")`],
-        ['paid',              `=COUNTIF(${o}!H2:H,"paid")`],
-        ['totalRevenue',      `=SUMPRODUCT(IFERROR(VALUE(REGEXREPLACE(TO_TEXT(${o}!G2:G), "[^0-9.]", "")), 0) * ((${o}!H2:H="completed")+(${o}!H2:H="paid")))`],
-        ['ordersToday',       `=COUNTIFS(${o}!H2:H,"<>cancelled",${o}!L2:L,">=${today}")`],
-        ['revenueToday',      `=SUMPRODUCT(IFERROR(VALUE(REGEXREPLACE(TO_TEXT(${o}!G2:G), "[^0-9.]", "")), 0) * ((${o}!H2:H="completed")+(${o}!H2:H="paid")) * (${o}!L2:L>=DATEVALUE("${today}")))`],
-        ['averagePickupTime', `=IFERROR(AVERAGE(ARRAYFORMULA(IF((${o}!O2:O<>"")*(${o}!N2:N<>""), (${o}!O2:O-${o}!N2:N)*24*60, ""))), 0)`],
+        ['totalOrders',       `=COUNTA(${o}!${orderId}2:${orderId})-COUNTBLANK(${o}!${orderId}2:${orderId})`],
+        ['completedCount',    `=COUNTIF(${o}!${status}2:${status},"completed")+COUNTIF(${o}!${status}2:${status},"paid")`],
+        ['cancelledCount',    `=COUNTIF(${o}!${status}2:${status},"cancelled")`],
+        ['pending',           `=COUNTIF(${o}!${status}2:${status},"pending")+COUNTIF(${o}!${status}2:${status},"broadcasted")`],
+        ['activeCount',       `=COUNTIF(${o}!${status}2:${status},"assigned")+COUNTIF(${o}!${status}2:${status},"arrived")+COUNTIF(${o}!${status}2:${status},"in_progress")+COUNTIF(${o}!${status}2:${status},"on_route")`],
+        ['waitingApproval',   `=COUNTIF(${o}!${status}2:${status},"waiting_approval")`],
+        ['paid',              `=COUNTIF(${o}!${status}2:${status},"paid")`],
+        ['totalRevenue',      `=SUMPRODUCT(IFERROR(VALUE(REGEXREPLACE(TO_TEXT(${o}!${price}2:${price}), "[^0-9.]", "")), 0) * ((${o}!${status}2:${status}="completed")+(${o}!${status}2:${status}="paid")))`],
+        ['ordersToday',       `=COUNTIFS(${o}!${status}2:${status},"<>cancelled",${o}!${createdAt}2:${createdAt},">="&DATEVALUE("${today}"))`],
+        ['revenueToday',      `=SUMPRODUCT(IFERROR(VALUE(REGEXREPLACE(TO_TEXT(${o}!${price}2:${price}), "[^0-9.]", "")), 0) * ((${o}!${status}2:${status}="completed")+(${o}!${status}2:${status}="paid")) * (${o}!${createdAt}2:${createdAt}>=DATEVALUE("${today}")))`],
+        ['averagePickupTime', `=IFERROR(AVERAGE(ARRAYFORMULA(IF((${o}!${arrivedAt}2:${arrivedAt}<>"")*(${o}!${assignedAt}2:${assignedAt}<>""), (${o}!${arrivedAt}2:${arrivedAt}-${o}!${assignedAt}2:${assignedAt})*24*60, ""))), 0)`],
       ];
 
       sheet.getRange(1, 1, rows.length, 2).setValues(rows);

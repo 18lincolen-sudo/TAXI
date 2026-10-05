@@ -2235,6 +2235,7 @@ const OrderService = {
    * to keep the live map and RTDB tidy.
    */
   cleanupOldFirebaseOrders: () => {
+    if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
     if (!Firebase.isEnabled()) return;
     
     const orders = Firebase.get('active_orders');
@@ -2268,6 +2269,7 @@ const OrderService = {
    * Tracks retry count via ScriptProperties to escalate orders that won't recover.
    */
   retryFailedNotifications: () => {
+    if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
     const lock = LockService.getScriptLock();
     try {
       if (!lock.tryLock(CONSTANTS.LOCK_SHORT)) {

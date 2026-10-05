@@ -234,7 +234,7 @@ applyLegacyAliases: (map) => {
       }
       
       // Ensure Headers
-      if (sheet.getLastRow() === 0 || sheet.getRange(1, 1).getValue() !== 'key') {
+      if (sheet.getLastRow() === 0 || Utils.normalizeHeader(sheet.getRange(1, 1).getValue()) !== 'key') {
           if (sheet.getLastRow() > 0) sheet.insertRowBefore(1);
           sheet.getRange(1, 1, 1, 2).setValues([['key', 'value']]).setFontWeight("bold").setBackground("#f3f3f3");
       }
@@ -503,46 +503,18 @@ applyLegacyAliases: (map) => {
   },
 
   /**
-    * Removes ALL existing Settings sheet rows and reinstalls only canonical keys from DEFAULT_SETTINGS.
-    * Preserves real secret values from ScriptProperties for masked keys.
-    * Call from setupSystem for a clean slate.
+    * Legacy compatibility alias. Kept non-destructive so old setup callers
+    * cannot erase user-entered settings or deployment-specific keys.
     */
    resetToDefaults: () => {
      const sheet = Utils.getSS().getSheetByName(Schema.Sheets.SETTINGS);
      if (!sheet) return 0;
-
-     const lock = LockService.getScriptLock();
-     if (!lock.tryLock(30000)) return 0;
-
-     try {
-       const props = PropertiesService.getScriptProperties();
-       const existingProps = props.getProperties();
-
-       sheet.clearContents();
-       sheet.appendRow(['key', 'value']);
-
-       const rows = [];
-       DEFAULT_SETTINGS.forEach(item => {
-         const key = item.key;
-         let val = item.value;
-
-         if ((val === '[HIDDEN]' || val === '[SECURELY_STORED_IN_PROPS]') && existingProps[key]) {
-           val = existingProps[key];
-         }
-         rows.push([key, val]);
-       });
-
-       sheet.getRange(2, 1, rows.length, 2).setValues(rows);
-       sheet.getRange(1, 1, 1, 2).setFontWeight('bold').setBackground('#f3f3f3');
-       sheet.setFrozenRows(1);
-
-       SettingsService._cache = null;
-       CacheService.getScriptCache().remove(SettingsService.SCRIPT_CACHE_KEY);
-
-       Utils.log("AUDIT", "Settings: resetToDefaults reinstalled all canonical keys", { count: rows.length });
-       return rows.length;
-     } finally {
-       lock.releaseLock();
-     }
+     const before = sheet.getLastRow();
+     SettingsService.ensureDefaults(sheet);
+     const added = Math.max(0, sheet.getLastRow() - before);
+     SettingsService._cache = null;
+     CacheService.getScriptCache().remove(SettingsService.SCRIPT_CACHE_KEY);
+     Utils.log('AUDIT', 'Settings: legacy resetToDefaults called as safe ensureDefaults', { added });
+     return added;
    }
 };
