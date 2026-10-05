@@ -226,7 +226,9 @@ export const CustomerOrder: React.FC = () => {
                 setPrice(res.data.price || 0);
                 setDistanceText(res.data.distanceKm ? `${res.data.distanceKm} ק״מ` : '');
                 setDurationText(res.data.duration || '');
+                setPriceError(res.data.fallbackWarning || '');
             } else {
+                setPriceError('');
                 if (!isAuto) setErrorMessage(res.error || 'שגיאה בחישוב מחיר');
             }
         } catch (e) {
@@ -472,7 +474,7 @@ export const CustomerOrder: React.FC = () => {
                                                 name="destinationExactAddress"
                                                 control={control}
                                                 render={({ field }) => (
-                                                    <GooglePlacesAutocomplete label="כתובת מדויקת (רחוב ומספר)" value={field.value || ''} onChange={field.onChange} onSelect={(res) => { field.onChange(res.address); setValue('destLat', res.lat); setValue('destLng', res.lng); }} placeholder="הזן רחוב ומספר..." apiKey={googleMapsApiKey} cityContext={watch('destinationAddress')} required={false} />
+                                                    <GooglePlacesAutocomplete label="כתובת מדויקת (רחוב ומספר)" value={field.value || ''} onChange={field.onChange} onSelect={(res) => { field.onChange(res.address); setValue('destLat', res.lat); setValue('destLng', res.lng); if (res.city) setValue('destinationAddress', res.city); }} placeholder="הזן רחוב ומספר..." apiKey={googleMapsApiKey} cityContext={watch('destinationAddress')} required={false} />
                                                 )}
                                             />
                                         </div>
@@ -624,6 +626,11 @@ export const CustomerOrder: React.FC = () => {
                                             >
                                                 <p className="text-sm font-black uppercase tracking-widest text-amber-600 mb-3">סה״כ לתשלום משוער</p>
                                                 <p className="text-6xl font-black text-slate-900 tracking-tighter mb-5">₪{price + tipAmount}</p>
+                                                {priceError && (
+                                                    <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">
+                                                        {priceError}
+                                                    </div>
+                                                )}
                                                 <div className="flex gap-4 text-sm font-bold text-amber-800/60 justify-center font-mono bg-white/50 py-3 px-6 rounded-full w-fit mx-auto">
                                                     <span>{distanceText || '--'}</span> <span className="opacity-30">|</span> <span>{durationText || '--'}</span>
                                                 </div>

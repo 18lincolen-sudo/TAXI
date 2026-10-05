@@ -15,6 +15,8 @@ import { z } from 'zod';
 
 import { normalizePhone } from '../utils/phone';
 
+const LiveMap = React.lazy(() => import('./LiveMap').then(m => ({ default: m.LiveMap })));
+
 const createOrderSchema = z.object({
     customerName: z.string().min(1, 'חובה להזין שם לקוח'),
     customerPhone: z.string().min(9, 'חובה להזין טלפון').regex(/^05\d-?[\d]{7}$/, 'מספר חייב להתחיל ב-05 (9-12 ספרות)'),
@@ -49,7 +51,7 @@ interface CreateOrderModalProps {
 
 export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onSuccess, googleMapsApiKey = '' }) => {
     const focusTrapRef = useFocusTrap(true);
-    const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+    const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'warning' } | null>(null);
     const [isCalculating, setIsCalculating] = useState(false);
     const [notificationStatus, setNotificationStatus] = useState<'idle' | 'sent' | 'delivered' | 'failed'>('idle');
 
@@ -109,7 +111,10 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
 
             if (res.ok && res.data && res.data.price) {
                 setValue('price', res.data.price);
-                setToast({ message: `המחיר המחושב הוא ${res.data.price} ₪`, type: 'success' });
+                setToast({
+                    message: res.data.fallbackWarning || `המחיר המחושב הוא ${res.data.price} ₪`,
+                    type: res.data.fallbackWarning ? 'warning' : 'success'
+                });
             } else {
                 setToast({ message: 'חישוב מחיר נכשל: ' + (res.error || 'שגיאה בשרת'), type: 'error' });
             }
@@ -148,12 +153,12 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
     return (
         <div className="fixed inset-0 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center z-[100] p-2 sm:p-4 animate-in fade-in" role="dialog" aria-modal="true" aria-labelledby="modal-title">
             <div ref={focusTrapRef} className="bg-white rounded-t-3xl sm:rounded-[2rem] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[94dvh] sm:max-h-[95vh]">
-                <header className="p-8 bg-primary text-white border-b border-primary/10 flex justify-between items-center relative overflow-hidden">
+                <header className="p-8 bg-gradient-to-l from-primary-800 via-primary-700 to-slate-900 text-white border-b border-primary-900/30 flex justify-between items-center relative overflow-hidden">
                     <div className="relative z-10">
                         <h2 id="modal-title" className="text-3xl font-black text-white tracking-tight">הזמנה חדשה</h2>
-                        <p className="text-slate-500 font-bold text-xs uppercase tracking-[0.2em] mt-1">Smart Dispatch Hub</p>
+                        <p className="text-primary-100 font-bold text-xs uppercase tracking-[0.2em] mt-1">Smart Dispatch Hub</p>
                     </div>
-                    <button onClick={onClose} className="bg-white/5 hover:bg-white/10 p-3 rounded-2xl text-slate-400 hover:text-white transition-all relative z-10" aria-label="סגור">
+                    <button onClick={onClose} className="bg-white/10 hover:bg-white/20 p-3 rounded-2xl text-primary-100 hover:text-white transition-all relative z-10" aria-label="סגור">
                         <X size={24} />
                     </button>
                     {/* Header accent */}
@@ -214,6 +219,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                             field.onChange(place.address);
                                             setValue('pickupLat', place.lat);
                                             setValue('pickupLng', place.lng);
+                                            if (place.city) setValue('pickupAddress', place.city);
                                         }}
                                         placeholder="רחוב ומספר (Google)..."
                                         cityContext={watch('pickupAddress')}
@@ -259,6 +265,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                             field.onChange(place.address);
                                             setValue('destLat', place.lat);
                                             setValue('destLng', place.lng);
+                                            if (place.city) setValue('destinationAddress', place.city);
                                         }}
                                         placeholder="רחוב ומספר (Google)..."
                                         cityContext={watch('destinationAddress')}
@@ -267,6 +274,17 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                             />
                         </div>
                     </div>
+
+                    {Number(watch('pickupLat')) && Number(watch('pickupLng')) && Number(watch('destLat')) && Number(watch('destLng')) && (
+                        <div className="h-56 rounded-[1.5rem] overflow-hidden border border-slate-200 shadow-inner">
+                            <React.Suspense fallback={<div className="h-full flex items-center justify-center bg-slate-100 text-slate-500 text-sm font-bold">טוען תצוגת מפה…</div>}>
+                                <LiveMap
+                                    pickup={{ lat: Number(watch('pickupLat')), lng: Number(watch('pickupLng')), address: `${watch('pickupExactAddress')}, ${watch('pickupAddress')}` }}
+                                    destination={{ lat: Number(watch('destLat')), lng: Number(watch('destLng')), address: `${watch('destinationExactAddress')}, ${watch('destinationAddress')}` }}
+                                />
+                            </React.Suspense>
+                        </div>
+                    )}
 
                     {/* Logistics & Pricing */}
                     <div className="space-y-6">

@@ -6,6 +6,52 @@
  */
 
 const PricingService = {
+  _normalizeCity: (value) => String(value || '')
+    .trim()
+    .replace(/[\-–—]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .toLowerCase(),
+
+  // A station-defined fallback fare. It applies in both directions.
+  // The sheet remains empty until the station enters approved prices.
+  _findFixedFare: (originCity, destinationCity) => {
+    const origin = PricingService._normalizeCity(originCity);
+    const destination = PricingService._normalizeCity(destinationCity);
+    if (!origin || !destination) return null;
+
+    const sheet = Utils.getSS().getSheetByName(Schema.Sheets.FIXED_PRICES);
+    if (!sheet || sheet.getLastRow() < 2) return null;
+
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
+    const indexOf = (name) => headers.indexOf(name);
+    const originIndex = indexOf('origin_city');
+    const destinationIndex = indexOf('destination_city');
+    const priceIndex = indexOf('price');
+    if (originIndex < 0 || destinationIndex < 0 || priceIndex < 0) return null;
+
+    const durationIndex = indexOf('duration_minutes');
+    const activeIndex = indexOf('active');
+    const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+    for (const row of rows) {
+      const price = Number(row[priceIndex]);
+      const activeValue = activeIndex < 0 ? '' : String(row[activeIndex] || '').trim();
+      const isActive = !activeValue || /^(true|yes|1|כן)$/i.test(activeValue);
+      if (!isActive || !Number.isFinite(price) || price <= 0) continue;
+
+      const rowOrigin = PricingService._normalizeCity(row[originIndex]);
+      const rowDestination = PricingService._normalizeCity(row[destinationIndex]);
+      if ((rowOrigin === origin && rowDestination === destination) ||
+          (rowOrigin === destination && rowDestination === origin)) {
+        const duration = durationIndex < 0 ? 0 : Number(row[durationIndex]);
+        return {
+          price: Math.round(price),
+          durationMinutes: Number.isFinite(duration) && duration > 0 ? Math.round(duration) : null
+        };
+      }
+    }
+    return null;
+  },
+
   searchAddress: (payload, settings) => {
     const query = String(payload.q || '').trim();
     if (query.length < 2) return Utils.json({ ok: true, data: [] });
@@ -112,11 +158,12 @@ const PricingService = {
     const fullPickup = [pickupAddress, pickupExactAddress].filter(x => x && x.trim()).join(', ');
     const fullDest = [destinationAddress, destinationExactAddress].filter(x => x && x.trim()).join(', ');
     
-    let distanceKm = 5; // Safe fallback distance when routing providers fail
+    let distanceKm = 0;
     let durationStr = "לא ידוע";
     let start = null, end = null;
     let geocodeMethod = "None";
     let routingMethod = "None";
+    let fixedFare = null;
     
     try {
         // Use coordinates if provided
@@ -163,7 +210,7 @@ const PricingService = {
             start.lat, start.lng, end.lat, end.lng, settings
         );
         
-        if (routeResult.success) {
+        if (routeResult.success && !routeResult.estimated && routeResult.provider !== 'Haversine') {
             distanceKm = routeResult.distance_km;
             const minutes = routeResult.duration_minutes;
             durationStr = routeResult.estimated ? 
@@ -171,14 +218,20 @@ const PricingService = {
                 `${minutes} דקות`;
             routingMethod = routeResult.provider;
         } else {
-            Utils.log("WARN", "Route calculation failed", { 
-                error: routeResult.error,
-                provider: routeResult.provider
-            });
-            // Never quote an arbitrary default distance (historically 5 km).
-            // A wrong fare is worse than asking the passenger to retry after a
-            // routing outage; all configured route providers have failed here.
-            return Utils.error("לא ניתן לחשב כרגע את מרחק הנסיעה. נסו שוב בעוד רגע.");
+            fixedFare = PricingService._findFixedFare(pickupAddress, destinationAddress);
+            if (fixedFare) {
+                routingMethod = 'FixedPriceList';
+                durationStr = fixedFare.durationMinutes ? `${fixedFare.durationMinutes} דקות` : 'לפי מחירון התחנה';
+                Utils.log("WARN", "Route unavailable; fixed fare used", {
+                    provider: routeResult.provider || 'none', pickupAddress, destinationAddress, fixedFare
+                });
+            } else {
+                Utils.log("WARN", "Route calculation failed and no fixed fare matched", { 
+                    error: routeResult.error,
+                    provider: routeResult.provider || 'none', pickupAddress, destinationAddress
+                });
+                return Utils.error("לא ניתן לחשב כרגע את מרחק הנסיעה, ואין מחיר קבוע לזוג הערים שנבחר. נסו שוב או עדכנו מחירון תחנה.");
+            }
         }
     }
 
@@ -194,7 +247,7 @@ const PricingService = {
         Utils.log("ERROR", "SUSPECTED TYPO IN BASE_PRICE", { value: basePrice });
     }
 
-    let price = basePrice + (distanceKm * perKm);
+    let price = fixedFare ? fixedFare.price : basePrice + (distanceKm * perKm);
 
     // PEAK HOUR CALCULATION
     // Use pickup datetime if available, otherwise now
@@ -235,9 +288,11 @@ const PricingService = {
     };
 
     let multiplier = 1.0;
-    if (isPeak(settings['PEAK_MORNING_START'], settings['PEAK_MORNING_END'])) multiplier = (settings['PEAK_MORNING_MULTIPLIER'] !== undefined) ? parseFloat(settings['PEAK_MORNING_MULTIPLIER']) : 1.0;
-    else if (isPeak(settings['PEAK_EVENING_START'], settings['PEAK_EVENING_END'])) multiplier = (settings['PEAK_EVENING_MULTIPLIER'] !== undefined) ? parseFloat(settings['PEAK_EVENING_MULTIPLIER']) : 1.0;
-    else if (isPeak(settings['PEAK_NIGHT_START'], settings['PEAK_NIGHT_END'])) multiplier = (settings['PEAK_NIGHT_MULTIPLIER'] !== undefined) ? parseFloat(settings['PEAK_NIGHT_MULTIPLIER']) : 1.0;
+    if (!fixedFare) {
+      if (isPeak(settings['PEAK_MORNING_START'], settings['PEAK_MORNING_END'])) multiplier = (settings['PEAK_MORNING_MULTIPLIER'] !== undefined) ? parseFloat(settings['PEAK_MORNING_MULTIPLIER']) : 1.0;
+      else if (isPeak(settings['PEAK_EVENING_START'], settings['PEAK_EVENING_END'])) multiplier = (settings['PEAK_EVENING_MULTIPLIER'] !== undefined) ? parseFloat(settings['PEAK_EVENING_MULTIPLIER']) : 1.0;
+      else if (isPeak(settings['PEAK_NIGHT_START'], settings['PEAK_NIGHT_END'])) multiplier = (settings['PEAK_NIGHT_MULTIPLIER'] !== undefined) ? parseFloat(settings['PEAK_NIGHT_MULTIPLIER']) : 1.0;
+    }
 
     return Utils.json({
       ok: true,
@@ -245,7 +300,9 @@ const PricingService = {
         price: Math.round(price * multiplier),
         distanceKm: parseFloat(distanceKm.toFixed(1)),
         duration: durationStr,
-        multiplier
+        multiplier,
+        pricingSource: fixedFare ? 'fixed_price_list' : 'route',
+        fallbackWarning: fixedFare ? 'חישוב המסלול אינו זמין. המחיר מוצג לפי מחירון התחנה.' : ''
       }
     });
   }

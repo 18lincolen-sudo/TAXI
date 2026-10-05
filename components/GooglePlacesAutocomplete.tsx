@@ -5,7 +5,7 @@ interface GooglePlacesAutocompleteProps {
     apiKey: string;
     value: string;
     onChange: (value: string) => void;
-    onSelect: (place: { address: string, lat: number, lng: number, city?: string }) => void;
+    onSelect: (place: { address: string, fullAddress: string, lat: number, lng: number, city?: string }) => void;
     placeholder?: string;
     className?: string;
     label?: string;
@@ -122,6 +122,7 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
     };
 
     const handleSelect = (prediction: any) => {
+        // Preserve a usable address if Google cannot return place details.
         setInputValue(prediction.description);
         onChange(prediction.description);
         setIsOpen(false);
@@ -134,15 +135,23 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
                 const result = results[0];
                 const location = result.geometry.location;
 
-                // Extract city/locality
+                // Store only the street and number in this field. The chosen
+                // city remains a separate field and is included in every query.
                 let city = '';
                 const cityComp = result.address_components.find((c: any) =>
                     c.types.includes('locality') || c.types.includes('administrative_area_level_1')
                 );
                 if (cityComp) city = cityComp.long_name;
 
+                const route = result.address_components.find((c: any) => c.types.includes('route'))?.long_name || '';
+                const number = result.address_components.find((c: any) => c.types.includes('street_number'))?.long_name || '';
+                const streetAddress = [route, number].filter(Boolean).join(' ') || prediction.description;
+                setInputValue(streetAddress);
+                onChange(streetAddress);
+
                 onSelect({
-                    address: prediction.description,
+                    address: streetAddress,
+                    fullAddress: result.formatted_address || prediction.description,
                     lat: location.lat(),
                     lng: location.lng(),
                     city
@@ -176,6 +185,7 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
                             onChange(addr);
                             onSelect({
                                 address: addr,
+                                fullAddress: addr,
                                 lat: latitude,
                                 lng: longitude,
                                 city

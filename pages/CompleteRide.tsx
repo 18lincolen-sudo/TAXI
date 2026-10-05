@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { markPaymentCompleted, sendToBackend, getSystemSettings } from '../services/driverApi';
 import { DRIVER_ROUTES } from '../config/routes';
-import { Check, CheckCircle, Loader2, XCircle, Clock, MapPin, DollarSign, Smartphone, CreditCard, ExternalLink, ShieldCheck, Info, Sparkles, Copy } from 'lucide-react';
+import { Check, CheckCircle, Loader2, XCircle, Clock, MapPin, DollarSign, Smartphone, CreditCard, ExternalLink, ShieldCheck, Info, Sparkles, Copy, Navigation, Phone } from 'lucide-react';
 import { Toast } from '../components/Toast';
 import { FinanceSummary } from '../components/complete-ride/FinanceSummary';
 import { PaymentMethodSelector } from '../components/complete-ride/PaymentMethodSelector';
@@ -45,6 +45,7 @@ export const CompleteRide: React.FC = () => {
     const [errorMessage, setErrorMessage] = useState('');
     const [financeData, setFinanceData] = useState<any>(null);
     const [completionData, setCompletionData] = useState<any>(null);
+    const [rideDetails, setRideDetails] = useState<any>(null);
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
     const [paymentMethod, setPaymentMethod] = useState<'bit' | 'paybox' | 'paypal' | null>(null);
     const [systemSettings, setSystemSettings] = useState<any>(null);
@@ -81,6 +82,7 @@ export const CompleteRide: React.FC = () => {
                 // We use 'getOrderStatus' which aligns with backend
                 const res = await sendToBackend<any>('getOrderDetails', { orderId, phone });
                 if (res.ok && res.data) {
+                    setRideDetails(res.data);
                     setOrderStatus(res.data.status?.toLowerCase() || '');
                     if (res.data.status?.toLowerCase() === 'waiting_approval') setStatus('waiting_approval');
 
@@ -222,6 +224,9 @@ export const CompleteRide: React.FC = () => {
                     } else if (updatedOrder.paymentCompleted || updatedOrder.status === 'paid') {
                         setOrderStatus('paid');
                         setStatus('confirming');
+                        void sendToBackend<any>('getOrderDetails', { orderId, phone }).then(details => {
+                            if (details.ok && details.data) setRideDetails(details.data);
+                        });
                     }
                 }
                 });
@@ -250,6 +255,7 @@ export const CompleteRide: React.FC = () => {
                 const response = await sendToBackend<any>('getOrderDetails', { orderId, phone });
                 if (!stopped && response.ok && response.data) {
                     const latest = response.data;
+                    setRideDetails(latest);
                     const latestStatus = String(latest.status || '').toLowerCase();
                     if (latestStatus === 'completed') {
                         setCompletionData(latest);
@@ -288,6 +294,23 @@ export const CompleteRide: React.FC = () => {
             navigator.clipboard.writeText(financeData.paymentPhone);
             setToast({ message: 'מספר הטלפון הועתק! מומלץ להוסיף לאנשי הקשר לפני שליחת התשלום.', type: 'success' });
         }
+    };
+
+    const getWazeLink = () => {
+        const destination = orderStatus === 'in_progress';
+        const lat = destination
+            ? (rideDetails?.destinationLat ?? rideDetails?.destination_lat)
+            : (rideDetails?.pickupLat ?? rideDetails?.pickup_lat);
+        const lng = destination
+            ? (rideDetails?.destinationLng ?? rideDetails?.destination_lng)
+            : (rideDetails?.pickupLng ?? rideDetails?.pickup_lng);
+        const address = destination
+            ? (rideDetails?.destinationExactAddress || rideDetails?.destinationAddress || rideDetails?.destination_address)
+            : (rideDetails?.pickupExactAddress || rideDetails?.pickupAddress || rideDetails?.pickup_address);
+        if (Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) && Number(lat) !== 0 && Number(lng) !== 0) {
+            return `https://waze.com/ul?ll=${encodeURIComponent(`${lat},${lng}`)}&navigate=yes`;
+        }
+        return address ? `https://waze.com/ul?q=${encodeURIComponent(address)}&navigate=yes` : '';
     };
 
     const getPaypalLink = () => {
@@ -346,6 +369,39 @@ export const CompleteRide: React.FC = () => {
 
                 {status === 'confirming' && (
                     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 text-center">
+
+                        {rideDetails && (
+                            <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 text-right shadow-sm" aria-label="פרטי הנסיעה">
+                                <h2 className="mb-3 text-lg font-black text-slate-900">פרטי הנסיעה</h2>
+                                <div className="space-y-3 text-sm">
+                                    <div>
+                                        <p className="text-xs font-bold text-slate-500">איסוף</p>
+                                        <p className="font-bold text-slate-900">{rideDetails.pickupExactAddress || rideDetails.pickupAddress || rideDetails.pickup_address || 'כתובת האיסוף תוצג כאן'}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs font-bold text-slate-500">יעד</p>
+                                        <p className="font-bold text-slate-900">{rideDetails.destinationExactAddress || rideDetails.destinationAddress || rideDetails.destination_address || 'כתובת היעד תוצג כאן'}</p>
+                                    </div>
+                                    {rideDetails.paymentCompleted && (
+                                        <div className="rounded-xl bg-emerald-50 p-3">
+                                            <p className="font-bold text-emerald-950">נוסע: {rideDetails.customerName || rideDetails.customer_name || 'נוסע'}</p>
+                                            {(rideDetails.customerPhone || rideDetails.customer_phone) && (
+                                                <a className="mt-2 inline-flex items-center gap-2 font-bold text-emerald-800 underline" href={`tel:${rideDetails.customerPhone || rideDetails.customer_phone}`}>
+                                                    <Phone size={16} /> התקשר לנוסע
+                                                </a>
+                                            )}
+                                            {(rideDetails.pickupNotes || rideDetails.pickup_notes) && <p className="mt-2">הערות איסוף: {rideDetails.pickupNotes || rideDetails.pickup_notes}</p>}
+                                            {(rideDetails.destinationNotes || rideDetails.destination_notes) && <p className="mt-1">הערות יעד: {rideDetails.destinationNotes || rideDetails.destination_notes}</p>}
+                                        </div>
+                                    )}
+                                    {getWazeLink() && (
+                                        <a href={getWazeLink()} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 font-black text-white hover:bg-blue-800">
+                                            <Navigation size={18} /> ניווט ל{orderStatus === 'in_progress' ? 'יעד' : 'איסוף'} ב־Waze
+                                        </a>
+                                    )}
+                                </div>
+                            </section>
+                        )}
 
                         {/* START RIDE BUTTON - Show if Confirmed or Pending */}
                         {orderStatus === 'assigned' && (

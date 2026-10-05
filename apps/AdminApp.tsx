@@ -26,16 +26,20 @@ export const AdminApp: React.FC = () => {
         return !!token && (!expires || Number(expires) > Date.now());
     };
     const [isAuthenticated, setIsAuthenticated] = useState(hasStoredSession);
-    const [firebaseSessionReady, setFirebaseSessionReady] = useState(() => !hasStoredSession());
+    const [firebaseBootstrapVersion, setFirebaseBootstrapVersion] = useState(0);
+
+    // Fetch the dashboard bundle while the administrator enters credentials.
+    // This removes the lazy-import waterfall after a successful login.
+    useEffect(() => {
+        void import('../pages/AdminDashboard');
+    }, []);
 
     useEffect(() => {
         if (!isAuthenticated) {
-            setFirebaseSessionReady(true);
             return;
         }
 
         let cancelled = false;
-        setFirebaseSessionReady(false);
         const token = localStorage.getItem('taxi_auth_token') || '';
         import('../services/firebaseSession')
             .then(({ initializeFirebaseSession }) => initializeFirebaseSession(token))
@@ -44,7 +48,10 @@ export const AdminApp: React.FC = () => {
             })
             .catch(error => console.warn('[AdminApp] Firebase session bootstrap failed:', error))
             .finally(() => {
-                if (!cancelled) setFirebaseSessionReady(true);
+                if (!cancelled) {
+                    setFirebaseBootstrapVersion(version => version + 1);
+                    window.dispatchEvent(new Event('admin-firebase-bootstrap-complete'));
+                }
             });
 
         return () => { cancelled = true; };
@@ -68,7 +75,6 @@ export const AdminApp: React.FC = () => {
     }, [isAuthenticated]);
 
     const handleLogin = () => {
-        setFirebaseSessionReady(false);
         setIsAuthenticated(true);
     };
     const handleLogout = () => {
@@ -80,7 +86,6 @@ export const AdminApp: React.FC = () => {
 
     const ProtectedRoutes = () => {
         if (!isAuthenticated) return <Navigate to="/" replace />;
-        if (!firebaseSessionReady) return <LoadingSpinner />;
         return <AdminLayout onLogout={handleLogout}><Outlet /></AdminLayout>;
     };
 
@@ -108,7 +113,7 @@ export const AdminApp: React.FC = () => {
                                 </ErrorBoundary>
                             }>
                                 <Route path={ADMIN_ROUTES.dashboardLegacy} element={<Navigate to={ADMIN_ROUTES.dashboard} replace />} />
-                                <Route path={ADMIN_ROUTES.dashboard} element={<AdminDashboard />} />
+                                <Route path={ADMIN_ROUTES.dashboard} element={<AdminDashboard key={firebaseBootstrapVersion} />} />
                                 <Route path={ADMIN_ROUTES.analytics} element={<AdminAnalytics />} />
                                 <Route path={ADMIN_ROUTES.settings} element={<Settings />} />
                                 <Route path={ADMIN_ROUTES.manualAddDriver} element={<ManualDriverAdd />} />

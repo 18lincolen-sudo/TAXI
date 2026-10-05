@@ -124,12 +124,9 @@ export const AdminDashboard: React.FC = () => {
   const [expiryAlerts, setExpiryAlerts] = useState<any[]>([]);
   const [passengerLocations, setPassengerLocations] = useState<Record<string, any>>({});
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' | 'warning' } | null>(null);
-  const [firebaseError, setFirebaseError] = useState<string | null>(() => {
-    const status = getFirebaseInitStatus();
-    return status.status === 'ready' && isDbReady()
-      ? null
-      : status.error || 'שגיאת אתחול Firebase: שירות הנתונים אינו זמין.';
-  });
+  // GAS provides the canonical snapshot. Firebase enriches it with live
+  // updates and must never block the dashboard from opening.
+  const [firebaseError, setFirebaseError] = useState<string | null>(null);
 
   // AI State
   const [aiCommand, setAiCommand] = useState('');
@@ -471,17 +468,19 @@ export const AdminDashboard: React.FC = () => {
     else if (currentHash.includes('publish')) setActiveTab('heatmap');
     else if (currentHash === 'admin/drivers' || currentHash === 'drivers') setActiveTab('drivers');
     
+    // Load the authoritative GAS snapshot immediately. Firebase is optional
+    // here and attaches its live listeners as soon as its session is ready.
+    fetchData(true);
+
     // Verify Firebase initialization before loading listeners
     const fbStatus = getFirebaseInitStatus();
     if (fbStatus.status !== 'ready' || !isDbReady() || !isFirebaseSessionAuthenticated()) {
-      console.error("❌ [AdminDashboard] Firebase initialization failed. Halting Firebase listeners:", fbStatus.error);
-      setFirebaseError(fbStatus.error || 'חיבור Firebase המאומת של מנהל המערכת אינו זמין.');
+      console.warn('[AdminDashboard] Firebase live updates are not ready yet; continuing with GAS snapshot.', fbStatus.error);
+      setFirebaseError(fbStatus.error || 'עדכונים חיים מ־Firebase עדיין מתחברים. נתוני הניהול נטענו מ־GAS.');
       return;
     }
 
     setFirebaseError(null);
-    // Initial Fetch (History + State)
-    fetchData(true);
 
     // Firebase is already part of the admin shell for the system status indicator.
     // Use the same static service module rather than creating a false lazy boundary.
@@ -614,36 +613,18 @@ export const AdminDashboard: React.FC = () => {
         if (typeof unsub === 'function') unsub();
       });
     };
-  }, [fetchData, firebaseError]);
-
-
-
-
-  if (firebaseError) {
-    return (
-      <main className="min-h-screen bg-slate-950 px-4 py-12 text-red-100" dir="rtl" role="alert">
-        <section className="mx-auto flex max-w-2xl items-start gap-4 border border-red-500/50 bg-red-950/70 p-6 shadow-lg">
-          <XCircle className="mt-1 h-7 w-7 shrink-0 text-red-400" />
-          <div>
-            <h1 className="text-xl font-bold text-red-200">שגיאת מערכת — שירות Firebase אינו פעיל</h1>
-            <p className="mt-2 text-sm text-red-200/80">לוח הניהול נעצר כדי למנוע שימוש בשירות Firebase שלא אותחל כראוי.</p>
-            <p className="mt-2 break-words text-xs text-red-300/80">{firebaseError}</p>
-          </div>
-        </section>
-      </main>
-    );
-  }
+  }, [fetchData]);
 
   return (
     <div className="min-h-screen bg-slate-50 relative font-sans selection:bg-indigo-500 selection:text-slate-900" dir="rtl">
       <div className="mx-auto w-full max-w-[1580px] px-4 sm:px-6 lg:px-8 py-4">
         {/* Firebase Initialization System Error Alert */}
         {firebaseError && (
-          <div className="mb-6 bg-red-950/80 border border-red-500/50 rounded-2xl p-4 text-red-200 flex items-center gap-3 shadow-lg" dir="rtl">
-            <XCircle className="w-6 h-6 text-red-400 shrink-0" />
+          <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900 flex items-center gap-3 shadow-sm" dir="rtl">
+            <Clock className="w-6 h-6 text-amber-600 shrink-0" />
             <div className="flex-1">
-              <div className="font-bold text-red-300">שגיאת מערכת — שירות Firebase אינו פעיל</div>
-              <div className="text-xs text-red-300/80 mt-0.5">{firebaseError}</div>
+              <div className="font-bold">עדכונים חיים מתחברים</div>
+              <div className="text-xs text-amber-800 mt-0.5">{firebaseError}</div>
             </div>
           </div>
         )}

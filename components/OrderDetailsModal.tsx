@@ -76,7 +76,10 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ orderId, o
 
             if (res.ok && res.data && res.data.price) {
                 setValue('price', res.data.price);
-                setToast({ message: `המחיר המחושב הוא ${res.data.price} ₪`, type: 'success' });
+                setToast({
+                    message: res.data.fallbackWarning || `המחיר המחושב הוא ${res.data.price} ₪`,
+                    type: res.data.fallbackWarning ? 'warning' : 'success'
+                });
             } else {
                 setToast({ message: 'חישוב מחיר נכשל: ' + (res.error || 'שגיאה בשרת'), type: 'error' });
             }
@@ -394,11 +397,11 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ orderId, o
                                                     onChange={field.onChange}
                                                     onSelect={(place) => {
                                                         field.onChange(place.address);
-                                                        // We don't have lat/lng fields in this form schema but we could add them
+                                                        if (place.city) setValue('pickupAddress', place.city);
                                                     }}
                                                     placeholder="רחוב ומספר (Google)"
                                                     className="text-sm"
-                                                    cityContext={order.pickupAddress}
+                                                    cityContext={watch('pickupAddress')}
                                                 />
                                             )}
                                         />
@@ -448,10 +451,11 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ orderId, o
                                                     onChange={field.onChange}
                                                     onSelect={(place) => {
                                                         field.onChange(place.address);
+                                                        if (place.city) setValue('destinationAddress', place.city);
                                                     }}
                                                     placeholder="רחוב ומספר (Google)"
                                                     className="text-sm"
-                                                    cityContext={order.destinationAddress}
+                                                    cityContext={watch('destinationAddress')}
                                                 />
                                             )}
                                         />

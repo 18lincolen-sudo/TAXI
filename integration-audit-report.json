@@ -1,0 +1,114 @@
+{
+  "startedAt": "2026-10-05T15:26:58.482Z",
+  "finishedAt": "2026-10-05T15:27:17.781Z",
+  "ok": true,
+  "results": [
+    {
+      "name": "env.required",
+      "ok": true,
+      "renderHost": "taxi-jer8.onrender.com",
+      "gasHost": "script.google.com",
+      "firebaseProject": "taxibot-ce8d1"
+    },
+    {
+      "name": "render.health",
+      "ok": true,
+      "status": 200,
+      "sessions": {
+        "dispatcher": {
+          "connected": true,
+          "queueDepth": 0
+        },
+        "driver": {
+          "connected": true,
+          "queueDepth": 0
+        },
+        "passenger": {
+          "connected": true,
+          "queueDepth": 0
+        }
+      }
+    },
+    {
+      "name": "render.status",
+      "ok": true,
+      "status": 200,
+      "connected": true,
+      "roles": {
+        "dispatcher": {
+          "connected": true,
+          "queueDepth": 0,
+          "waitingForQr": false,
+          "hebrewName": "מנהל (ניהול)"
+        },
+        "driver": {
+          "connected": true,
+          "queueDepth": 0,
+          "waitingForQr": false,
+          "hebrewName": "נהג"
+        },
+        "passenger": {
+          "connected": true,
+          "queueDepth": 0,
+          "waitingForQr": false,
+          "hebrewName": "נוסע"
+        }
+      }
+    },
+    {
+      "name": "gas.bridgeConfig",
+      "ok": true,
+      "status": 200,
+      "bridgeMode": "RENDER",
+      "renderHost": "taxi-jer8.onrender.com"
+    },
+    {
+      "name": "gas.publicSettings",
+      "ok": true,
+      "status": 200,
+      "keyCount": 14,
+      "leakedKeys": []
+    },
+    {
+      "name": "firebase.publicRules",
+      "ok": true,
+      "status": 401,
+      "publicReadBlocked": true
+    },
+    {
+      "name": "frontend.pages",
+      "ok": true,
+      "pages": [
+        {
+          "path": "/",
+          "status": 200,
+          "loaded": true,
+          "reloadLoaded": true,
+          "sample": "הצטרפו למהפכת הנסיעות. הזמנת מונית נוחה, בטוחה ומהירה ישר מהוואטסאפ שלך. התחברות כמנויהירשם כנוסע חדש"
+        },
+        {
+          "path": "/admin.html",
+          "status": 200,
+          "loaded": true,
+          "reloadLoaded": true,
+          "sample": "Smart Central AUTHORIZED PERSONNEL ONLY כתובת תשתית (ENDPOINT) מזהה משתמש סיסמת אבטחה כניסה למערכת SYSTEM V1.8.6 // TAXI"
+        },
+        {
+          "path": "/driver.html",
+          "status": 200,
+          "loaded": true,
+          "reloadLoaded": true,
+          "sample": "פורטל נהגים הזדהות מאובטחת באמצעות וואטסאפ או גוגל טלפון נייד שלח קוד אימות בוואטסאפ או לא רשום? לחץ כאן להרשמה מהירה"
+        },
+        {
+          "path": "/passenger.html",
+          "status": 200,
+          "loaded": true,
+          "reloadLoaded": true,
+          "sample": "הצטרפו למהפכת הנסיעות. הזמנת מונית נוחה, בטוחה ומהירה ישר מהוואטסאפ שלך. התחברות כמנויהירשם כנוסע חדש"
+        }
+      ],
+      "consoleErrors": []
+    }
+  ]
+}

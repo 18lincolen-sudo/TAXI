@@ -217,7 +217,9 @@ async function main() {
         const matchesEnv = configuredRenderUrl && renderUrl
           ? configuredRenderUrl.replace(/\/$/, '') === renderUrl.replace(/\/$/, '')
           : false;
-        results.push(configuredRenderUrl && bridgeMode === 'AUTO' && matchesEnv ? ok('gas.bridgeConfig', {
+        // Both AUTO (Render-first with fallback) and RENDER (Render-only) are
+        // supported production modes. A matching Render URL is required either way.
+        results.push(configuredRenderUrl && ['AUTO', 'RENDER'].includes(bridgeMode) && matchesEnv ? ok('gas.bridgeConfig', {
           status: gas.status,
           bridgeMode,
           renderHost: new URL(configuredRenderUrl).host

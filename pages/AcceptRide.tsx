@@ -146,7 +146,11 @@ export const AcceptRide: React.FC = () => {
                 if (!otpSent) {
                     const otpResponse = await requestOTP(normalizePhone(phoneNumber));
                     if (!otpResponse.ok) {
-                        if (otpResponse.error === 'REGISTER_AS_DRIVER' || otpResponse.error === 'DRIVER_NOT_FOUND') {
+                        const otpError = String(otpResponse.error || '');
+                        const registrationRequired =
+                            ['REGISTER_AS_DRIVER', 'DRIVER_NOT_FOUND', 'DRIVER_REGISTRATION_REQUIRED'].includes(otpError) ||
+                            /נהג לא נמצא/.test(otpError);
+                        if (registrationRequired) {
                             setStatus('not_registered');
                         } else {
                             setStatus('consent_required');

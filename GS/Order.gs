@@ -109,9 +109,15 @@ const OrderService = {
         try {
             pricingRes = PricingService.calculate({
                 pickupAddress: payload.pickup_address || payload.pickupAddress,
+                pickupExactAddress: payload.pickup_exact_address || payload.pickupExactAddress || '',
                 destinationAddress: payload.destination_address || payload.destinationAddress,
-                pickupLat: payload.pickup_lat,
-                pickupLng: payload.pickup_lng
+                destinationExactAddress: payload.destination_exact_address || payload.destinationExactAddress || '',
+                pickupLat: payload.pickup_lat || payload.pickupLat,
+                pickupLng: payload.pickup_lng || payload.pickupLng,
+                destLat: payload.destination_lat || payload.destLat,
+                destLng: payload.destination_lng || payload.destLng,
+                pickupDate: payload.pickup_date || payload.pickupDate,
+                pickupTime: payload.pickup_time || payload.pickupTime
             }, settings);
             if (pricingRes?.ok && pricingRes.data?.price > 0) priceVal = pricingRes.data.price;
         } catch (e) { Utils.log("WARN", "Auto-Price Calc Failed", e.toString()); }
@@ -172,6 +178,7 @@ const OrderService = {
       'luggage': payload.luggage || 0,
       'flight_number': Utils.sanitize(payload.flight_number || payload.flightNumber || ''),
       'payment_method': String(payload.payment_method || payload.paymentMethod || 'cash'),
+      'notification_channels': JSON.stringify(OrderService._normalizeNotificationChannels(payload.notification_channels || payload.notificationChannels)),
       'pickup_lat': payload.pickup_lat || payload.pickupLat || '',
       'pickup_lng': payload.pickup_lng || payload.pickupLng || '',
       'destination_lat': payload.destination_lat || payload.destinationLat || payload.destLat || '',
@@ -186,6 +193,25 @@ const OrderService = {
     }
     Utils.log("ERROR", "Order Row Save Failed", { orderId: orderId, row: row });
     return {};
+  },
+
+  _normalizeNotificationChannels: (value) => {
+    const allowed = ['whatsapp', 'telegram'];
+    let requested = value;
+    if (typeof requested === 'string') {
+      try { requested = JSON.parse(requested); } catch (_) { requested = [requested]; }
+    }
+    if (!Array.isArray(requested)) requested = [];
+    const normalized = [...new Set(requested.map(channel => String(channel).toLowerCase().trim()).filter(channel => allowed.includes(channel)))];
+    return normalized.length ? normalized : ['whatsapp', 'telegram'];
+  },
+
+  _getOrderNotificationChannels: (order) => {
+    let channels = order && (order.notification_channels || order.notificationChannels || '');
+    if (typeof channels === 'string') {
+      try { channels = JSON.parse(channels); } catch (_) { channels = []; }
+    }
+    return OrderService._normalizeNotificationChannels(channels);
   },
 
   _executePostCreateActions: (orderId, payload, pickupDate, price, pricingRes, settings) => {
@@ -220,7 +246,8 @@ const OrderService = {
       payloadKeys: Object.keys(payload)
     });
     
-    const notificationRes = NotificationService.sendNewOrder(notificationOrder, settings, payload.notificationChannels);
+    const notificationChannels = OrderService._normalizeNotificationChannels(payload.notificationChannels || payload.notification_channels);
+    const notificationRes = NotificationService.sendNewOrder(notificationOrder, settings, notificationChannels);
 
     // 2. Transition to BROADCASTED
     const broadcastIds = {};
@@ -1003,7 +1030,13 @@ const OrderService = {
                             orderData.customer_phone = orderData.customer_phone || orderData.customerphone || '';
                             orderData.customer_name = orderData.customer_name || orderData.customer_phone || '';
                             
-                            NotificationService.sendDriverArrived(orderData, driverObj, SettingsService.getMap());
+                            const arrivalResult = NotificationService._sendWithRetry(
+                              'sendDriverArrived',
+                              () => NotificationService.sendDriverArrived(orderData, driverObj, SettingsService.getMap()),
+                              3,
+                              400
+                            );
+                            if (!arrivalResult.ok) Utils.log('ERROR', 'Passenger arrival notification failed', { orderId: payload.orderId, error: arrivalResult.error });
                         }
                     }
                 }
@@ -1260,7 +1293,7 @@ const OrderService = {
           
           if (!assignRes || !assignRes.ok) {
               const errDetail = (assignRes && assignRes.error) ? assignRes.error : 'Unknown error';
-              Utils.log("ERROR", "Driver Assignment Notification Failed - REVERTING ORDER", { orderId, error: errDetail });
+              Utils.log("ERROR", "Driver Assignment Notification Failed - QUEUING ORDER RETRY", { orderId, error: errDetail });
               
                // REVERT (Requires NEW LOCK)
                const revertLock = LockService.getScriptLock();
@@ -1273,23 +1306,24 @@ const OrderService = {
                            String(currentOrder.status || '') === String(OrderStatus.ASSIGNED);
 
                        if (stillOurs) {
-                           set('status', OrderStatus.PENDING);
+                           set('status', OrderStatus.NOTIFICATION_FAILED);
                            set('drivername', '');
                            set('driverid', '');
                            set('driverphone', '');
                            SpreadsheetApp.flush();
 
                            if (Firebase.isEnabled()) {
-                               Firebase.update(Utils.getFirebaseOrderPath(orderId), {
-                                   status: OrderStatus.PENDING,
+                               const retrySync = Firebase.update(Utils.getFirebaseOrderPath(orderId), {
+                                   status: OrderStatus.NOTIFICATION_FAILED,
                                    driver_id: null,
                                    driver_name: null,
                                    driver_phone: null,
                                    updated_at: new Date().toISOString()
                                });
+                               if (!retrySync.ok) Firebase.enqueueOrderSync(orderId, 'upsert', retrySync.error);
                            }
                            Utils.clearCache('Orders');
-                           Utils.log("AUDIT", "AssignReverted", { orderId, driverId: driver.driver_id });
+                           Utils.log("AUDIT", "AssignNotificationFailedAndQueued", { orderId, driverId: driver.driver_id });
                        } else {
                            Utils.log("WARN", "AssignRevertSkipped", {
                                orderId,
@@ -1305,7 +1339,7 @@ const OrderService = {
                   try { revertLock.releaseLock(); } catch (e) { /* ignore */ }
               }
               
-              return Utils.error(`שגיאת תקשורת: הנהג לא קיבל את פרטי הנסיעה. ההזמנה הוחזרה למצב המתנה.`);
+              return Utils.error('Driver notification failed. Order queued for retry.');
           }
           
           // 2. Secondary Notifications
@@ -1366,7 +1400,7 @@ const OrderService = {
         customer_phone: order.customer_phone
     };
 
-    NotificationService.sendNewOrder(notificationOrder, settings);
+    NotificationService.sendNewOrder(notificationOrder, settings, OrderService._getOrderNotificationChannels(order));
     
     // Notify old driver if they exist
     if (order.driver_id) {
@@ -1443,7 +1477,7 @@ const OrderService = {
         }
     }
 
-    NotificationService.sendNewOrder(notificationOrder, settings, null, prefix);
+    NotificationService.sendNewOrder(notificationOrder, settings, OrderService._getOrderNotificationChannels(order), prefix);
     return Utils.json({ ok: true });
   },
 
@@ -1812,12 +1846,13 @@ const OrderService = {
       if (targetValue === 'TRUE' && driverObj) {
            // [FIX ISSUE #9] Use retry wrapper so driver gets customer details even if first attempt fails
            try {
-               NotificationService._sendWithRetry(
+               const driverNotice = NotificationService._sendWithRetry(
                    'sendPaymentApproved',
                    () => NotificationService.sendPaymentApproved(order, driverObj, settings),
                    3,
                    400
                );
+               if (!driverNotice.ok) Utils.log('ERROR', 'Driver payment-approved notification failed', { orderId, error: driverNotice.error });
            } catch (e) {
                // Log but don't block - payment is already marked
                Utils.log("ERROR", "Failed to send payment approved notification after retries", { 
@@ -1912,10 +1947,10 @@ const OrderService = {
 
       // Check if already completed
       if (Utils.normalizeStatus(order.status) === OrderStatus.COMPLETED) {
+          const completedDriverId = order.driver_id || order.driverid || '';
           const retryPhone = Utils.normalizePhone(phone);
           const savedPhone = Utils.normalizePhone(order.driver_phone || order.driverphone || '');
           let retryAuthorized = adminSession || (!!retryPhone && retryPhone === savedPhone && driverSession && Utils.compareIds(sessionDriverId, completedDriverId));
-          const completedDriverId = order.driver_id || order.driverid || '';
           if (!retryAuthorized && retryPhone && completedDriverId) {
               const retryDriver = Utils.getDataMap(Schema.Sheets.DRIVERS, 'driver_id').get(String(completedDriverId).trim());
               retryAuthorized = !!retryDriver && Utils.normalizePhone(retryDriver.phone) === retryPhone;
@@ -2172,8 +2207,13 @@ const OrderService = {
            );
            try {
                const ratingToken = RideRatingService.issueToken(orderId);
-               const passengerResult = NotificationService.sendRideCompletedToCustomer(
-                   { ...order, rating_token: ratingToken }, driverObj, settings
+               const passengerResult = NotificationService._sendWithRetry(
+                   'sendRideCompletedToCustomer',
+                   () => NotificationService.sendRideCompletedToCustomer(
+                       { ...order, rating_token: ratingToken }, driverObj, settings
+                   ),
+                   3,
+                   400
                );
                if (passengerResult && passengerResult.ok === false) {
                    Utils.log('ERROR', 'Passenger completion notification failed', { orderId, error: passengerResult.error });
@@ -2360,7 +2400,11 @@ const OrderService = {
               payment_method: order.payment_method || order.paymentMethod || 'cash'
             };
 
-            const result = NotificationService.sendNewOrder(notificationOrder, settings);
+              const result = NotificationService.sendNewOrder(
+                notificationOrder,
+                settings,
+                OrderService._getOrderNotificationChannels(order)
+              );
 
             if (result && result.ok) {
               // Success — clear retry counter

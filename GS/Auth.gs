@@ -35,12 +35,19 @@ function authRateLimitReset(bucket) {
 
 const AuthService = {
   loginAdmin: (payload, settings) => {
+    const email = String(payload.email || '').trim().toLowerCase();
     const input = String(payload.password || '').trim();
-    if (!input) return Utils.error('סיסמה לא סופקה');
+    if (!email || !input) return Utils.error('יש להזין אימייל וסיסמה');
+
+    const configuredEmail = String(settings['ADMIN_EMAIL'] || '').trim().toLowerCase();
+    if (!configuredEmail) {
+      Utils.log('ERROR', 'AuthService: ADMIN_EMAIL missing in settings');
+      return Utils.error('שגיאת תצורה: אימייל מנהל לא מוגדר');
+    }
 
     // Rate-limit by hashed password + IP-ish identifier (best-effort bucket)
     const clientKey = String(payload.clientId || payload._clientId || 'anon');
-    const bucket = 'admin_login_' + clientKey;
+    const bucket = 'admin_login_' + clientKey + '_' + Utilities.base64EncodeWebSafe(email).slice(0, 24);
     const configuredMaxAttempts = Number.parseInt(settings['LOGIN_MAX_ATTEMPTS'], 10);
     const maxAttempts = Number.isFinite(configuredMaxAttempts) && configuredMaxAttempts > 0 ? configuredMaxAttempts : 5;
     if (!authRateLimitPass(bucket, maxAttempts, 300)) {
@@ -50,6 +57,13 @@ const AuthService = {
         error: 'יותר מדי ניסיונות כושלים. אנא נסה שוב בעוד 5 דקות.',
         error_code: 'RATE_LIMITED'
       });
+    }
+
+    // The login form deliberately requires both configured credentials. Keep
+    // the response generic so an attacker cannot enumerate the admin email.
+    if (email !== configuredEmail) {
+      Utils.log('WARN', 'Admin email mismatch', { hasConfiguredEmail: true });
+      return Utils.error('אימות שגוי');
     }
 
     // Read stored password and salt
@@ -105,7 +119,7 @@ const AuthService = {
       // Else, accept password && issue
       const input = String(payload.password || '').trim();
       if (input) {
-        const loginRes = AuthService.loginAdmin({ password: input }, settings);
+        const loginRes = AuthService.loginAdmin({ email: payload.email, password: input }, settings);
         // loginAdmin returns a ContentService output; extract JSON
         try {
           const parsed = JSON.parse(loginRes.getContent());
@@ -252,25 +266,26 @@ const AuthService = {
     if (type === 'driver') {
       const driversMap = Utils.getDataMap(Schema.Sheets.DRIVERS, 'phone', { transformKey: k => Utils.normalizePhone(k) });
       const driver = driversMap.get(phone);
-      
       if (!driver) {
-          // Check if they exist as a customer to provide better feedback
-          const customersMap = Utils.getDataMap(Schema.Sheets.CUSTOMERS, 'customer_phone', { transformKey: k => Utils.normalizePhone(k) });
-          if (customersMap.has(phone)) {
-              return Utils.json({ 
-                  ok: false, 
-                  error: 'REGISTER_AS_DRIVER', 
-                  message: 'אתה רשום כנוסע במערכת. כדי להיכנס כנהג עליך להירשם תחילה בפורטל הנהגים.' 
-              });
-          }
-          return Utils.error('נהג לא נמצא. אנא הירשם תחילה.');
+        return Utils.json({
+          ok: false,
+          error: 'DRIVER_NOT_FOUND',
+          code: 404,
+          message: 'Driver is not registered. Complete registration from the ride invitation.'
+        });
       }
-      
+      if (driver.status === DriverStatus.BLOCKED || driver.status === DriverStatus.DELETED) {
+        return Utils.json({ ok: false, error: 'DRIVER_NOT_ACTIVE', code: 403, message: 'Driver account is blocked.' });
+      }
       if (driver.status !== DriverStatus.ACTIVE) {
-          return Utils.error('חשבון הנהג חסום או ממתין לאישור');
+        return Utils.json({
+          ok: false,
+          error: 'DRIVER_REGISTRATION_REQUIRED',
+          code: 409,
+          message: 'Complete your driver profile from the ride invitation.'
+        });
       }
     }
-
     // [SEC-004 FIX] Use cryptographically secure OTP
     // Uses random bytes with hex encoding for better entropy than hashCode
     const randomBytes = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');

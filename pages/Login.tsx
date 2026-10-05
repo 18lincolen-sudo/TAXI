@@ -80,10 +80,11 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
            setIsLoading(false);
            return;
          }
-         const expiresAt = Date.now() + 1000 * 60 * 60 * 12;
+         const expiresInSeconds = Number(response.data?.expires_in) || 3600;
+         const expiresAt = Date.now() + 1000 * expiresInSeconds;
          dispatch(setAdminLogin({ token, expiresAt }));
          onLogin?.();
-         setTimeout(() => navigate('/admin', { replace: true }), 100);
+         navigate('/dashboard', { replace: true });
        } else {
          setError(response.error || 'התחברות נכשלה');
        }

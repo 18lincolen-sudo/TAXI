@@ -226,7 +226,8 @@ const Schema = {
     GOOGLE_ADS_RAW: 'GoogleAdsRaw',
     CITY_DEMAND: 'CityDemand',
     FIREBASE_SYNC_QUEUE: 'FirebaseSyncQueue',
-    RIDE_RATING_TOKENS: 'RideRatingTokens'
+    RIDE_RATING_TOKENS: 'RideRatingTokens',
+    FIXED_PRICES: 'FixedPrices'
   },
   Columns: {
     Orders: [
@@ -263,7 +264,8 @@ const Schema = {
     GoogleAdsRaw: ['date', 'campaign_name', 'clicks', 'cost', 'conversions'],
     CityDemand: ['city', 'lat', 'lng', 'total_orders', 'active_drivers', 'demand_score', 'last_updated'],
     FirebaseSyncQueue: ['order_id', 'operation', 'queued_at', 'attempts', 'next_attempt_at', 'last_error', 'status', 'entity_type', 'entity_id', 'sync_token'],
-    RideRatingTokens: ['order_id', 'rating_token', 'created_at', 'rated_at']
+    RideRatingTokens: ['order_id', 'rating_token', 'created_at', 'rated_at'],
+    FixedPrices: ['origin_city', 'destination_city', 'price', 'duration_minutes', 'active', 'notes']
   }
 };
 
