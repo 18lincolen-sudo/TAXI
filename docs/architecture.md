@@ -251,7 +251,7 @@ sequenceDiagram
 |---------|---------------|--------------|
 | Admin / Driver / Passenger web | Netlify (`netlify.toml`) | `npm run build` → Netlify auto-deploy on push to `main` |
 | GAS backend | Google Apps Script | `clasp push` from `GS/` |
-| WhatsApp Bridge | Render (`bridge/render.yaml`) | Push to `main` → Render auto-deploy |
+| WhatsApp Bridge | Render (`render.yaml`) | Push to `main` → Render auto-deploy |
 | Android APK | Capacitor (`android/`) | `npx cap sync android && gradlew assembleRelease` |
 | iOS build | Capacitor (`ios/`) | Xcode (manual) |
 

@@ -26,7 +26,7 @@ export const Settings: React.FC = () => {
   // Auto-refresh bridge status every 60 seconds so the page always shows
   // up-to-date connection state (helps catch Render cold-starts early).
   // Render's free tier sleeps after 15 min of inactivity – the keep-alive
-  // cron in bridge/render.yaml pings every 10 min, so 60s polling is plenty.
+  // self-ping in bridge/multi-bot.js runs every 9 min, so 60s polling is plenty.
   const [autoRefreshEnabled, setAutoRefreshEnabled] = useState(true);
   const [lastChecked, setLastChecked] = useState<Date | null>(null);
   const [isWakingUp, setIsWakingUp] = useState(false);
@@ -374,7 +374,7 @@ export const Settings: React.FC = () => {
             </div>
             <p className="text-[10px] text-slate-500 leading-relaxed">
               💡 <b>טיפ:</b> שרת Render בתוכנית החינמית נרדם אחרי 15 דקות ללא פעילות.
-              שרת ה-keep-alive ב-<code className="bg-slate-100 px-1 rounded">bridge/render.yaml</code> שולח ping כל 10 דקות.
+              שרת ה-keep-alive ב-<code className="bg-slate-100 px-1 rounded">bridge/multi-bot.js</code> שולח ping כל 10 דקות.
               אם הסטטוס מציג "לא מגיב" – לחץ <b>הער שרת</b> והמתן עד 60 שניות.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

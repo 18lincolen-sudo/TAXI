@@ -71,7 +71,7 @@ flowchart TB
     SHEETS[(Google Sheets)]
     FIRE[(Firebase Realtime Database)]
     AI[Gemini API via GAS proxy]
-    RENDER[Render Node.js bridge\nbridge/render.yaml]
+    RENDER[Render Node.js bridge\nrender.yaml]
     MONGO[(MongoDB Atlas\nconfigured with MONGODB_URI)]
     WA[WhatsApp via Baileys]
     TG[Telegram Bot API]
@@ -308,7 +308,7 @@ npm run bridge:multi
 - Vite creates separate build outputs for passenger, driver, and admin modes.
 - `netlify.toml` builds one target into `dist`; set `NETLIFY_APP_TARGET=driver` or `passenger` on those Netlify sites. `admenachem-il` defaults to admin.
 - Missing files under `/assets/` return 404 instead of the SPA HTML; HTML/service worker assets are revalidated and Vite retries a stale dynamic import with one page reload.
-- `bridge/render.yaml` defines a Render web service for `bridge/multi-bot.js`.
+- `render.yaml` defines the Render web service for `bridge/multi-bot.js`.
 - MongoDB persistence requires `MONGODB_URI`; without it the bridge uses its local session directory.
 - WhatsApp messages go from GAS to the bridge. GAS sends Telegram notifications directly to the Telegram Bot API.
 - These configuration files do not confirm remote deployment, configured secrets, or live service availability.

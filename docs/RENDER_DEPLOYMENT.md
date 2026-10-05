@@ -29,10 +29,11 @@
 
 ## 2. Push the Bridge to GitHub
 
-The `bridge/` directory is part of the TAXIWORK monorepo. Render will read `bridge/render.yaml` automatically.
+The `bridge/` directory is part of the TAXIWORK monorepo. The repository-root
+`render.yaml` is the single Render Blueprint and sets `rootDir: bridge`.
 
 ```bash
-git add bridge/
+git add render.yaml bridge/
 git commit -m "chore(bridge): ready for Render deploy"
 git push origin main
 ```
@@ -48,9 +49,8 @@ git push origin main
 1. Open [https://dashboard.render.com](https://dashboard.render.com)
 2. **New +** → **Blueprint** (uses `render.yaml`)
 3. Connect to the TAXIWORK GitHub repo
-4. Render reads `bridge/render.yaml` and proposes two services:
-   - `whatsapp-taxi-bridge` (web)
-   - `keep-alive-ping` (cron)
+4. Render reads the repository-root `render.yaml` and proposes the
+   `whatsapp-taxi-bridge` web service.
 5. Click **Apply** to provision
 
 ### 3.2 Set the Environment Variables
@@ -64,7 +64,7 @@ In the **whatsapp-taxi-bridge** service → **Environment** tab, set:
 | `MONGODB_URI` | *(your connection string from step 1)* | **Required for session persistence** |
 | `BRIDGE_API_KEY` | *(generate a strong random key)* | e.g. `txBridge_aB3xY9zK...` (32+ chars) |
 | `GAS_SCRIPT_URL` | *(your GAS Web App URL)* | The same one used in `VITE_WEBAPP_URL` |
-| `CORS_ORIGINS` | `*` | Or your Netlify domain for stricter CORS |
+| `CORS_ORIGINS` | `https://taxi-pro-il.netlify.app,https://taxipro-il.netlify.app,https://admenachem-il.netlify.app` | The three production web apps |
 | `RENDER_URL` | `https://whatsapp-taxi-bridge.onrender.com` | The URL Render assigned you (use the real one) |
 
 Generate a strong key with:

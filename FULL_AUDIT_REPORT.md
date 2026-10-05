@@ -659,7 +659,7 @@ const target = process.env.CAPACITOR_TARGET || process.env.VITE_APP_TARGET || 'p
 ---
 
 ### CFG-007 🟢 נמוך | render.yaml - plan: free
-**קובץ:** `bridge/render.yaml` (שורה 6)  
+**קובץ:** `render.yaml` (שורה 6)
 **תיאור:** `plan: free` - Render Free Tier מוגבל (500 דקות בחודש, sleep after 15 min). יכול להסביר בעיות זמינות.
 
 ---
