@@ -132,7 +132,8 @@ export const AcceptRide: React.FC = () => {
             return;
         }
 
-        if (!localStorage.getItem('taxi_driver_token')) {
+        let driverSessionToken = localStorage.getItem('taxi_driver_token') || '';
+        if (!driverSessionToken) {
             if (identityType !== 'phone') {
                 setIdentityType('phone');
                 setPhoneNumber(phoneNumber || localStorage.getItem('driver_phone') || '');
@@ -165,6 +166,7 @@ export const AcceptRide: React.FC = () => {
                     return;
                 }
                 localStorage.setItem('taxi_driver_token', verification.data.token);
+                driverSessionToken = verification.data.token;
                 if (verification.data.driverId || verification.data.driver_id) {
                     localStorage.setItem('taxi_driver_id', verification.data.driverId || verification.data.driver_id);
                 }
@@ -191,7 +193,7 @@ export const AcceptRide: React.FC = () => {
                 // Phone Flow - use normalized phone
                 const normalizedPhone = normalizePhone(phoneNumber);
                 console.log('[AcceptRide] Phone flow:', { orderId, phoneSuffix: normalizedPhone.slice(-4) });
-                res = await acceptRideByPhone({ orderId: orderId!, phone: normalizedPhone });
+                res = await acceptRideByPhone({ orderId: orderId!, phone: normalizedPhone }, driverSessionToken);
                 console.log('[AcceptRide] Response:', { ok: res.ok, errorCode: res.error_code });
 
                 if (res.ok) {

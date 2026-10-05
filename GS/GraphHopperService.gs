@@ -524,7 +524,9 @@ const GraphHopperService = {
     try {
       const distance = Utils.calculateDistance(startLat, startLng, endLat, endLng);
 
-      if (distance === Infinity || distance === 0) {
+      // A zero distance is valid when pickup and destination share coordinates;
+      // the pricing service will then charge the configured base fare.
+      if (!Number.isFinite(distance) || distance < 0) {
         return { success: false, provider: 'Haversine', error: 'Invalid distance calculation' };
       }
 

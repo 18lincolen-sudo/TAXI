@@ -247,10 +247,12 @@ const DriverService = {
     const regRes = JSON.parse(DriverService.register(payload, DriverStatus.ACTIVE).getContent());
     
     let driverObj = null;
+    let wasAlreadyRegistered = false;
 
     if (regRes.ok) {
         driverObj = regRes.data;
     } else if (regRes.error === 'DRIVER_ALREADY_REGISTERED' || regRes.error === 'Driver already registered') {
+      wasAlreadyRegistered = true;
       const digits = Utils.normalizePhone(payload.phone);
       driverObj = Utils.getData('Drivers', true).find(driver =>
         Utils.normalizePhone(driver.phone) === digits
@@ -263,7 +265,54 @@ const DriverService = {
 
     // Guard: Check if soft deleted or blocked
     if (driverObj.status === DriverStatus.DELETED || driverObj.status === DriverStatus.BLOCKED) {
-        return Utils.json({ ok: false, error: 'DRIVER_NOT_ACTIVE' });
+      return Utils.json({ ok: false, error: 'DRIVER_NOT_ACTIVE' });
+    }
+
+    // The invitation flow also serves existing drivers who need to complete or
+    // refresh their profile. Persist the submitted driver details and activate
+    // eligible existing accounts before assigning this ride. Keep the current
+    // session secret so other signed-in devices are not unexpectedly logged out.
+    if (wasAlreadyRegistered) {
+      const updated = Utils.withLock(15000, () => {
+        const sheet = Utils.getSS().getSheetByName('Drivers');
+        if (!sheet) return false;
+        const rows = sheet.getDataRange().getValues();
+        const headers = rows[0].map(Utils.normalizeHeader);
+        const idIdx = headers.indexOf('driver_id');
+        const phoneIdx = headers.indexOf('phone');
+        if (phoneIdx < 0) return false;
+        const rowIndex = rows.findIndex((row, index) => index > 0 &&
+          Utils.normalizePhone(row[phoneIdx]) === Utils.normalizePhone(payload.phone));
+        if (rowIndex < 1 || idIdx < 0) return false;
+
+        const sheetRow = rowIndex + 1;
+        const submitted = {
+          driver_name: payload.driver_name || payload.driverName,
+          service_area: payload.service_area || payload.serviceArea,
+          license_number: payload.license_number || payload.licenseNumber,
+          taxi_plate_number: payload.taxi_plate_number || payload.taxiPlateNumber
+        };
+        Object.keys(submitted).forEach(field => {
+          const col = headers.indexOf(field);
+          const value = submitted[field];
+          if (col >= 0 && value !== undefined && value !== null && String(value).trim()) {
+            sheet.getRange(sheetRow, col + 1).setValue(Utils.sanitize(String(value).trim()));
+          }
+        });
+        const statusCol = headers.indexOf('status');
+        if (statusCol >= 0) sheet.getRange(sheetRow, statusCol + 1).setValue(DriverStatus.ACTIVE);
+        const secretCol = headers.indexOf('session_secret');
+        if (secretCol >= 0 && (!rows[rowIndex][secretCol] || rows[rowIndex][secretCol] === '[HIDDEN]')) {
+          sheet.getRange(sheetRow, secretCol + 1).setValue(Utils.generateSalt(16));
+        }
+        const updatedAtCol = headers.indexOf('updated_at');
+        if (updatedAtCol >= 0) sheet.getRange(sheetRow, updatedAtCol + 1).setValue(Utils.now());
+        SpreadsheetApp.flush();
+        Utils.clearCache('Drivers');
+        Utils.syncFirebaseRow(sheet, sheetRow);
+        return true;
+      });
+      if (!updated) return Utils.json({ ok: false, error: 'DRIVER_PROFILE_UPDATE_FAILED' });
     }
 
     // Re-read persisted driver data before granting active status or assigning.

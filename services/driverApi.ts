@@ -68,11 +68,11 @@ export const driverApi = {
   /**
    * Accept an available ride
    */
-  acceptRide: (payload: AcceptRidePayload): Promise<ApiResponse<any>> => {
-    // WhatsApp phone-link acceptance is supported without a portal session.
-    // GAS verifies both the driver's phone and the ride assignment.
-    const token = getDriverToken(false);
-    if (!token) console.info('[driverApi.acceptRide] Using verified phone-link flow (no saved portal session).');
+  acceptRide: (payload: AcceptRidePayload, verifiedToken?: string): Promise<ApiResponse<any>> => {
+    // The backend requires a valid driver session. Prefer the token returned by
+    // OTP verification in this acceptance attempt over potentially stale storage.
+    const token = verifiedToken || getDriverToken(false);
+    if (!token) console.warn('[driverApi.acceptRide] Missing authenticated driver session.');
     const normalizedPhone = payload.phone.replace(/\D/g, '');
     console.log('[driverApi.acceptRide] Sending:', {
       orderId: payload.orderId,

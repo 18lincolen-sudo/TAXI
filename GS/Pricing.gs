@@ -175,7 +175,10 @@ const PricingService = {
                 error: routeResult.error,
                 provider: routeResult.provider
             });
-            // Keep default fallback values
+            // Never quote an arbitrary default distance (historically 5 km).
+            // A wrong fare is worse than asking the passenger to retry after a
+            // routing outage; all configured route providers have failed here.
+            return Utils.error("לא ניתן לחשב כרגע את מרחק הנסיעה. נסו שוב בעוד רגע.");
         }
     }
 

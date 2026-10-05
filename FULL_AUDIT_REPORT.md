@@ -119,12 +119,6 @@ Object.keys(settings).forEach(k => { if (!SENSITIVE.includes(k)) sanitized[k] = 
 
 ---
 
-### SEC-009 🟠 גבוהה | Netlify proxy ללא אימות
-**תיאור:** ה-proxy function ב-Netlify מנתב בקשות ל-GAS Script URL ללא כל אימות (API key, rate limiting).
-**השפעה:** כל מי שמכיר את כתובת ה-proxy יכול לשלוח בקשות ל-GAS.
-
----
-
 ### SEC-010 🟠 גבוהה | resetPassengerPassword חושף אורך הסיסמה
 **קובץ:** `GS/Auth.gs` (שורות 570, 593)  
 **תיאור:** הלוג ב-`AUDIT` לא חושף את הסיסמה עצמה, אבל הפונקציה שולחת את הסיסמה הזמנית ב-WhatsApp - אין אישור שהמספר שייך לנוסע.
@@ -764,36 +758,35 @@ async function getMongoDb() {
 | 12 | SYNC-002 | Firebase listeners ללא reconnect | `services/firebase.ts` |
 | 13 | BUG-012 | Bridge success masking failure | `bridge/multi-bot.js:978` |
 
-## 🟠 גבוה — לתיקון מהיר (26 בעיות)
+## 🟠 גבוה — לתיקון מהיר (25 בעיות)
 
 | # | ID | תיאור | קובץ |
 |---|-----|-------|------|
 | 14 | SEC-006 | Bridge API Key ב-URL | `bridge/multi-bot.js:857-859` |
 | 15 | SEC-007 | API Key ב-query string proxy | `services/api.ts:343-344` |
 | 16 | SEC-008 | GAS Settings חושף סודות | `GS/FirebaseService.gs:146-151` |
-| 17 | SEC-009 | Netlify proxy ללא אימות | `netlify/functions/proxy.js` |
-| 18 | SEC-010 | resetPassengerPassword - אין אימות | `GS/Auth.gs:570,593` |
-| 19 | BUG-005 | idempotencyKey לא בשימוש | `pages/CustomerOrder.tsx:231` |
-| 20 | BUG-006 | markPaymentCompleted חסר טוקן | `services/driverApi.ts:122-125` |
-| 21 | BUG-008 | GAS פולינג לא מפסיק | `pages/DriverPortal.tsx:93-130` |
-| 22 | BUG-009 | price <= 0 בלי הסבר | `pages/CustomerOrder.tsx:612` |
-| 23 | BUG-010 | חישוב מחיר לא מדויק | `GS/Pricing.gs`, `GS/Order.gs:108` |
-| 24 | BUG-011 | Phone comparison לא עקבי | `GS/Order.gs:339,370-390` |
-| 25 | SYNC-003 | Two sources of truth | `GS/FirebaseService.gs` |
-| 26 | SYNC-005 | Phone comparison לא אחיד | `GS/Order.gs:339,717-727` |
-| 27 | PERF-001 | Re-render קטסטרופלי | `apps/DriverApp.tsx:47` |
-| 28 | PERF-002 | AbortController חסר | `pages/CustomerOrder.tsx:143-172` |
-| 29 | UX-001 | אין feedback על שליחת WhatsApp | `components/CreateOrderModal.tsx` |
-| 30 | UX-002 | Bridge offline - אין Badge | `components/ServerStatusWidget.tsx` |
-| 31 | CFG-002 | capacitor.config.ts webDir | `capacitor.config.ts` |
-| 32 | CFG-003 | tsconfig noUnusedLocals | `tsconfig.json` |
-| 33 | BRD-002 | Queue concurrency | `bridge/multi-bot.js:723-767` |
-| 34 | BRD-003 | validateJID חלש | `bridge/multi-bot.js:716-721` |
-| 35 | BUG-014 | Race condition acceptRide | `services/driverApi.ts:73-79` |
-| 36 | BUG-015 | stale closure useEffect | `pages/CustomerOrder.tsx:145-174` |
-| 37 | BUG-016 | Smart Assign - נסיעה פעילה | `pages/AdminDashboard.tsx:234-300` |
-| 38 | BUG-017 | camelCase/snake_case | `services/api.ts` + `GS/Order.gs` |
-| 39 | BUG-018 | Firebase PII masking בעייתי | `GS/FirebaseService.gs:79-100` |
+| 17 | SEC-010 | resetPassengerPassword - אין אימות | `GS/Auth.gs:570,593` |
+| 18 | BUG-005 | idempotencyKey לא בשימוש | `pages/CustomerOrder.tsx:231` |
+| 19 | BUG-006 | markPaymentCompleted חסר טוקן | `services/driverApi.ts:122-125` |
+| 20 | BUG-008 | GAS פולינג לא מפסיק | `pages/DriverPortal.tsx:93-130` |
+| 21 | BUG-009 | price <= 0 בלי הסבר | `pages/CustomerOrder.tsx:612` |
+| 22 | BUG-010 | חישוב מחיר לא מדויק | `GS/Pricing.gs`, `GS/Order.gs:108` |
+| 23 | BUG-011 | Phone comparison לא עקבי | `GS/Order.gs:339,370-390` |
+| 24 | SYNC-003 | Two sources of truth | `GS/FirebaseService.gs` |
+| 25 | SYNC-005 | Phone comparison לא אחיד | `GS/Order.gs:339,717-727` |
+| 26 | PERF-001 | Re-render קטסטרופלי | `apps/DriverApp.tsx:47` |
+| 27 | PERF-002 | AbortController חסר | `pages/CustomerOrder.tsx:143-172` |
+| 28 | UX-001 | אין feedback על שליחת WhatsApp | `components/CreateOrderModal.tsx` |
+| 29 | UX-002 | Bridge offline - אין Badge | `components/ServerStatusWidget.tsx` |
+| 30 | CFG-002 | capacitor.config.ts webDir | `capacitor.config.ts` |
+| 31 | CFG-003 | tsconfig noUnusedLocals | `tsconfig.json` |
+| 32 | BRD-002 | Queue concurrency | `bridge/multi-bot.js:723-767` |
+| 33 | BRD-003 | validateJID חלש | `bridge/multi-bot.js:716-721` |
+| 34 | BUG-014 | Race condition acceptRide | `services/driverApi.ts:73-79` |
+| 35 | BUG-015 | stale closure useEffect | `pages/CustomerOrder.tsx:145-174` |
+| 36 | BUG-016 | Smart Assign - נסיעה פעילה | `pages/AdminDashboard.tsx:234-300` |
+| 37 | BUG-017 | camelCase/snake_case | `services/api.ts` + `GS/Order.gs` |
+| 38 | BUG-018 | Firebase PII masking בעייתי | `GS/FirebaseService.gs:79-100` |
 
 ## 🟡 בינוני (33 בעיות)
 
@@ -885,9 +878,8 @@ async function getMongoDb() {
 - העבר LockService release לאחרי כל ההתראות
 - הוסף reconnect mechanism ל-Firebase listeners
 
-### 2. תיקונים מהירים (26 גבוה)
+### 2. תיקונים מהירים (25 גבוה)
 - Bridge API Key: העבר מ-URL ל-headers בלבד
-- הוסף API key validation ל-Netlify proxy
 - תקן את idempotencyKey להישלח ל-GAS
 - הוסף AbortController לחישובי מחיר
 - הוסף Badge ל-WhatsApp offline status
