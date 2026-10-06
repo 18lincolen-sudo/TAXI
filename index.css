@@ -132,59 +132,28 @@
 
 /* Base Styles */
 @layer base {
-  :root {
-    --color-primary: 37 99 235;
-    --color-primary-light: 96 165 250;
-    --color-primary-dark: 29 78 216;
-    --color-accent: 37 99 235;
-    --color-surface: 255 255 255;
-    --color-surface-soft: 248 250 252;
-    --radius-card: 1.5rem;
-    --radius-button: 0.875rem;
+  .bg-midnight {
+    background-color: var(--tp-midnight-900);
+  }
 
-    /* Pixel Premium Palette */
-    --brand-primary: #1E40AF;
-    --brand-accent: #2563EB;
-    --brand-yellow: #3B82F6;
-    --color-surface: #F8FAFC;
-    --color-surface-soft: #FFFFFF;
-    --color-text-primary: #0F172A;
-    --color-text-secondary: #475569;
-    --brand-surface-light: #FFFFFF;
-    --brand-surface-dark: #0F172A;
-    --brand-panel: #E2E8F0;
-    --brand-panel-dark: #1E293B;
-    --brand-border-light: #E2E8F0;
-    --brand-border-dark: #334155;
+  .bg-midnight-950 {
+    background-color: var(--tp-midnight-950);
+  }
 
-    /* Semantic Colors */
-    --success: #10B981;
-    --warning: #F59E0B;
-    --danger: #EF4444;
-    --info: #3B82F6;
+  .bg-midnight-900 {
+    background-color: var(--tp-midnight-900);
+  }
 
-    /* Role Based Themes (New) */
-    --theme-customer-bg: #F8FAFC;
-    --theme-customer-accent: #2563EB;
-    --theme-driver-bg: #0F172A;
-    --theme-driver-accent: #3B82F6;
-    --theme-admin-bg: #0F172A;
-    --theme-admin-accent: #6366F1;
+  .bg-midnight-800 {
+    background-color: var(--tp-midnight-800);
+  }
 
-    /* Unified Driver Portal Colors - Professional Minimalism */
-    --modal-background: #FFFFFF;
-    --modal-border: #E2E8F0;
-    --modal-shadow: rgba(0, 0, 0, 0.1);
-    --card-background: #FFFFFF;
-    --card-border: #E2E8F0;
-    --card-hover-border: #0EA5E9;
-    --card-shadow-hover: rgba(14, 165, 233, 0.1);
-    --text-card-dark: #0F172A;
-    --text-card-secondary: #64748B;
-    --primary-action: #2563EB;
-    --primary-action-hover: #1D4ED8;
-    --accent-gold: #3B82F6;
-    --surface-light: #F8FAFC;
+  .bg-midnight-700 {
+    background-color: var(--tp-midnight-700);
+  }
+
+  .bg-midnight-600 {
+    background-color: var(--tp-midnight-600);
   }
 
   /* Bento & Slide-over Animation Keyframes */
@@ -892,6 +861,59 @@
 
 /* TAXIPRO Design System */
 :root {
+  --color-primary: 37 99 235;
+  --color-primary-light: 96 165 250;
+  --color-primary-dark: 29 78 216;
+  --color-accent: 37 99 235;
+  --color-surface: 255 255 255;
+  --color-surface-soft: 248 250 252;
+  --radius-card: 1.5rem;
+  --radius-button: 0.875rem;
+
+  /* Pixel Premium Palette */
+  --brand-primary: #1E40AF;
+  --brand-accent: #2563EB;
+  --brand-yellow: #3B82F6;
+  --color-surface: #F8FAFC;
+  --color-surface-soft: #FFFFFF;
+  --color-text-primary: #0F172A;
+  --color-text-secondary: #475569;
+  --brand-surface-light: #FFFFFF;
+  --brand-surface-dark: #0F172A;
+  --brand-panel: #E2E8F0;
+  --brand-panel-dark: #1E293B;
+  --brand-border-light: #E2E8F0;
+  --brand-border-dark: #334155;
+
+  /* Semantic Colors */
+  --success: #10B981;
+  --warning: #F59E0B;
+  --danger: #EF4444;
+  --info: #3B82F6;
+
+  /* Role Based Themes */
+  --theme-customer-bg: #F8FAFC;
+  --theme-customer-accent: #2563EB;
+  --theme-driver-bg: #0F172A;
+  --theme-driver-accent: #3B82F6;
+  --theme-admin-bg: #0F172A;
+  --theme-admin-accent: #6366F1;
+
+  /* Unified Driver Portal Colors */
+  --modal-background: #FFFFFF;
+  --modal-border: #E2E8F0;
+  --modal-shadow: rgba(0, 0, 0, 0.1);
+  --card-background: #FFFFFF;
+  --card-border: #E2E8F0;
+  --card-hover-border: #0EA5E9;
+  --card-shadow-hover: rgba(14, 165, 233, 0.1);
+  --text-card-dark: #0F172A;
+  --text-card-secondary: #64748B;
+  --primary-action: #2563EB;
+  --primary-action-hover: #1D4ED8;
+  --accent-gold: #3B82F6;
+  --surface-light: #F8FAFC;
+
   --tp-midnight-950: #070d18;
   --tp-midnight-900: #0b1220;
   --tp-midnight-800: #111a2b;
@@ -949,7 +971,6 @@
   --tp-space-10: 40px;
   --tp-space-12: 48px;
   --tp-space-16: 64px;
-
   --tp-radius-sm: 6px;
   --tp-radius-md: 8px;
   --tp-radius-lg: 12px;
@@ -960,7 +981,7 @@
   --tp-duration-normal: 200ms;
   --tp-duration-slow: 300ms;
 }
-
+/* Midnight design-token classes (Tailwind utilities) */
 .app-shell,
 .app-shell-passenger {
   --tp-page-bg: var(--tp-light-bg);

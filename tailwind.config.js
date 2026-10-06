@@ -58,6 +58,7 @@ export default {
                 },
                 // Midnight - Dark theme base
                 midnight: {
+                    DEFAULT: '#0B1220',
                     950: '#070D18',
                     900: '#0B1220',
                     800: '#111A2B',
