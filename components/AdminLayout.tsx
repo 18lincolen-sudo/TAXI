@@ -49,7 +49,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout }) 
     <>
       <div className="p-5 border-b border-white/10">
         <Link
-          to="/admin"
+          to="/dashboard"
           className="flex items-center gap-3"
           onClick={() => setIsMobileMenuOpen(false)}
         >
@@ -66,7 +66,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout }) 
       </div>
 
       <nav aria-label="ניווט ראשי" className="flex-1 px-3 py-6 space-y-1 overflow-y-auto">
-        <NavItem to="/admin" icon={LayoutDashboard} label="לוח בקרה" />
+        <NavItem to="/dashboard" icon={LayoutDashboard} label="לוח בקרה" />
         <NavItem to="/analytics" icon={BarChart3} label="אנליטיקה וגרפים" />
         <NavItem to="/marketing" icon={BarChart3} label="שיווק" />
         <NavItem to="/publish" icon={BarChart3} label="פרסום (📣)" />
