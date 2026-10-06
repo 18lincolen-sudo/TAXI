@@ -60,9 +60,14 @@ export const driverApi = {
    * Update driver's online/offline status
    * ISSUE-004: Respects spreadsheet status (ACTIVE/BLOCKED)
    */
-  updateStatus: (driverId: string, status: string): Promise<ApiResponse<any>> => {
+  updateStatus: (driverId: string, status: string, location?: { lat: number; lng: number }): Promise<ApiResponse<any>> => {
     const token = getDriverToken();
-    return sendToBackend('updateStatus', { driverId, status }, { token });
+    return sendToBackend('updateDriverStatus', { driverId, status, location }, { token });
+  },
+
+  getDailyReport: (date?: string): Promise<ApiResponse<any>> => {
+    const token = getDriverToken();
+    return sendToBackend('getDriverDailyReport', { date }, { token });
   },
 
   /**
@@ -130,6 +135,7 @@ export const updateDriverStatus = driverApi.updateStatus;
 export const acceptRideByPhone = driverApi.acceptRide;
 export const completeOrder = driverApi.completeRide;
 export const generateMonthlyReport = driverApi.getMonthlyReport;
+export const getDriverDailyReport = driverApi.getDailyReport;
 export const updateDriverProfile = driverApi.updateProfile;
 export const getSystemSettings = driverApi.getSettings;
 export const markPaymentCompleted = (p: { orderId: string, phone: string }) => {

@@ -658,7 +658,7 @@ const DriverService = {
     return Utils.json({ ok: false, error: 'Driver not found' });
   },
 
-  updateStatus: (driverId, status) => {
+  updateStatus: (driverId, status, location = null) => {
     if (!driverId || !status) return Utils.json({ ok: false, error: 'Missing fields' });
 
     // ISSUE-004 FIX: Verify fixed status in spreadsheet (e.g., ACTIVE/BLOCKED)
@@ -669,7 +669,7 @@ const DriverService = {
     
     const normalizedStatus = String(status || '').toLowerCase().trim();
     const validOnlineStatuses = ['online', 'offline', 'busy'];
-    const validAccountStatuses = [DriverStatus.ACTIVE, DriverStatus.BLOCKED];
+    const validAccountStatuses = [DriverStatus.ACTIVE, DriverStatus.PENDING, DriverStatus.BLOCKED, DriverStatus.DELETED];
 
     if (validOnlineStatuses.includes(normalizedStatus)) {
       const sheetStatus = String(driver.status || '').toUpperCase();
@@ -680,11 +680,23 @@ const DriverService = {
         return Utils.json({ ok: false, error: 'Account pending approval.' });
       }
 
-      Firebase.update(`drivers/${driverId}`, {
+      const presence = {
           status: normalizedStatus,
           last_seen: Utils.now(),
           updated_at: Date.now()
-      });
+      };
+      if (location && Utils.validateLatLng(location.lat, location.lng)) {
+        presence.location = {
+          lat: Number(location.lat),
+          lng: Number(location.lng),
+          updated_at: Utils.now(),
+          timestamp: Date.now()
+        };
+        presence.lat = Number(location.lat);
+        presence.lng = Number(location.lng);
+        presence.last_heartbeat = Date.now();
+      }
+      Firebase.update(`drivers/${driverId}`, presence);
 
       return Utils.json({ ok: true });
     }

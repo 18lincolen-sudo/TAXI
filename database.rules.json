@@ -46,6 +46,9 @@
                 "lng": {
                     ".write": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)"
                 },
+                "heading": {
+                    ".write": "auth != null && ($driverId === auth.token.driver_id || auth.token.admin === true)"
+                },
                 "status": {
                     ".write": "auth != null && (auth.token.admin === true || ($driverId === auth.token.driver_id && (newData.val() === 'online' || newData.val() === 'offline' || newData.val() === 'busy')))"
                 }

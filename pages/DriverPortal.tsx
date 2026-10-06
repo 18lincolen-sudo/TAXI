@@ -178,8 +178,12 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
     if (finalLoc) setGpsStatus('active');
 
     try {
-      const { updateDriverStatus } = await import('../services/firebase');
-      await updateDriverStatus(data.driver.driverId, isOnline, finalLoc);
+      const statusResponse = await driverApi.updateStatus(
+        data.driver.driverId,
+        isOnline ? 'online' : 'offline',
+        finalLoc
+      );
+      if (!statusResponse.ok) throw new Error(statusResponse.error || 'Driver status update failed');
       lastSyncTime.current = Date.now();
       setLastLocSync(Date.now());
       setApiStatus('online');
@@ -329,6 +333,22 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
       setToast({ message: 'שגיאת תקשורת', type: 'error' });
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleDownloadMonthlyReport = async () => {
+    if (!data?.driver?.driverId) return;
+    setToast({ message: 'מפיק דוח חודשי...', type: 'success' });
+    const now = new Date();
+    const result = await driverApi.getMonthlyReport(data.driver.driverId, now.getMonth() + 1, now.getFullYear());
+    if (result.ok && result.data?.pdfBase64) {
+      const link = document.createElement('a');
+      link.href = `data:application/pdf;base64,${result.data.pdfBase64}`;
+      link.download = result.data.fileName || `Report_${now.getFullYear()}_${now.getMonth() + 1}.pdf`;
+      link.click();
+      setToast({ message: 'הדוח החודשי הורד בהצלחה ✅', type: 'success' });
+    } else {
+      setToast({ message: result.error || 'הפקת הדוח נכשלה', type: 'error' });
     }
   };
 
@@ -544,11 +564,11 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                   a.click(); URL.revokeObjectURL(url);
                   setToast({ message: 'הקובץ הורד בהצלחה ✅', type: 'success' });
                 }} />
-                <DashboardTile icon={Calendar} label={'דו"ח חודשי מפורט'} onClick={() => setActiveTab('finance')} />
+                <DashboardTile icon={Calendar} label={'דו"ח חודשי מפורט'} onClick={handleDownloadMonthlyReport} />
                 <DashboardTile icon={Send} label={'שלח דו"ח יומי'} onClick={async () => {
                   setToast({ message: 'שולח דו"ח יומי... 📤', type: 'success' });
-                  const res = await sendToBackend('getDailyReport', {});
-                  setToast({ message: res.ok ? 'הדו"ח נשלח ✅' : (res.error || 'שגיאה בשליחה'), type: res.ok ? 'success' : 'error' });
+                  const res = await driverApi.getDailyReport();
+                  setToast({ message: res.ok ? `דוח יומי נטען: ${res.data?.orders_count || 0} נסיעות` : (res.error || 'טעינת הדוח נכשלה'), type: res.ok ? 'success' : 'error' });
                 }} />
               </div>
             </div>

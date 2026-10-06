@@ -6,29 +6,27 @@
  */
 const BillingService = {
   generateMonthlyReport: (driverId, month, year, settings, token) => {
-    // [AUTH] Security Gate
-    if (!token && !driverId) return Utils.error("Unauthorized");
-
-    // 1. Admin Bypass
-    if (token && Utils.checkAuth(token, 'admin', settings)) {
-        // Admin allowed to generate for anyone
-    } else {
-        // 2. Self Check (Driver generating for self)
-        if (!token) return Utils.error("Unauthorized: Missing Token");
-        // Verify token matches driverId (assuming token logic implementation)
-        // For now, if simple token matches driver phone or id from cache
-    }
+    const isAdmin = !!token && Utils.checkAuth(token, 'admin', settings || {});
+    const tokenDriverId = token && Utils.checkAuth(token, 'driver', settings || {})
+      ? String(token).split('_')[1] || ''
+      : '';
+    if (!isAdmin && !tokenDriverId) return Utils.error("Unauthorized", 401);
+    if (!isAdmin) driverId = tokenDriverId;
+    if (!driverId || !month || !year) return Utils.error("Missing report parameters", 400);
+    month = Number(month);
+    year = Number(year);
+    if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year) || year < 2000 || year > 2100) return Utils.error("Invalid report period", 400);
 
     const orders = Utils.getData('Orders');
     const driverOrders = orders.filter(o => 
-      Utils.compareIds(o.driver_id, driverId) && 
-      o.status === OrderStatus.COMPLETED
+      Utils.compareIds(o.driver_id, driverId) &&
+      Utils.normalizeStatus(o.status) === OrderStatus.COMPLETED
     );
 
     // Filter by month/year (month is 1-indexed from frontend)
     const filtered = driverOrders.filter(o => {
       try {
-        const date = Utils.parseDate(o.pickup_datetime || o.pickup_date || o.created_at);
+        const date = Utils.parseDate(o.completed_at || o.pickup_datetime || o.pickup_date || o.created_at);
         if (!date) return false;
         
         return (date.getMonth() + 1) === month && date.getFullYear() === year;
@@ -88,6 +86,46 @@ const BillingService = {
       return Utils.json({ ok: false, error: 'PDF Generation Failed: ' + e.toString() });
     }
   },
+
+  getDriverDailyReport: (settings, token, dateValue) => {
+    if (!token || !Utils.checkAuth(token, 'driver', settings || {})) {
+      return Utils.error('Unauthorized: valid driver session required', 401);
+    }
+    const driverId = String(token).split('_')[1] || '';
+    const requested = dateValue ? new Date(dateValue) : new Date();
+    if (isNaN(requested.getTime())) return Utils.error('Invalid report date', 400);
+    const date = Utils.formatDate(requested, 'Asia/Jerusalem', 'yyyy-MM-dd');
+    const orders = Utils.getData('Orders').filter(order => {
+      const completedAt = Utils.parseDate(order.completed_at || order.created_at);
+      return Utils.compareIds(order.driver_id, driverId) &&
+        Utils.normalizeStatus(order.status) === OrderStatus.COMPLETED &&
+        completedAt && Utils.formatDate(completedAt, 'Asia/Jerusalem', 'yyyy-MM-dd') === date;
+    });
+    const totals = orders.reduce((acc, order) => {
+      const gross = Utils.parsePrice(order.price);
+      const commission = Utils.parsePrice(order.commission);
+      acc.totalRevenue += gross;
+      acc.totalCommission += commission;
+      acc.driverEarnings += Utils.parsePrice(order.driver_profit || (gross - commission));
+      return acc;
+    }, { totalRevenue: 0, totalCommission: 0, driverEarnings: 0 });
+    return Utils.json({ ok: true, data: {
+      date,
+      driver_id: driverId,
+      orders_count: orders.length,
+      total_revenue: totals.totalRevenue,
+      total_commission: totals.totalCommission,
+      driver_earnings: totals.driverEarnings,
+      currency: 'ILS',
+      orders: orders.map(order => ({
+        order_id: order.order_id,
+        completed_at: order.completed_at || order.created_at,
+        price: Utils.parsePrice(order.price),
+        commission: Utils.parsePrice(order.commission),
+        driver_profit: Utils.parsePrice(order.driver_profit || (Utils.parsePrice(order.price) - Utils.parsePrice(order.commission)))
+      }))
+    }});
+  },
   
   getDailyReport: (settings, token) => {
     if (!Utils.checkAuth(token, 'admin', settings || {})) return Utils.error("Unauthorized", 401, null);
@@ -97,8 +135,8 @@ const BillingService = {
     
     // Filter for today and completed
     const dailyOrders = orders.filter(o => {
-      if (o.status !== OrderStatus.COMPLETED) return false;
-      const d = Utils.parseDate(o.created_at);
+      if (Utils.normalizeStatus(o.status) !== OrderStatus.COMPLETED) return false;
+      const d = Utils.parseDate(o.completed_at || o.created_at);
       if (!d) return false;
       return Utils.formatDate(d, "Asia/Jerusalem", "yyyy-MM-dd") === today;
     });

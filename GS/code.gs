@@ -665,7 +665,7 @@ const ActionHandlers = {
     if (!Utils.checkAuth(t, 'admin', s)) return Utils.error('Unauthorized', 401);
     return DriverService.updateStatus(p.driverId || p.driver_id, p.status);
   },
-  'updateDriverStatus': (p, s) => DriverService.updateStatus(p.driverId || p.driver_id, p.status),
+  'updateDriverStatus': (p, s, t) => ActionHandlers.updateStatus(p, s, t),
   'deleteDriver': (p, s) => DriverService.softDelete(p.driverId || p.driver_id),
 'blockUser': (p, s, t) => {
      const isAdmin = Utils.checkAuth(t, 'admin', s);
@@ -722,8 +722,9 @@ const ActionHandlers = {
   'getNews': (p, s) => NewsService.getTaxiNews(),
   'getTaxiNews': (p, s) => NewsService.getTaxiNews(), // Alias
   'getBillingReport': (p, s, t) => BillingService.generateMonthlyReport(p.driverId || p.driver_id, p.month, p.year, s, t),
-  'generateMonthlyReport': (p, s, t) => BillingService.generateMonthlyReport(p.driverId || p.driver_id, p.month, p.year, s, t), // Alias
+  'generateMonthlyReport': (p, s, t) => BillingService.generateMonthlyReport(p.driverId || p.driver_id, p.month, p.year, s, t), // Alias; BillingService scopes drivers to their token
   'getDailyReport': (p, s, t) => BillingService.getDailyReport(s, t),
+  'getDriverDailyReport': (p, s, t) => BillingService.getDriverDailyReport(s, t, p.date),
   'getDailyFinanceReport': (p, s, t) => BillingService.getDailyReport(s, t), // Alias
   'calculatePrice': (p, s) => PricingService.calculate(p, s),
   
@@ -1174,15 +1175,21 @@ const ActionHandlers = {
   
   'updateStatus': (p, s, t) => {
     const isAdmin = Utils.checkAuth(t, 'admin', s);
-    if (!isAdmin) return Utils.error('Unauthorized', 401);
-    
-    const { driverId, status } = p;
+    const isDriver = Utils.checkAuth(t, 'driver', s);
+    if (!isAdmin && !isDriver) return Utils.error('Unauthorized', 401);
+
+    const driverId = isDriver && !isAdmin ? String(t).split('_')[1] : (p.driverId || p.driver_id);
+    const status = String(p.status || '').toLowerCase().trim();
     if (!driverId || !status) return Utils.error('Missing driverId or status');
-    
-    const validStatuses = ['active', 'pending_approval', 'blocked', 'deleted'];
-    if (!validStatuses.includes(status)) return Utils.error('Invalid status value');
-    
-    return DriverService.updateStatus(driverId, status);
+
+    const allowedStatuses = isAdmin
+      ? ['active', 'pending_approval', 'blocked', 'deleted', 'online', 'offline', 'busy']
+      : ['online', 'offline', 'busy'];
+    if (!allowedStatuses.includes(status)) return Utils.error('Invalid status value');
+    const location = p.location || (p.lat !== undefined && p.lng !== undefined
+      ? { lat: p.lat, lng: p.lng }
+      : null);
+    return DriverService.updateStatus(driverId, status, location);
   },
   
   'publishPost': (p, s, t) => {
@@ -1464,7 +1471,7 @@ function doPost(e) {
         'updateLocation', 'acceptOrder', 'acceptRideByPhone', 'acceptByTelegramWebApp',
         'completeOrder', 'submitRating', 'updateOrder',
         'getPaymentInfo', 'getOrderDetails', 'getOfferDetails', 'markPayment', 'markPaymentCompleted', 
-        'getDriverPortalData', 'getAvailableRides', 'updateDriverProfile',
+        'getDriverPortalData', 'getAvailableRides', 'getDriverDailyReport', 'generateMonthlyReport', 'updateDriverStatus', 'updateStatus', 'updateDriverProfile',
         'linkTelegram', 'getNews', 'whatsappWebhook',
         'testConnection', 'loginAdmin', 'loginDriver', 'getOrderStatus',
         'loginWithToken', 'driverLoginWithToken', 'verifyPassengerToken',
@@ -1490,7 +1497,7 @@ function doPost(e) {
       'getOrder', 'getOrderStatus', 'cancelOrder'
     ];
     const driverActions = [
-      'getDriverPortalData', 'getAvailableRides', 'updateLocation', 'updateDriverLocation',
+      'getDriverPortalData', 'getAvailableRides', 'getDriverDailyReport', 'generateMonthlyReport', 'updateLocation', 'updateDriverLocation', 'updateDriverStatus', 'updateStatus',
       'updateDriverProfile', 'linkTelegram', 'getOrderDetails', 'completeOrder',
       'markPayment', 'markPaymentCompleted', 'acceptOrder', 'acceptRideByPhone',
       'acceptByTelegramWebApp'

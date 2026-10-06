@@ -56,6 +56,20 @@ async function postGas(webappUrl, action, payload = {}, authToken = '') {
   });
 }
 
+async function postGasWithRetry(webappUrl, action, payload = {}, authToken = '', attempts = 3) {
+  let last = null;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      last = await postGas(webappUrl, action, payload, authToken);
+      if (last.ok || (last.status >= 400 && last.status < 500 && last.status !== 404)) return last;
+    } catch (error) {
+      last = { status: 0, ok: false, text: String(error), json: null };
+    }
+    if (attempt < attempts) await new Promise(resolve => setTimeout(resolve, 1500 * attempt));
+  }
+  return last;
+}
+
 async function waitForUrl(url, timeoutMs = 30000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
@@ -209,7 +223,7 @@ async function main() {
     try {
       // This audit has no administrator login session. Use the public settings
       // action rather than calling the admin-only getSystemHealth endpoint.
-      const gas = await postGas(webappUrl, 'getSystemSettings');
+      const gas = await postGasWithRetry(webappUrl, 'getSystemSettings');
       if (gas.ok && gas.json && gas.json.ok) {
         const data = gas.json.data || {};
         const configuredRenderUrl = data.WHATSAPP_RENDER_URL || data.WHATSAPPRENDERURL || '';
@@ -237,7 +251,7 @@ async function main() {
     }
 
     try {
-      const settings = await postGas(webappUrl, 'getSystemSettings');
+      const settings = await postGasWithRetry(webappUrl, 'getSystemSettings');
       const data = settings.json && settings.json.data ? settings.json.data : {};
       const leakedKeys = Object.keys(data).filter(key => /(PASSWORD|TOKEN|SECRET|APIKEY|API_KEY|BRIDGEAPIKEY|BRIDGE_API_KEY)/i.test(key));
       if (settings.ok && settings.json && settings.json.ok) {

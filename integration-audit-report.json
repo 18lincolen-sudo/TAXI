@@ -1,6 +1,6 @@
 {
-  "startedAt": "2026-10-05T15:26:58.482Z",
-  "finishedAt": "2026-10-05T15:27:17.781Z",
+  "startedAt": "2026-10-06T13:21:43.368Z",
+  "finishedAt": "2026-10-06T13:22:48.560Z",
   "ok": true,
   "results": [
     {
@@ -39,18 +39,24 @@
           "connected": true,
           "queueDepth": 0,
           "waitingForQr": false,
+          "qr": null,
+          "qrDataUrl": null,
           "hebrewName": "מנהל (ניהול)"
         },
         "driver": {
           "connected": true,
           "queueDepth": 0,
           "waitingForQr": false,
+          "qr": null,
+          "qrDataUrl": null,
           "hebrewName": "נהג"
         },
         "passenger": {
           "connected": true,
           "queueDepth": 0,
           "waitingForQr": false,
+          "qr": null,
+          "qrDataUrl": null,
           "hebrewName": "נוסע"
         }
       }
@@ -91,7 +97,7 @@
           "status": 200,
           "loaded": true,
           "reloadLoaded": true,
-          "sample": "Smart Central AUTHORIZED PERSONNEL ONLY כתובת תשתית (ENDPOINT) מזהה משתמש סיסמת אבטחה כניסה למערכת SYSTEM V1.8.6 // TAXI"
+          "sample": "TAXIPRO Premium Dispatch Platform כתובת תשתית (Endpoint) מזהה משתמש סיסמת אבטחה כניסה למערכת TAXIPRO • מערכת ניהול"
         },
         {
           "path": "/driver.html",

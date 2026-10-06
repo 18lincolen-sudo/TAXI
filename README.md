@@ -1,283 +1,301 @@
-# TAXIPRO Dispatch System
+# TaxiPro — מערכת לניהול והפצת נסיעות
 
-This repository contains three Vite/React client apps (passenger, driver, admin), a Google Apps Script (GAS) backend, Firebase Realtime Database (RTDB) integration, and a Node.js WhatsApp bridge. The diagrams and implementation notes below are based on the current source and deployment configuration in this repository. They describe configured code paths, not proof that external services are currently deployed or healthy.
+TaxiPro היא מערכת לניהול מחזור חיי נסיעה: החל מהזמנה וחישוב מחיר, דרך הפצת ההצעה לנהגים, הקצאת נהג ומעקב, ועד לתשלום, השלמה, דיווחים והודעות. המאגר כולל שלושה ממשקי React נפרדים לנוסעים, לנהגים ולמנהלים, שירות Google Apps Script ‏(GAS), Google Sheets, Firebase Realtime Database וגשר WhatsApp מבוסס Node.js.
 
-## Architecture
+המסמך מתאר את המימוש ואת תצורת הפריסה שנמצאים במאגר. קיום הקוד וקובצי הפריסה אינו מעיד כשלעצמו שהשירותים החיצוניים פרוסים, מוגדרים או זמינים כרגע.
+
+## תוכן העניינים
+
+- [מבנה המערכת](#מבנה-המערכת)
+- [תרשים ארכיטקטורה](#תרשים-ארכיטקטורה)
+- [היכולות לפי תפקיד](#היכולות-לפי-תפקיד)
+- [מחזור חיי נסיעה](#מחזור-חיי-נסיעה)
+- [תרשים זרימה מלא](#תרשים-זרימה-מלא)
+- [שירותים, אחסון ואינטגרציות](#שירותים-אחסון-ואינטגרציות)
+- [אבטחה והרשאות](#אבטחה-והרשאות)
+- [טכנולוגיות ומבנה המאגר](#טכנולוגיות-ומבנה-המאגר)
+- [הפעלה מקומית](#הפעלה-מקומית)
+- [הגדרות סביבה](#הגדרות-סביבה)
+- [בנייה ופריסה](#בנייה-ופריסה)
+- [פקודות שימושיות](#פקודות-שימושיות)
+- [בדיקת אינטגרציה](#בדיקת-אינטגרציה)
+- [מגבלות התיעוד](#מגבלות-התיעוד)
+
+## מבנה המערכת
+
+| רכיב | תפקיד |
+| --- | --- |
+| אפליקציית נוסעים | דף ציבורי, כניסה והרשמה, יצירת הזמנה, מעקב, פרופיל, היסטוריית נסיעות ודירוג |
+| אפליקציית נהגים | התחברות, הרשמה, צפייה בנסיעות זמינות, קבלת הצעה, ניהול נסיעה, מיקום, תשלום ונתוני נהג |
+| אפליקציית מנהלים | לוח בקרה, הזמנות ונהגים, מפה, ניתוחים, הגדרות מערכת, פרסום ותפעול |
+| Google Apps Script | ממשק API ולוגיקת שרת: הרשאות, הזמנות, תמחור, נהגים, חיוב, דיווחים, התראות וסנכרון |
+| Google Sheets | מאגר תפעולי להזמנות, נהגים, לקוחות, הגדרות, רישומי הודעות ונתוני מערכת |
+| Firebase RTDB | שכבת עדכונים חיים, נתוני מיקום ותצוגות מסונכרנות; ההרשאות תלויות באימות ובכללי Firebase |
+| גשר WhatsApp | שירות Node.js שמנהל חיבורי WhatsApp ושולח הודעות דרך Baileys; יכול לשמור מצב התחברות ב־MongoDB |
+| שירותים חיצוניים | Telegram, מפות וניתוב, Gemini, וכן ערוצי פרסום שמוגדרים בקוד ובהגדרות |
+
+## תרשים ארכיטקטורה
 
 ```mermaid
 flowchart LR
-    U[Passenger / Driver / Admin users]
-
-    subgraph FE[Frontend - Vite + React + TypeScript]
-        P[Passenger App]
-        D[Driver App]
-        A[Admin App]
+    U[נוסע / נהג / מנהל]
+    subgraph FE[ממשקי משתמש — React ו־Vite]
+        P[אפליקציית נוסעים]
+        D[אפליקציית נהגים]
+        A[אפליקציית מנהלים]
     end
-
-    subgraph BE[Backend - Google Apps Script]
-        GAS[Apps Script Web App\nAPI actions + business logic]
-        GS[(Google Sheets\nPersistent operational records)]
-        AI[Gemini API\nCalled through GAS proxy]
+    subgraph GAS[שירות שרת — Google Apps Script]
+        API[נתיבי API ולוגיקה עסקית]
+        SH[(Google Sheets)]
+        GEM[Gemini דרך מתווך GAS]
+        TG[Telegram Bot API]
     end
-
-    subgraph RT[Realtime layer]
-        FB[(Firebase Realtime Database\nLive orders, drivers, locations)]
-    end
-
-    subgraph BR[Messaging / bridge]
-        BRIDGE[Node.js + Baileys bridge\nWhatsApp REST endpoints]
-        MONGO[(MongoDB Atlas\nWhatsApp auth state, when configured)]
-        WA[WhatsApp]
-    end
+    FB[(Firebase Realtime Database)]
+    BR[גשר Node.js ו־Baileys]
+    M[(MongoDB Atlas — אם מוגדר)]
+    WA[WhatsApp]
+    MAP[Google Maps / GraphHopper לפי הגדרות]
 
     U --> P
     U --> D
     U --> A
-
-    P <--> GAS
-    D <--> GAS
-    A <--> GAS
-
-    GAS --> GS
-    GAS <--> FB
-    FB -->|Realtime snapshots| D
-    FB -->|Realtime snapshots| A
-    D -->|Driver location writes| FB
-    GAS -->|AI proxy requests| AI
-    GAS -->|WhatsApp messages| BRIDGE
-    BRIDGE --> MONGO
-    BRIDGE --> WA
-    GAS -->|Telegram notifications| TG[Telegram Bot API]
-    BRIDGE -. optional inbound location webhook .-> GAS
+    P <--> API
+    D <--> API
+    A <--> API
+    API <--> SH
+    API <--> FB
+    D <--> FB
+    A <--> FB
+    API --> BR
+    BR <--> M
+    BR <--> WA
+    API --> TG
+    API --> GEM
+    P --> MAP
+    D --> MAP
 ```
 
-## Production deployment architecture
+GAS הוא שכבת השרת המרכזית עבור פעולות עסקיות. Firebase משמש גם לעדכונים חיים, אך אינו מחליף את בדיקות ההרשאה ואת אימות הנתונים בשרת. גשר WhatsApp הוא שירות נפרד; הודעות Telegram נשלחות מ־GAS ישירות ל־Telegram Bot API.
 
-```mermaid
-flowchart TB
-    subgraph BUILD[Frontend build outputs]
-        PASS[Passenger build\nvite build --mode passenger]
-        DRV[Driver build\nvite build --mode driver]
-        ADM[Admin build\nvite build --mode admin]
-    end
+## היכולות לפי תפקיד
 
-    subgraph NETLIFY[Three Netlify sites]
-        NETP[Passenger site]
-        NETD[Driver site]
-        NETA[Admin site]
-    end
-    BROWSERS[Passenger / driver / admin browsers]
-    GAS[Google Apps Script Web App]
-    SHEETS[(Google Sheets)]
-    FIRE[(Firebase Realtime Database)]
-    AI[Gemini API via GAS proxy]
-    RENDER[Render Node.js bridge\nrender.yaml]
-    MONGO[(MongoDB Atlas\nconfigured with MONGODB_URI)]
-    WA[WhatsApp via Baileys]
-    TG[Telegram Bot API]
+### נוסעים
 
-    PASS --> NETP
-    DRV --> NETD
-    ADM --> NETA
-    NETP --> BROWSERS
-    NETD --> BROWSERS
-    NETA --> BROWSERS
-    BROWSERS -->|GAS API calls| GAS
-    BROWSERS <--> FIRE
-    GAS <--> SHEETS
-    GAS <--> FIRE
-    GAS --> AI
-    GAS --> RENDER
-    RENDER --> MONGO
-    RENDER --> WA
-    GAS --> TG
-```
+- צפייה בדף הבית ובמידע ציבורי, כולל שאלות נפוצות, מאמרים והשוואת שירותים.
+- כניסה/הרשמה באמצעות מספר טלפון וקוד אימות חד־פעמי, בהתאם להגדרות השירות.
+- פתיחת הזמנה עם נקודת איסוף, יעד ופרטי נסיעה; בקשת חישוב מחיר והצגת מרחק/משך כאשר נתוני המסלול זמינים.
+- צפייה בסטטוס הנסיעה ובמיקום הנהג באמצעות שאילתות מעקב שמאמתות את מספר הטלפון מול ההזמנה.
+- צפייה וניהול פרטי פרופיל, נסיעות קודמות והתראות.
+- דירוג נסיעה לאחר השלמתה, בהתאם למסלול ולמצב ההזמנה.
+- צפייה במדיניות פרטיות ובדפי תוכן.
 
-The checked-in `netlify.toml` runs `npm run build:netlify` and publishes `dist`. The build selects one app per Netlify site: the known `admenachem-il` site defaults to admin; the driver and passenger Netlify sites must each set `NETLIFY_APP_TARGET=driver` or `NETLIFY_APP_TARGET=passenger` in that site's build environment. Local target-specific builds remain available through `npm run build:admin`, `npm run build:driver`, and `npm run build:passenger`. External deployments and their runtime status are not verified by this diagram.
+מסלולים מרכזיים מוגדרים ב־`config/routes.ts`: דף הבית, הזמנה, מעקב, פרופיל, דירוג, פרטי נסיעה, פרטיות, שאלות נפוצות, בלוג והשוואת מוניות. מסלול ישן של הזמנה מנותב למסלול ההזמנה החדש. קישור ישן לפרטי נסיעה מנותב למסך מעקב שמאמת טלפון.
 
-Firebase rules grant root `active_orders` reads to authenticated admins and individual order reads to the assigned driver or admin. Driver queues and passenger tracking now use GAS endpoints: available rides require an active driver's session token, and passenger status/location lookups verify the order against the supplied phone before returning a limited response. Driver clients retain direct Firebase access only for their assigned order and their own profile/location. These rules must still be deployed to Firebase for the repository changes to take effect remotely.
+### נהגים
 
-## Ride request and assignment flow
+- הרשמה וכניסה; נהג חדש עשוי להמתין לאישור מנהל לפני שיוכל לקבל נסיעות.
+- קבלת הצעת נסיעה דרך קישור הזמנה, עם בדיקת אסימון הזמנה או הפעלה מתוך חשבון נהג מאומת.
+- צפייה בנסיעות זמינות דרך GAS עם אסימון נהג פעיל.
+- קבלת נסיעה והקצאתה לנהג תוך בדיקה שהנסיעה עדיין פנויה; פעולת ההקצאה מוגנת מפני הקצאות מתחרות.
+- צפייה בנסיעה שהוקצתה, עדכון שלבי ההתקדמות ודיווח מיקום הנהג.
+- הצגת פרטי תשלום והשלמת נסיעה; השרת בודק את הסטטוס ואת סימון התשלום לפני סגירה.
+- ניהול פרופיל, חיבור Telegram לפי הצורך, מסמכים ונתוני נסיעות/הכנסה.
+
+מסלולים מרכזיים: פורטל נהג, כניסה, הרשמה, קבלת הצעה, השלמת נסיעה ותשלום. במסך ההשלמה קיימות בחירות אמצעי תשלום, ובהן Bit, PayBox ו־PayPal; עצם הצגת אמצעי תשלום אינה מעידה על סליקה אוטומטית מצד ספק חיצוני.
+
+### מנהלים
+
+- לוח בקרה ותצוגת הזמנות פעילות, נתוני מערכת, נהגים ומפה.
+- צפייה, יצירה ועדכון של הזמנות, כולל הקצאה/הסרת נהג וטיפול בסטטוסים ובהודעות.
+- ניהול נהגים: פרטים, הוספה ידנית, אישור או דחייה של נהג ממתין, שינוי מצב וחסימה.
+- גישה לניתוחי הכנסות וביקוש, מפת חום, דירוג נהגים ודוחות כספיים/עמלות.
+- עריכת הגדרות מערכת, בדיקת מצב הגשר ושירותי מערכת שמדווחים על ידי השרת.
+- תצוגת נתוני שיווק ופרסום תוכן דרך ערוצים שממומשים ומוגדרים בשרת, כגון Telegram, Facebook, Blogger ו־Google Business.
+
+מסלולים מרכזיים: התחברות, לוח בקרה, ניתוחים, הגדרות, הוספת נהג, שיווק, פרסום ופרטי נהג. חלק מהמסכים והפעולות דורשים הרשאת מנהל.
+
+## מחזור חיי נסיעה
+
+מחזור החיים הרגיל כולל את המצבים הבאים. שמות הסטטוסים נשמרים באנגלית בממשקי השרת והנתונים:
+
+| סטטוס | משמעות תפעולית |
+| --- | --- |
+| `pending` | ההזמנה נשמרה וממתינה להפצה/טיפול |
+| `broadcasted` | ניסיון הפצת ההזמנה לנהגים בוצע וההזמנה זמינה לשיוך |
+| `assigned` | נהג הוקצה להזמנה |
+| `arrived` | הנהג דיווח שהגיע לנקודת האיסוף |
+| `on_route` / `in_progress` | הנסיעה מתבצעת; שמות הסטטוס הנתמכים תלויים במסלול העדכון |
+| `waiting_approval` | שלב ההשלמה ממתין לאישור/בדיקת תשלום לפי התהליך שהוגדר |
+| `paid` | התשלום סומן כהושלם; זהו מצב תשלום/נסיעה הנתמך בלוגיקה, ולא תמיד שלב עצמאי במסלול התצוגה |
+| `completed` | הנסיעה הושלמה ונכללת בסיכומים המתאימים |
+| `cancelled` | ההזמנה בוטלה |
+| `notification_failed` | אירעה בעיית התראה בתהליך ההפצה; נדרש בירור לפי פרטי ההזמנה והלוגים |
+
+השרת מגביל מעברי סטטוס באמצעות מכונת מצבים, מאמת הרשאות לפי סוג המשתמש, ומתעדכן ב־Sheets וב־Firebase. הזמנה שנשמרה אינה הוכחה שכל ערוצי ההודעה הצליחו. הקצאת נהג והשלמה הן פעולות שרת ולא שינוי תצוגה מקומי בלבד.
+
+## תרשים זרימה מלא
 
 ```mermaid
 sequenceDiagram
-    actor Passenger
-    participant Client as Passenger / admin client
+    autonumber
+    actor Passenger as נוסע
+    participant P as אפליקציית נוסעים
     participant GAS as Google Apps Script
     participant Sheets as Google Sheets
-    participant RTDB as Firebase Realtime Database
-    participant Bridge as WhatsApp bridge
-    participant Telegram as Telegram Bot API
-    actor Driver
+    participant FB as Firebase RTDB
+    participant Bridge as גשר WhatsApp
+    participant WA as WhatsApp
+    participant TG as Telegram
+    actor Driver as נהג
+    actor Admin as מנהל
 
-    Passenger->>Client: Enter pickup, destination and ride details
-    Client->>GAS: calculatePrice (optional price lookup)
-    GAS-->>Client: Calculated price
-    Client->>GAS: createOrder
-    GAS->>GAS: Validate, price resolution, duplicate check
-    GAS->>Sheets: Save order row and generate order ID
-    GAS->>Bridge: Send WhatsApp notification when selected/configured
-    GAS->>Telegram: Send Telegram notification when selected/configured
-    GAS->>Sheets: Update order status to broadcasted or notification_failed
-    GAS->>RTDB: Publish live order state
-    GAS-->>Client: Return create result / order ID
-    Driver->>GAS: Poll getAvailableRides with driver session
-    GAS->>Sheets: Return only unassigned pending/broadcasted rides
-    Driver->>GAS: acceptRideByPhone(orderId, phone)
-    GAS->>Sheets: Verify driver and order availability; assign driver
-    GAS->>RTDB: Publish assignment/status update
-    Passenger->>GAS: Poll getOrderStatus with phone
-    GAS->>Sheets: Verify phone belongs to order
-    GAS->>RTDB: Read current driver location for this order, when active
-    GAS-->>Passenger: Return filtered status and location
-    Admin->>RTDB: Listen to active orders with admin claim
-    Driver->>GAS: completeOrder after ride/payment steps
-    GAS->>Sheets: Verify completion conditions; save completed status and totals
-    GAS->>RTDB: Publish completed order state
+    Passenger->>P: הזנת פרטי נסיעה ואישור
+    P->>GAS: calculatePrice — אם נדרש חישוב מחיר
+    GAS->>GAS: בדיקת מסלול/תעריף לפי ההגדרות הזמינות
+    GAS-->>P: מחיר ונתוני חישוב, אם זמינים
+    P->>GAS: createOrder
+    GAS->>GAS: אימות שדות, תאריך, מחיר, מניעת כפילות ונעילת כתיבה
+    GAS->>Sheets: שמירת הזמנה והפקת מזהה
+    GAS->>Bridge: בקשת הפצת WhatsApp אם הערוץ נבחר ומוגדר
+    Bridge->>WA: שליחת הודעה לקבוצה/נמען לפי ההגדרות
+    GAS->>TG: שליחת הודעת Telegram אם הערוץ נבחר ומוגדר
+    GAS->>Sheets: עדכון סטטוס הפצה או כשל הודעה
+    GAS->>FB: פרסום תמונת מצב חיה של ההזמנה
+    GAS-->>P: תשובת יצירה ומזהה הזמנה
+
+    alt קבלת נסיעה מתוך פורטל נהג
+        Driver->>GAS: getAvailableRides עם אסימון נהג פעיל
+        GAS->>Sheets: איתור נסיעות פנויות בסטטוס pending/broadcasted
+        GAS-->>Driver: רשימת הצעות מורשות
+        Driver->>GAS: acceptRideByPhone / פעולת קבלה
+        GAS->>Sheets: אימות נהג וזמינות ועדכון הקצאה באופן מוגן
+    else קבלה מקישור WhatsApp
+        Driver->>GAS: getOfferDetails עם אסימון הזמנה תקף
+        GAS->>GAS: בדיקת האסימון מול מקור האסימונים של ההזמנה
+        Driver->>GAS: הרשמה והקצאה דרך registerDriverAndAssignOrder
+        GAS->>Sheets: אימות זהות/פרטי נהג, רישום או הפעלת נהג ושיוך
+    end
+
+    GAS->>FB: פרסום הנהג והסטטוס המעודכנים
+    GAS->>Bridge: הודעת פרטי הקצאה לנהג, כאשר מוגדר
+    Bridge->>WA: שליחת עדכון WhatsApp
+    loop מעקב במהלך הנסיעה
+        Driver->>FB: עדכון מיקום/מצב מורשה
+        Passenger->>GAS: getOrderStatus עם מזהה הזמנה ומספר טלפון
+        GAS->>Sheets: אימות שהטלפון שייך להזמנה וקריאת סטטוס
+        GAS->>FB: קריאת מיקום הנהג אם הוא זמין ומותר
+        GAS-->>Passenger: סטטוס ונתוני מעקב מצומצמים
+        Admin->>FB: האזנה מורשית להזמנות פעילות בלוח הבקרה
+    end
+    Driver->>GAS: דיווח הגעה / תחילת נסיעה / השלמה
+    GAS->>Sheets: אימות מעבר הסטטוס ושיוך הנהג
+    Driver->>GAS: דיווח פרטי תשלום או השלמת תשלום לפי התהליך
+    Admin->>GAS: אישור תשלום/השלמה אם התהליך דורש אישור מנהל
+    GAS->>Sheets: עדכון תשלום, השלמה, עמלות ונתוני נסיעה
+    GAS->>FB: פרסום הסטטוס הסופי
+    GAS-->>Passenger: סטטוס נסיעה מעודכן
+    GAS-->>Driver: תוצאת השלמה ועדכון סיכומים
 ```
 
-The driver acceptance action checks that the driver is active and the ride is still eligible for assignment. Completing a ride is guarded by the backend: the order must be in an allowed active/paid status, payment must be marked complete, and the driver identity is checked against the order. Notification delivery failures can affect order status; a successful create response means the order was saved, not necessarily that every notification channel delivered.
+### כללי קבלה, תשלום והשלמה
 
-## API and data paths verified in source
+- הצעות הנהג מוגבלות לנסיעות פנויות, והקבלה בודקת מחדש את מצב ההזמנה לפני הכתיבה כדי למנוע שיוך כפול.
+- קישור ההזמנה לנהג כולל אסימון הזמנה שפג תוקפו. יצירת ההזמנה, בדיקת פרטי ההצעה ורישום/שיוך הנהג חייבים להשתמש באותו מקור אסימונים. המימוש שומר את האסימון ב־PropertiesService עם תפוגה ומשתמש ב־CacheService כמטמון; לאחר שיוך מוצלח הוא מנוקה.
+- כניסה לפורטל נהג משתמשת באסימון/סשן נהג; בקשת הצעות אינה קריאה ציבורית של כל ההזמנות.
+- מעקב נוסע דורש אימות שהטלפון שסופק תואם להזמנה, ומחזיר תצוגה מצומצמת במקום גישה כללית לנתוני Firebase.
+- השלמת נסיעה מותנית בסטטוס מותר, בזהות הנהג ובמצב התשלום הנדרש. אישור התשלום עשוי להיות פעולה של מנהל; יש לבדוק את סטטוס ההזמנה בפועל לפני הסתמכות על כך.
 
-| Operation | Client/backend path | Data path |
-| --- | --- | --- |
-| Passenger/driver/admin API actions | Client `POST` to GAS with an `action`, payload, and auth token | GAS action handlers use Google Sheets and related services |
-| New ride | `calculatePrice` / `createOrder` actions in GAS | Order row saved in Sheets; updates are published to RTDB; notification channels are attempted after saving |
-| Driver ride queue | Authenticated `getAvailableRides` GAS action, polled by driver client | GAS reads only unassigned pending/broadcasted rides from Sheets |
-| Passenger ride status/location | Phone-verified `getOrderStatus` GAS action, polled by passenger client | GAS returns a filtered ride projection and reads live location from RTDB when active |
-| Admin live order dashboard | Firebase Realtime Database listener with admin claim | RTDB `active_orders`; GAS is the primary writer for order state |
-| Driver acceptance and completion | `acceptRideByPhone` / `completeOrder` GAS actions | Backend verifies and writes authoritative order state to Sheets and publishes state updates to RTDB |
-| Live driver location | Client Firebase location updates and GAS `updateDriverLocation` action are both present | RTDB `drivers` locations; permitted operations depend on Firebase auth/database rules |
-| AI features | Client `proxyGeminiAI` action through GAS | GAS performs the Gemini request; no Gemini key is required in the frontend env template |
-| WhatsApp messages | GAS `WhatsAppService` sends authenticated requests to bridge `/new-order` | Node bridge queues messages through Baileys; MongoDB is used for auth state when configured |
-| Telegram notifications | GAS notification service calls Telegram Bot API | GAS-to-Telegram direct request; the bridge is not shown as the Telegram notification relay |
+## שירותים, אחסון ואינטגרציות
 
-## What is implemented in this repo
+### Google Apps Script ו־Google Sheets
 
-### 1) Frontend apps
-The root project is a Vite app that serves three different HTML entry points:
+מקור השרת נמצא תחת `GS/`. `doGet` ו־`doPost` מנתבים פעולות API, וה־handlers מחברים בין שירותי ההזמנות, הנהגים, הלקוחות, התמחור, החיוב, ההתראות והדוחות. הפעולות כוללות, בין היתר:
 
-- `passenger.html` / `apps/PassengerApp.tsx`
-- `driver.html` / `apps/DriverApp.tsx`
-- `admin.html` / `apps/AdminApp.tsx`
+- הזמנה, תמחור, פרטי הזמנה, מעקב, עדכון/ביטול, קבלה, הקצאה והשלמה.
+- כניסת משתמשים, רישום נהג, בדיקת הצעות, ניהול פרופיל ומיקום.
+- תשלום, מידע פיננסי, דוחות יומיים/חודשיים ודוחות עמלות.
+- נתוני לוח בקרה, מפה, הכנסות, ביקוש, מפת חום ודירוג נהגים.
+- הגדרות, בדיקות בריאות, חדשות, הודעות, פרסום ותיווך בקשת Gemini.
 
-This is controlled by `vite.config.ts`, which switches the active app based on the Vite mode:
+Google Sheets מכיל את הרשומות התפעוליות. כתיבות רגישות משתמשות בבדיקות הרשאה ונעילות/מניעת כפילויות בחלק מהתהליכים. שמות הגיליונות והשדות נשלטים על ידי סכמת GAS והגדרות הפרויקט.
 
-- `npm run dev:passenger`
-- `npm run dev:driver`
-- `npm run dev:admin`
-- `npm run build:all`
+### Firebase Realtime Database
 
-### 2) Backend orchestration
-The backend source lives under `GS/`; `doGet` and `doPost` route requests as a Google Apps Script Web App. The repository does not establish whether a remote deployment currently exists or is active.
+הקוד משתמש, בין היתר, בנתיבים כגון:
 
-Key files include:
+- `active_orders` — תמונות מצב חיות של הזמנות פעילות.
+- `drivers` — נתוני נהגים ומיקומים.
+- `notifications`, `order_messages`, `system` — מידע חי נוסף לפי תכונות המערכת.
 
-- `GS/code.gs`
-- `GS/Auth.gs`
-- `GS/Order.gs`
-- `GS/Driver.gs`
-- `GS/Customer.gs`
-- `GS/Pricing.gs`
-- `GS/NotificationService.gs`
-- `GS/FirebaseService.gs`
-- `GS/WhatsAppService.gs`
-- `GS/SystemSetup.gs`
+כללי Firebase נמצאים ב־`database.rules.json`. לפי הכללים שבמאגר, קריאת רשימת ההזמנות הכללית מיועדת למנהלים מאומתים; גישה להזמנה ספציפית מוגבלת לפי תפקיד ושיוך. תורי נהגים ומעקב נוסעים נשענים על פעולות GAS מאומתות. יש לפרוס את הכללים לפרויקט Firebase כדי שיחולו בסביבה המרוחקת.
 
-This layer is the operational core for:
+### גשר WhatsApp
 
-- order creation and lifecycle
-- driver/customer auth
-- pricing / billing logic
-- notifications
-- Firebase sync
-- WhatsApp integration hooks
-- Google Sheets-driven system configuration
+הקוד הפעיל נמצא ב־`bridge/multi-bot.js`. השירות מבוסס Node.js, Express ו־Baileys ותומך בחיבורי תפקידים למנהל/מוקדן, נהג ונוסע, התחברות באמצעות QR, שליחת הודעות, מצב וחיווי בריאות. כאשר `MONGODB_URI` מוגדר, מצב ההתחברות נשמר ב־MongoDB; אחרת הקוד משתמש במנגנון אחסון מקומי לפי המימוש. ניתן להעביר מיקום נכנס ל־GAS כאשר `GAS_SCRIPT_URL` מוגדר.
 
-### 3) Firebase realtime layer
-The clients use Firebase Realtime Database for admin live views, driver-owned records, notifications, and driver-location updates. GAS synchronizes authoritative order/driver data from Sheets. Passenger tracking and driver ride queues use authenticated GAS actions rather than reading a broad RTDB list. Firebase authentication and `database.rules.json` constrain access; access is not generally public. Current RTDB paths used in code include:
+נקודות קצה עיקריות ממימוש הגשר כוללות `/health`, `/ready`, `/status`, `/qr`, `/new-order` ו־`/send-message`. חלק מפעולות הניהול מוגנות במפתח API. אין להניח שכל מסלול או תכונת דשבורד שמתוארים בקובץ `bridge/README.md` הישן קיימים בגרסה הנוכחית; קובץ זה מתעד את `multi-bot.js` שנפרס לפי `render.yaml`.
 
-Passenger history links to `/ride/:orderId` now redirect to the phone-verified tracking page, rather than loading the driver-oriented ride management screen.
+### התראות, מפות ו־AI
 
-- `active_orders` — live order snapshots; root reads are admin-only and per-order reads are restricted to admins/assigned drivers
-- `drivers` — driver data and locations
-- `notifications`, `order_messages`, and `system` — additional live features
+- הודעות WhatsApp נשלחות מ־GAS לגשר וממנו ל־WhatsApp דרך Baileys.
+- הודעות Telegram נשלחות מ־GAS ישירות ל־Telegram Bot API. יש גם קוד לפרסום במספר ערוצים חברתיים, בכפוף להרשאות ולהגדרות.
+- תמחור ומידע מסלול יכולים להסתייע בשירותי מפות/ניתוב. התנהגות החלופה תלויה בהגדרות ובמפתחות; הצלחת חישוב המחיר אינה מבטיחה שכל ספק מסלול זמין.
+- פעולות AI עוברות דרך GAS ל־Gemini. מפתח Gemini צריך להישאר בצד השרת, ולא במשתני `VITE_` של הדפדפן.
 
-Environment variables are defined in `.env.example` under `VITE_FIREBASE_*` and `VITE_GOOGLE_MAPS_API_KEY`.
+## אבטחה והרשאות
 
-### 4) Messaging bridge
-The bridge is under `bridge/` and `bridge/multi-bot.js` implements a Node.js service using Baileys for WhatsApp messaging. It:
+- שרת GAS בודק אסימוני משתמש ותפקידים ומגביל פעולות לפי מנהל, נהג או נוסע.
+- מסלולי ניהול דורשים הרשאת מנהל; מסלולי נהג ונוסע מקבלים תחום פעולה לפי הסשן.
+- קבלת הצעה דרך קישור נבדקת מול אסימון הזמנה; אסימונים שפג תוקפם או שאינם תקפים נדחים.
+- מעקב אחר הזמנה דורש התאמה של מספר הטלפון להזמנה.
+- כללי Firebase מצמצמים גישה להזמנות ולנתוני נהג; יש לפרוס אותם בפועל.
+- מפתחות גשר, Telegram, Gemini וסודות GAS נשמרים בצד השרת (Render או Script Properties/הגדרות GAS). אין להוסיף אותם למשתני frontend שמתחילים ב־`VITE_`.
+- `VITE_FIREBASE_*` ו־`VITE_GOOGLE_MAPS_API_KEY` הם ערכי תצורת לקוח. יש להגדיר כללי אבטחה והגבלות API מתאימים בפרויקטים החיצוניים.
 
-- runs multi-role sessions (dispatcher / driver / passenger)
-- serve QR-based login flows
-- persists auth state in MongoDB when `MONGODB_URI`/`MONGO_URI` is configured (otherwise it uses its local session directory)
-- exposes REST endpoints, including `/health`, `/status`, `/qr`, `/new-order`, and `/send-message`
-- can forward inbound WhatsApp location messages to GAS when `GAS_SCRIPT_URL` is configured
+## טכנולוגיות ומבנה המאגר
 
-Key files:
-
-- `bridge/multi-bot.js`
-- `bridge/mongo-auth-state.js`
-- `bridge/diagnose.js`
-
-## Repository layout
+- ממשקי משתמש: React 18, TypeScript, Vite ו־React Router; מצב משותף מנוהל גם באמצעות Redux Toolkit.
+- ממשק/מפות: Tailwind CSS, Leaflet ו־React Leaflet, Lucide, Framer Motion ו־Recharts.
+- אחסון וסנכרון: Google Apps Script, Google Sheets, Firebase RTDB ו־IndexedDB לצורכי מטמון מקומי.
+- גשר: Node.js, Express ו־Baileys; MongoDB אופציונלי לשמירת מצב התחברות.
+- אפליקציות ניידות: Capacitor עבור Android ו־iOS, כולל תוספי מיקום ברקע, התראות Push ומשוב רטט לפי היכולות שהוגדרו.
 
 ```text
 .
-├── apps/                       # app-specific React components
-├── bridge/                    # WhatsApp/Telegram bridge service
-├── GS/                        # Google Apps Script backend files
-├── public/                    # static assets
-├── src/                       # shared frontend logic / utilities
-├── .env.example               # environment template
-├── admin.html                 # admin entry HTML
-├── driver.html                # driver entry HTML
-├── passenger.html             # passenger entry HTML
-├── vite.config.ts             # multi-app Vite setup
-├── package.json               # frontend scripts and dependencies
-├── README.md                  # project docs
-├── DEPLOYMENT.md              # deployment notes
-├── AUDIT_REPORT.md            # audit documentation
-└── BUGREPORT_RIDE_ISSUES.md   # issue tracking / regression notes
+├── apps/                 # מעטפות Passenger, Driver ו־Admin
+├── pages/                # מסכים ונתיבי האפליקציות
+├── components/           # רכיבי ממשק משותפים ורכיבי תפקיד
+├── services/             # API, Firebase, מיקום, מטמון ושירותי לקוח
+├── store/                # Redux slices וניהול מצב
+├── config/               # מסלולים, מרווחים, טיפוגרפיה ומפתחות אחסון
+├── GS/                   # Google Apps Script ושירותי backend
+├── bridge/               # גשר WhatsApp ופריסת Render
+├── public/               # סמלים, manifests, worker וקבצים סטטיים
+├── android/              # פרויקט Android של Capacitor
+├── ios/                  # פרויקט iOS של Capacitor
+├── database.rules.json   # כללי Firebase RTDB
+├── netlify.toml          # בנייה והגדרות Netlify
+├── render.yaml           # שירות הגשר ב־Render
+├── .env.example          # תבנית הגדרות frontend
+└── DESIGN.MD             # מסמך כיוון ועקרונות עיצוב
 ```
 
-## Local development
+## הפעלה מקומית
 
-### Prerequisites
+### דרישות
 
-- Node.js 20+ for the bridge (`bridge/package.json` declares `>=20`; use a runtime supported by the installed Vite version)
-- npm
-- Firebase project
-- Google Apps Script Web App
-- MongoDB Atlas for persistent bridge auth state (optional; the bridge has a local session-directory fallback)
-- Telegram Bot API credentials for Telegram notifications
+- Node.js ו־npm. הגרסה המדויקת תלויה בגרסת Vite ובגרסת Node המוצהרת עבור הגשר.
+- פרויקט Google Apps Script/Sheets והגדרות Firebase עבור חיבור לסביבה אמיתית.
+- מפתחות מפות לפי הצורך.
+- MongoDB נדרש לשמירת מצב WhatsApp מתמשכת אם לא רוצים להשתמש באחסון המקומי החלופי.
 
-### 1) Install frontend dependencies
+### התקנת ממשק המשתמש
 
 ```bash
 npm install
 ```
 
-### 2) Configure frontend environment
-
-Copy the sample env file:
-
-```bash
-cp .env.example .env
-```
-
-Set values needed for the environment, following the comments in `.env.example`:
-
-- `VITE_WEBAPP_URL` — Google Apps Script Web App URL
-- `VITE_FIREBASE_*` — Firebase project configuration
-- `VITE_GOOGLE_MAPS_API_KEY` — maps support
-- `VITE_WHATSAPP_RENDER_URL` — bridge URL used by frontend bridge-related features
-- `BRIDGE_API_KEY` — server-side bridge key; configure in Render and GAS Script Properties only. Never use a `VITE_` prefix.
-
-The Gemini API key is configured on the GAS backend, not in the frontend environment.
-
-### 3) Run individual apps
+יש להעתיק את `.env.example` אל `.env` ולהשלים את הערכים הרלוונטיים. לאחר מכן ניתן להריץ אפליקציה מסוימת:
 
 ```bash
 npm run dev:passenger
@@ -285,51 +303,82 @@ npm run dev:driver
 npm run dev:admin
 ```
 
-The default `npm run dev` also starts the app in the Vite default mode.
+### הפעלת גשר WhatsApp
 
-### 4) Run the WhatsApp bridge
-
-From the `bridge/` folder:
-
-```bash
-cd bridge
-npm install
-npm run dev
-```
-
-or from the project root:
+מתיקיית הפרויקט הראשית:
 
 ```bash
 npm run bridge:multi
 ```
 
-## Deployment notes
-
-- Vite creates separate build outputs for passenger, driver, and admin modes.
-- `netlify.toml` builds one target into `dist`; set `NETLIFY_APP_TARGET=driver` or `passenger` on those Netlify sites. `admenachem-il` defaults to admin.
-- Missing files under `/assets/` return 404 instead of the SPA HTML; HTML/service worker assets are revalidated and Vite retries a stale dynamic import with one page reload.
-- `render.yaml` defines the Render web service for `bridge/multi-bot.js`.
-- MongoDB persistence requires `MONGODB_URI`; without it the bridge uses its local session directory.
-- WhatsApp messages go from GAS to the bridge. GAS sends Telegram notifications directly to the Telegram Bot API.
-- These configuration files do not confirm remote deployment, configured secrets, or live service availability.
-
-## Scripts
+או מתוך `bridge/`:
 
 ```bash
-npm run dev                  # default Vite front-end run
-npm run dev:passenger        # passenger app
-npm run dev:driver           # driver app
-npm run dev:admin            # admin app
-npm run build                # build passenger app
-npm run build:all            # build all three apps
-npm run build:passenger      # build passenger app only
-npm run build:driver         # build driver app only
-npm run build:admin          # build admin app only
-npm run build:netlify        # build the target selected by NETLIFY_APP_TARGET
-npm run bridge:multi         # start the WhatsApp bridge
-npm run audit:integration    # integration audit script
+npm install
+npm run dev
 ```
 
-## Notes
+יש להגדיר לגשר `BRIDGE_API_KEY`, כתובת `GAS_SCRIPT_URL` לפי הצורך, ואת `MONGODB_URI` אם נדרשת התמדה במסד. אופן הריצה המדויק מופיע ב־`bridge/package.json` וב־`render.yaml`.
 
-This README describes repository code and checked-in deployment configuration. It is not confirmation of live production deployment, working external credentials, or service availability.
+## הגדרות סביבה
+
+הקובץ `.env.example` מתעד את משתני הלקוח המרכזיים:
+
+| משתנה | שימוש |
+| --- | --- |
+| `VITE_WEBAPP_URL` | כתובת Web App של GAS |
+| `VITE_FIREBASE_*` | הגדרות לקוח Firebase |
+| `VITE_GOOGLE_MAPS_API_KEY` | תמיכה במפות/מקומות לפי המסכים |
+| `VITE_GOOGLE_CLIENT_ID` | זיהוי OAuth של Google, אם מופעל במסלול הרלוונטי |
+| `VITE_SITE_URL`, `VITE_DRIVER_SITE_URL`, `VITE_ADMIN_SITE_URL` | כתובות אתרים להפניות וקישורים עמוקים |
+| `VITE_WHATSAPP_RENDER_URL` | כתובת גשר WhatsApp מרוחק |
+| `VITE_WHATSAPP_BRIDGE_URL` | כתובת גשר מקומי/חלופי; בדרך כלל ריקה בפריסה |
+
+ערכי צד שרת כמו `BRIDGE_API_KEY`, `MONGODB_URI`, `GAS_SCRIPT_URL`, `GEMINI_API_KEY` ואסימוני Telegram מוגדרים ב־Render וב־GAS Script Properties/הגדרות שרת בהתאם לשירות. אין להכניס אותם לקובץ `.env` של frontend כשהם נארזים לדפדפן, ואין לשמור סודות אמיתיים ב־Git.
+
+## בנייה ופריסה
+
+### בניית האפליקציות
+
+המאגר בונה כל תפקיד בנפרד. פקודת Netlify `npm run build:netlify` בוחרת את יעד הבנייה דרך `NETLIFY_APP_TARGET`; האתר המנהלי המזוהה בתסריט מקבל ברירת מחדל של `admin`, ואתרי נהג ונוסע צריכים להגדיר `driver` או `passenger` בסביבת הבנייה שלהם.
+
+`netlify.toml` מפרסם את תיקיית `dist`, מגדיר fallback של SPA ל־`index.html`, ומונע החזרת HTML עבור קבצי `/assets/*` חסרים. הכותרות מגבילות מטמון של HTML ושל קובצי שירות, בעוד נכסים חתומים מקבלים מטמון ארוך.
+
+### שירות WhatsApp ב־Render
+
+`render.yaml` מגדיר שירות Node מתוך `bridge/`, מפעיל `node multi-bot.js`, בודק `/health`, ומצפה שסודות כמו `MONGODB_URI`, `BRIDGE_API_KEY` ו־`GAS_SCRIPT_URL` יוזנו בסביבת Render.
+
+### Google Apps Script ו־Firebase
+
+קובצי GAS במאגר אינם נפרסים אוטומטית על ידי בניית Vite. יש לפרוס את גרסת Apps Script המתאימה ולהגדיר את Script Properties, את מזהה הגיליון ואת השירותים החיצוניים. יש לפרוס בנפרד את `database.rules.json` לפרויקט Firebase המתאים.
+
+## פקודות שימושיות
+
+| פקודה | פעולה |
+| --- | --- |
+| `npm run dev` | הפעלת Vite במצב ברירת המחדל |
+| `npm run dev:passenger` | פיתוח אפליקציית נוסעים |
+| `npm run dev:driver` | פיתוח אפליקציית נהגים |
+| `npm run dev:admin` | פיתוח אפליקציית מנהלים |
+| `npm run build` | בניית אפליקציית נוסעים |
+| `npm run build:passenger` | בניית נוסעים בלבד |
+| `npm run build:driver` | בניית נהגים בלבד |
+| `npm run build:admin` | בניית מנהלים בלבד |
+| `npm run build:all` | בניית שלוש האפליקציות ברצף |
+| `npm run build:netlify` | בניית יעד Netlify לפי הגדרתו |
+| `npm run preview` | הצגת build מקומי באמצעות Vite Preview |
+| `npm run bridge:multi` | הפעלת גשר WhatsApp הרב־תפקידי |
+| `npm run audit:integration` | הרצת כלי בדיקת האינטגרציה שבמאגר |
+
+## בדיקת אינטגרציה
+
+`npm run audit:integration` מפעיל את `scripts/integration-audit.cjs`. זו בדיקה אוטומטית של תנאים ונתיבים שהוגדרו בכלי; יש לעיין בדוח שנוצר ובקוד הבדיקה כדי לדעת מה נבדק בהרצה מסוימת. בדיקת build, טעינת מסכים או תשובת `/health` אינן מוכיחות לבדן שמסע נסיעה אמיתי הושלם.
+
+כדי לאמת את מחזור החיים מקצה לקצה בסביבה פעילה, נדרשים GAS פרוס ועדכני, הזמנה חדשה, הודעה שהגיעה ל־WhatsApp, הצעה תקפה, קבלת נהג/רישום לפי הצורך, תשלום, עדכוני סטטוס, הודעות לשני הצדדים והשלמה. יש להפריד בדוח בין מה שנצפה בפועל לבין מה שהוגדר בקוד.
+
+## מגבלות התיעוד
+
+- התיעוד מתאר את קובצי המאגר שנבדקו, לא מצב חי של Netlify, Render, GAS, Firebase, WhatsApp, Telegram או ספקי מפות.
+- זמינות אינטגרציה תלויה בפריסה, סודות, הרשאות וכללי גישה חיצוניים.
+- חלק מהמסכים כוללים UI או קוד אופציונלי שתלוי בהגדרות. תיאור תכונה בקוד אינו מבטיח שהיא מופעלת בכל סביבה.
+- `DESIGN.MD` מכיל כיוון ומערכת עיצוב מוצעת. אין להסיק שכל טוקן או הנחיית UX במסמך כבר הוטמעו בכל מסכי המערכת.
