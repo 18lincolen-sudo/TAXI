@@ -1,7 +1,7 @@
 {
-  "startedAt": "2026-10-06T13:21:43.368Z",
-  "finishedAt": "2026-10-06T13:22:48.560Z",
-  "ok": true,
+  "startedAt": "2026-10-06T16:07:25.911Z",
+  "finishedAt": "2026-10-06T16:07:49.481Z",
+  "ok": false,
   "results": [
     {
       "name": "env.required",
@@ -12,74 +12,30 @@
     },
     {
       "name": "render.health",
-      "ok": true,
-      "status": 200,
-      "sessions": {
-        "dispatcher": {
-          "connected": true,
-          "queueDepth": 0
-        },
-        "driver": {
-          "connected": true,
-          "queueDepth": 0
-        },
-        "passenger": {
-          "connected": true,
-          "queueDepth": 0
-        }
-      }
+      "ok": false,
+      "error": "fetch failed"
     },
     {
       "name": "render.status",
-      "ok": true,
-      "status": 200,
-      "connected": true,
-      "roles": {
-        "dispatcher": {
-          "connected": true,
-          "queueDepth": 0,
-          "waitingForQr": false,
-          "qr": null,
-          "qrDataUrl": null,
-          "hebrewName": "מנהל (ניהול)"
-        },
-        "driver": {
-          "connected": true,
-          "queueDepth": 0,
-          "waitingForQr": false,
-          "qr": null,
-          "qrDataUrl": null,
-          "hebrewName": "נהג"
-        },
-        "passenger": {
-          "connected": true,
-          "queueDepth": 0,
-          "waitingForQr": false,
-          "qr": null,
-          "qrDataUrl": null,
-          "hebrewName": "נוסע"
-        }
-      }
+      "ok": false,
+      "error": "fetch failed"
     },
     {
       "name": "gas.bridgeConfig",
-      "ok": true,
-      "status": 200,
-      "bridgeMode": "RENDER",
-      "renderHost": "taxi-jer8.onrender.com"
+      "ok": false,
+      "error": "HTTP 0",
+      "bodySample": "TypeError: fetch failed"
     },
     {
       "name": "gas.publicSettings",
-      "ok": true,
-      "status": 200,
-      "keyCount": 14,
-      "leakedKeys": []
+      "ok": false,
+      "error": "HTTP 0",
+      "bodySample": "TypeError: fetch failed"
     },
     {
       "name": "firebase.publicRules",
-      "ok": true,
-      "status": 401,
-      "publicReadBlocked": true
+      "ok": false,
+      "error": "fetch failed"
     },
     {
       "name": "frontend.pages",
@@ -114,7 +70,9 @@
           "sample": "הצטרפו למהפכת הנסיעות. הזמנת מונית נוחה, בטוחה ומהירה ישר מהוואטסאפ שלך. התחברות כמנויהירשם כנוסע חדש"
         }
       ],
-      "consoleErrors": []
+      "consoleErrors": [
+        "Failed to load resource: net::ERR_NETWORK_ACCESS_DENIED"
+      ]
     }
   ]
 }

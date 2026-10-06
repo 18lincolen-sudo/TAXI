@@ -1521,6 +1521,27 @@ textarea:focus {
   opacity: 1;
 }
 
+/* Dark application shells must keep form controls readable even when a
+   component also carries a light-theme text utility such as text-slate-900. */
+:is(.app-shell-admin, .app-shell-driver) :is(
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea
+) {
+  background-color: var(--tp-midnight-900) !important;
+  color: var(--tp-text-primary) !important;
+  caret-color: var(--tp-text-primary);
+}
+
+:is(.app-shell-admin, .app-shell-driver) :is(
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea
+)::placeholder {
+  color: var(--tp-text-muted) !important;
+  opacity: 1;
+}
+
 :is(.app-shell-admin, .app-shell-driver) .tab-pill,
 :is(.app-shell-admin, .app-shell-driver) .table-container,
 :is(.app-shell-admin, .app-shell-driver) .dashboard-panel {

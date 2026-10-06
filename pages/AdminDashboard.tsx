@@ -19,10 +19,9 @@ import { setSettingsData } from '../store/slices/settingsSlice';
 import {
   Plus, RefreshCw, CheckCircle, Clock,
   DollarSign, Calendar, XCircle, Zap, UserX, UserPlus, ShieldCheck, Clipboard as ClipboardIcon, Car, MapPin, ChevronDown,
-  LucideIcon, Timer, Sparkles, ArrowLeftRight, TrendingUp
+  LucideIcon, Timer, Sparkles, ArrowLeftRight, TrendingUp, BellRing
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import {
   getOrders,
   getDashboardStats,
@@ -57,6 +56,8 @@ const AdminAnalytics = React.lazy(() => import('./AdminAnalytics').then(m => ({ 
 const LiveMap = React.lazy(() => import('../components/LiveMap').then(m => ({ default: m.LiveMap })));
 const CreateOrderModal = React.lazy(() => import('../components/CreateOrderModal').then(m => ({ default: m.CreateOrderModal })));
 const OrderDetailsModal = React.lazy(() => import('../components/OrderDetailsModal').then(m => ({ default: m.OrderDetailsModal })));
+const AdminActivityChart = React.lazy(() => import('../components/AdminActivityChart').then(m => ({ default: m.AdminActivityChart })));
+const QueueMonitor = React.lazy(() => import('../components/QueueMonitor').then(m => ({ default: m.QueueMonitor })));
 import { getFirebaseInitStatus, isDbReady, isFirebaseSessionAuthenticated } from '../firebase-config';
 import { listenToDrivers, listenToActiveOrders, listenToAllOrderMessages, listenToSystemHealth, listenToStats, listenToSettings, listenToPassengerLocations } from '../services/firebase';
 
@@ -126,7 +127,7 @@ export const AdminDashboard: React.FC = () => {
   const [isCreateOrderModalOpen, setIsCreateOrderModalOpen] = useState(false);
   const [mapData, setMapData] = useState<{ orders: Order[], drivers: Driver[] }>({ orders: [], drivers: [] });
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'drivers' | 'map' | 'heatmap' | 'scheduled' | 'analytics'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'drivers' | 'map' | 'heatmap' | 'scheduled' | 'analytics' | 'queues'>('orders');
   const [heatmapData, setHeatmapData] = useState<number[][]>([]);
   const [isFetchingHeatmap, setIsFetchingHeatmap] = useState(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState<string | null>(null);
@@ -813,6 +814,7 @@ export const AdminDashboard: React.FC = () => {
         <TabButton active={activeTab === 'map'} onClick={() => setActiveTab('map')} label="מפה חיה" icon={MapPin} />
         <TabButton active={activeTab === 'heatmap'} onClick={() => setActiveTab('heatmap')} label="מוקדי ביקוש" icon={Zap} />
         <TabButton active={activeTab === 'analytics'} onClick={() => setActiveTab('analytics')} label="אנליטיקה" icon={TrendingUp} />
+        <TabButton active={activeTab === 'queues'} onClick={() => setActiveTab('queues')} label="תורי הודעות" icon={BellRing} />
       </div>
 
       {activeTab === 'orders' && (
@@ -870,31 +872,9 @@ export const AdminDashboard: React.FC = () => {
                   <div className="text-[10px] font-black text-slate-500 uppercase tracking-widest border border-slate-200 px-3 py-2 rounded-xl">7 ימים אחרונים</div>
                 </div>
                 <div className="h-[260px] md:h-[300px] w-full relative">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={currentView.chartData} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="colorCount" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#6366f1" stopOpacity={0.2} />
-                          <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
-                        </linearGradient>
-                        <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
-                          <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)" />
-                      <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 9, fontWeight: 800 }} dy={12} />
-                      <YAxis yAxisId="left" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11, fontWeight: 800 }} />
-                      <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} tick={{ fill: '#10b981', fontSize: 11, fontWeight: 800 }} />
-                      <Tooltip
-                        contentStyle={{ borderRadius: '20px', border: '1px solid rgba(255,255,255,0.1)', backgroundColor: '#0f172a', color: '#fff', padding: '12px' }}
-                        itemStyle={{ fontWeight: 700, fontSize: 12 }}
-                      />
-                      <Area yAxisId="left" type="monotone" dataKey="count" name="הזמנות" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorCount)" />
-                      <Area yAxisId="right" type="monotone" dataKey="revenue" name="הכנסה" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
-                      <Area yAxisId="right" type="monotone" dataKey="commission" name="עמלה" stroke="#facc15" strokeWidth={2} strokeDasharray="6 6" fill="transparent" />
-                    </AreaChart>
-                  </ResponsiveContainer>
+                  <React.Suspense fallback={<div className="flex h-full items-center justify-center text-sm font-bold text-slate-500">טוען גרף...</div>}>
+                    <AdminActivityChart data={currentView.chartData} />
+                  </React.Suspense>
                 </div>
               </div>
             </div>
@@ -1004,6 +984,7 @@ export const AdminDashboard: React.FC = () => {
         )}
 
         {activeTab === 'analytics' && <AdminAnalytics />}
+        {activeTab === 'queues' && <React.Suspense fallback={<div className="p-10 text-center">טוען ניטור תורים...</div>}><QueueMonitor /></React.Suspense>}
 
         {activeTab === 'drivers' && (
           <div className="dashboard-panel animate-in fade-in slide-in-from-bottom-4 duration-500 mb-20">

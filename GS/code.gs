@@ -718,6 +718,10 @@ const ActionHandlers = {
   },
   'saveSettings': (p, s) => SettingsService.save(p.settings || p),
   'getDashboardStats': (p, s) => DashboardService.getStats(p), // Pass params for force refresh
+  'getNotificationQueueStatus': (p, s, t) => {
+    if (!Utils.checkAuth(t, 'admin', s)) return Utils.error('Unauthorized', 401);
+    return OrderService.getNotificationQueueStatus();
+  },
   'getStats': (p, s) => DashboardService.getStats(p), // Alias for frontend compatibility
   'getMarketingStats': (p, s) => AnalyticsService.getMarketingStats(p),
   'fetchFacebookAdsData': (p, s) => AnalyticsService.fetchFacebookAdsData(p, s),

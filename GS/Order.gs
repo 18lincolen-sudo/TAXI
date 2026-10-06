@@ -234,32 +234,191 @@ const OrderService = {
     Utils.log('INFO', 'Order notification queued', { orderId: args.orderId });
   },
 
+  _enqueueAssignmentNotification: (args) => {
+    const key = `ASSIGNMENT_QUEUE_${args.orderId}`;
+    PropertiesService.getScriptProperties().setProperty(key, JSON.stringify({
+      orderId: args.orderId,
+      driver: args.driver,
+      order: args.order,
+      queuedAt: Date.now()
+    }));
+  },
+
+  _enqueuePaymentNotification: (args) => {
+    const base = { type: 'payment_approved', orderId: args.orderId,
+      order: args.order, driver: args.driver, queuedAt: Date.now() };
+    PropertiesService.getScriptProperties().setProperty(`PAYMENT_DRIVER_QUEUE_${args.orderId}`, JSON.stringify(Object.assign({}, base, { channel: 'driver' })));
+    PropertiesService.getScriptProperties().setProperty(`PAYMENT_CUSTOMER_QUEUE_${args.orderId}`, JSON.stringify(Object.assign({}, base, { channel: 'customer' })));
+  },
+
+  _enqueueCompletionNotification: (args) => {
+    const base = { type: 'ride_completed', orderId: args.orderId,
+      order: args.order, driver: args.driver, ratingToken: args.ratingToken || '',
+      inputPhone: args.inputPhone || '', queuedAt: Date.now() };
+    PropertiesService.getScriptProperties().setProperty(`COMPLETION_DRIVER_QUEUE_${args.orderId}`, JSON.stringify(Object.assign({}, base, { channel: 'driver' })));
+    PropertiesService.getScriptProperties().setProperty(`COMPLETION_CUSTOMER_QUEUE_${args.orderId}`, JSON.stringify(Object.assign({}, base, { channel: 'customer' })));
+  },
+
+  getNotificationQueueStatus: () => {
+    const now = Date.now();
+    const items = [];
+    const props = PropertiesService.getScriptProperties().getProperties();
+    const queuePrefixes = ['POST_CREATE_QUEUE_', 'ASSIGNMENT_QUEUE_', 'PAYMENT_DRIVER_QUEUE_', 'PAYMENT_CUSTOMER_QUEUE_', 'COMPLETION_DRIVER_QUEUE_', 'COMPLETION_CUSTOMER_QUEUE_'];
+    const addItem = (key, raw, stateOverride) => {
+      let value = {};
+      try { value = JSON.parse(raw || '{}'); } catch (e) { value = {}; }
+      const baseKey = value.queueKey || key;
+      const prefix = queuePrefixes.find(prefix => baseKey.indexOf(prefix) === 0) || '';
+      const orderId = value.orderId || baseKey.slice(prefix.length);
+      const ageMs = Math.max(0, now - Number(value.queuedAt || value.claimedAt || now));
+      const state = stateOverride || (prefix ? 'queued' : 'unknown');
+      items.push({
+        id: baseKey,
+        orderId: String(orderId || ''),
+        type: prefix.replace(/_QUEUE_$/, '').toLowerCase(),
+        channel: value.channel || (baseKey.includes('TELEGRAM') ? 'telegram' : baseKey.includes('WHATSAPP') ? 'whatsapp' : 'system'),
+        state,
+        attempts: Number(value.attempts || 0),
+        lastError: String(value.lastError || '').slice(0, 300),
+        queuedAt: value.queuedAt || value.claimedAt || null,
+        lastAttemptAt: value.lastAttemptAt || null,
+        nextAttemptAt: value.nextAttemptAt || null,
+        stuck: state === 'inflight' ? ageMs > 5 * 60 * 1000 : (Number(value.attempts || 0) >= 3 && ageMs > 15 * 60 * 1000),
+        ageMs
+      });
+    };
+    Object.keys(props).filter(key => queuePrefixes.some(prefix => key.indexOf(prefix) === 0)).forEach(key => addItem(key, props[key]));
+    Object.keys(props).filter(key => key.indexOf('INFLIGHT_') === 0).forEach(key => addItem(key, props[key], 'inflight'));
+
+    // Failed individual channel deliveries are persisted in NotificationQueue.
+    try {
+      const sheet = Utils.getSS().getSheetByName(NotificationQueue.SHEET_NAME);
+      if (sheet && sheet.getLastRow() > 1) {
+        const values = sheet.getDataRange().getValues();
+        values.slice(1).forEach(row => {
+          const createdAt = row[0] instanceof Date ? row[0].getTime() : Number(row[0]) || null;
+          const attempts = Number(row[5] || 0);
+          items.push({
+            id: `sheet_${row[1]}_${row[2]}_${createdAt || ''}`,
+            orderId: String(row[1] || ''), type: 'channel_retry', channel: String(row[2] || 'system'),
+            state: 'retry_pending', attempts, lastError: String(row[6] || '').slice(0, 300),
+            queuedAt: createdAt, lastAttemptAt: null, nextAttemptAt: null,
+            stuck: attempts >= 3 || (createdAt && now - createdAt > 30 * 60 * 1000), ageMs: createdAt ? now - createdAt : 0
+          });
+        });
+      }
+    } catch (e) { Utils.log('WARN', 'Queue status read failed', e.toString()); }
+    return Utils.json({ ok: true, data: {
+      items: items.sort((a, b) => Number(b.queuedAt || 0) - Number(a.queuedAt || 0)),
+      summary: {
+        total: items.length,
+        queued: items.filter(item => item.state === 'queued' || item.state === 'retry_pending').length,
+        inflight: items.filter(item => item.state === 'inflight').length,
+        stuck: items.filter(item => item.stuck).length
+      },
+      checkedAt: new Date().toISOString()
+    }});
+  },
+
   processQueuedPostCreateActions: () => {
+    // Claim queue items while holding the lock, then perform network calls
+    // after releasing it. A WhatsApp/Telegram timeout must not block all
+    // order creation and assignment requests in the script.
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(CONSTANTS.LOCK_SHORT)) return { ok: false, error: 'Busy' };
+    const props = PropertiesService.getScriptProperties();
+    const claims = [];
     try {
-      const props = PropertiesService.getScriptProperties();
       const all = props.getProperties();
-      const settings = SettingsService.getMap();
-      let processed = 0;
-      Object.keys(all).filter(k => k.indexOf('POST_CREATE_QUEUE_') === 0).forEach(key => {
+      const now = Date.now();
+      // Recover claims left behind by a terminated Apps Script execution.
+      Object.keys(all).filter(k => k.indexOf('INFLIGHT_') === 0).forEach(claimKey => {
         try {
-          const item = JSON.parse(all[key]);
+          const claim = JSON.parse(all[claimKey]);
+          if (now - Number(claim.claimedAt || 0) > 5 * 60 * 1000 && claim.queueKey && claim.item) {
+            props.setProperty(claim.queueKey, JSON.stringify(claim.item));
+            props.deleteProperty(claimKey);
+          }
+        } catch (e) {
+          props.deleteProperty(claimKey);
+        }
+      });
+      Object.keys(all)
+        .filter(k => k.indexOf('POST_CREATE_QUEUE_') === 0 || k.indexOf('ASSIGNMENT_QUEUE_') === 0 || k.indexOf('PAYMENT_DRIVER_QUEUE_') === 0 || k.indexOf('PAYMENT_CUSTOMER_QUEUE_') === 0 || k.indexOf('COMPLETION_DRIVER_QUEUE_') === 0 || k.indexOf('COMPLETION_CUSTOMER_QUEUE_') === 0)
+        .forEach(key => {
+          let item;
+          try { item = JSON.parse(all[key]); } catch (e) { item = {}; }
+          if (Number(item.nextAttemptAt || 0) > now) return;
+          const claimKey = `INFLIGHT_${key}`;
+          // Do not overwrite a claim made by another trigger invocation.
+          if (all[claimKey]) return;
+          props.setProperty(claimKey, JSON.stringify({
+            queueKey: key,
+            item,
+            claimedAt: now
+          }));
+          props.deleteProperty(key);
+          claims.push({ claimKey, queueKey: key, item });
+        });
+    } finally {
+      try { lock.releaseLock(); } catch (e) {}
+    }
+
+    const settings = SettingsService.getMap();
+    let processed = 0;
+    claims.forEach(claim => {
+      try {
+        const item = claim.item || {};
+        if (claim.queueKey.indexOf('ASSIGNMENT_QUEUE_') === 0) {
+          // sendDriverAssignment already returns per-channel results. Retrying
+          // the whole operation can duplicate a successful WhatsApp message
+          // when Telegram failed on the same attempt.
+          const assignRes = NotificationService.sendDriverAssignment(item.driver, item.order, settings);
+          if (!assignRes || !assignRes.ok) throw new Error(assignRes?.error || 'Assignment notification failed');
+          try { NotificationService.sendOrderTakenInGroup(item.driver, item.order, settings); } catch (e) {}
+        } else if (claim.queueKey.indexOf('PAYMENT_DRIVER_QUEUE_') === 0) {
+          const driver = item.driver || {};
+          const driverNotice = NotificationService.sendPaymentApproved(item.order || {}, driver, settings);
+          if (!driverNotice || !driverNotice.ok) throw new Error(driverNotice?.error || 'Payment driver notification failed');
+        } else if (claim.queueKey.indexOf('PAYMENT_CUSTOMER_QUEUE_') === 0) {
+          const customerResult = NotificationService.sendToCustomer(item.order || {}, item.driver || {}, settings);
+          if (!customerResult || !customerResult.ok) throw new Error(customerResult?.error || 'Payment customer notification failed');
+        } else if (claim.queueKey.indexOf('COMPLETION_DRIVER_QUEUE_') === 0) {
+          const driver = item.driver || { driver_name: item.order?.driver_name, phone: item.inputPhone };
+          const driverNotice = NotificationService.sendRideCompleted(item.order || {}, driver, settings);
+          if (!driverNotice || !driverNotice.ok) throw new Error(driverNotice?.error || 'Completion driver notification failed');
+        } else if (claim.queueKey.indexOf('COMPLETION_CUSTOMER_QUEUE_') === 0) {
+          const driver = item.driver || { driver_name: item.order?.driver_name, phone: item.inputPhone };
+          const passengerOrder = Object.assign({}, item.order || {}, { rating_token: item.ratingToken || '' });
+          const passengerResult = NotificationService.sendRideCompletedToCustomer(passengerOrder, driver, settings);
+          if (!passengerResult || !passengerResult.ok) throw new Error(passengerResult?.error || 'Completion customer notification failed');
+        } else {
           const pickupDate = item.pickupDate ? new Date(item.pickupDate) : null;
           OrderService._executePostCreateActions(
             item.orderId, item.payload || {}, pickupDate, item.priceVal,
             item.pricingRes || null, settings
           );
-          props.deleteProperty(key);
-          processed++;
-        } catch (e) {
-          Utils.log('ERROR', 'Queued order notification failed', { key, error: e.toString() });
         }
-      });
-      return { ok: true, processed };
-    } finally {
-      try { lock.releaseLock(); } catch (e) {}
-    }
+        props.deleteProperty(claim.claimKey);
+        processed++;
+      } catch (e) {
+        const previous = claim.item || {};
+        const attempts = Number(previous.attempts || 0) + 1;
+        const retryItem = Object.assign({}, previous, {
+          attempts,
+          lastError: e.toString(),
+          lastAttemptAt: Date.now(),
+          // Back off up to 15 minutes while keeping the item durable.
+          nextAttemptAt: Date.now() + Math.min(15 * 60 * 1000, 30 * 1000 * Math.pow(2, Math.min(attempts - 1, 5)))
+        });
+        props.setProperty(claim.queueKey, JSON.stringify(retryItem));
+        props.deleteProperty(claim.claimKey);
+        Utils.log('ERROR', 'Queued order notification failed; scheduled retry', {
+          key: claim.queueKey, attempts, error: e.toString()
+        });
+      }
+    });
+    return { ok: true, processed, claimed: claims.length };
   },
 
   _getOrderNotificationChannels: (order) => {
@@ -1333,6 +1492,14 @@ const OrderService = {
       // [FLOW-03 / BUG-01 FIX] Release database lock BEFORE slow network notification calls
       try { lock.releaseLock(); } catch (e) { /* ignore */ }
 
+      // The assignment is already committed. Keep the driver response fast
+      // and let the queue worker deliver notifications with retry.
+      if (OrderService._asyncNotificationsEnabled(settings)) {
+        OrderService._enqueueAssignmentNotification({ orderId, driver: freshDriver, order: mappedOrder });
+        Utils.log("AUDIT", "DriverAssignedToOrder", { action: 'DriverAssignedToOrder', orderId, driverId: driver.driver_id, notificationStatus: 'queued' });
+        return Utils.json({ ok: true, driverPhone: driver.phone, notificationStatus: 'queued' });
+      }
+
       try {
           // 1. Notify Driver (Private)
           let assignRes;
@@ -1899,41 +2066,11 @@ const OrderService = {
 
       Utils.log("AUDIT", "PaymentMarked", { action: 'PaymentMarked', orderId, status: targetValue, driver: order.driver_name });
 
-      // 1. Send Completion Button to Driver
-      // 2. Send Payment Approved Notification (Assignment + Customer Details)
+      // Notifications are durable background jobs. The payment status is
+      // already committed, so the caller should not wait for external APIs.
       if (targetValue === 'TRUE' && driverObj) {
-           // [FIX ISSUE #9] Use retry wrapper so driver gets customer details even if first attempt fails
-           try {
-               const driverNotice = NotificationService._sendWithRetry(
-                   'sendPaymentApproved',
-                   () => NotificationService.sendPaymentApproved(order, driverObj, settings),
-                   3,
-                   400
-               );
-               if (!driverNotice.ok) Utils.log('ERROR', 'Driver payment-approved notification failed', { orderId, error: driverNotice.error });
-           } catch (e) {
-               // Log but don't block - payment is already marked
-               Utils.log("ERROR", "Failed to send payment approved notification after retries", { 
-                   orderId,
-                   error: e.toString() 
-               });
-           }
-
-           try {
-               const customerResult = NotificationService._sendWithRetry(
-                   'sendToCustomer',
-                   () => NotificationService.sendToCustomer(order, driverObj, settings),
-                   3,
-                   400
-               );
-               if (customerResult && customerResult.ok === false) {
-                   Utils.log('ERROR', 'Passenger notification failed after payment approval', { orderId, error: customerResult.error });
-               }
-           } catch (e) {
-               Utils.log('ERROR', 'Passenger notification failed after retries', { orderId, error: e.toString() });
-           }
-           
-           return Utils.json({ ok: true, message: 'תשלום אושר בהצלחה' });
+           OrderService._enqueuePaymentNotification({ orderId, order, driver: driverObj });
+           return Utils.json({ ok: true, message: 'תשלום אושר בהצלחה', notificationStatus: 'queued' });
       } else {
           return Utils.json({ ok: true, message: 'בקשת תשלום נשלחה לאישור המנהל' });
       }
@@ -2253,35 +2390,14 @@ const OrderService = {
           Utils.log("WARN", "Firebase Cleanup Failed", e.toString()); 
       }
       
-// 2. Notification logic
-       try {
-           const driversMap = Utils.getDataMap('Drivers', 'driver_id');
-           const driverObj = driversMap.get(order.driver_id);
-           NotificationService._sendWithRetry(
-               'sendRideCompleted',
-               () => NotificationService.sendRideCompleted(order, driverObj || { driver_name: order.driver_name, phone: inputPhone }, settings),
-               2,
-               500
-           );
-           try {
-               const ratingToken = RideRatingService.issueToken(orderId);
-               const passengerResult = NotificationService._sendWithRetry(
-                   'sendRideCompletedToCustomer',
-                   () => NotificationService.sendRideCompletedToCustomer(
-                       { ...order, rating_token: ratingToken }, driverObj, settings
-                   ),
-                   3,
-                   400
-               );
-               if (passengerResult && passengerResult.ok === false) {
-                   Utils.log('ERROR', 'Passenger completion notification failed', { orderId, error: passengerResult.error });
-               }
-           } catch (notifyError) {
-               Utils.log('ERROR', 'Passenger completion notification threw', { orderId, error: notifyError.toString() });
-           }
-} catch (e) {
-            Utils.log("WARN", "Failed to send ride completion notification", e.toString());
-        }
+       // Completion is committed above; notifications are delivered by the
+       // background worker so the driver does not wait for WhatsApp APIs.
+       const driversMap = Utils.getDataMap('Drivers', 'driver_id');
+       const driverObj = driversMap.get(order.driver_id) || { driver_name: order.driver_name, phone: inputPhone };
+       const ratingToken = RideRatingService.issueToken(orderId);
+       OrderService._enqueueCompletionNotification({
+           orderId, order, driver: driverObj, ratingToken, inputPhone
+       });
 
         return Utils.json({
             ok: true,
@@ -2295,7 +2411,8 @@ const OrderService = {
                 totalCommission: completionTotals.totalCommission,
                 grossRevenue: completionTotals.grossRevenue,
                 paymentPhone: settings['STATION_PAYMENT_PHONE'],
-                paypalEmail: settings['STATION_PAYPAL_EMAIL']
+                paypalEmail: settings['STATION_PAYPAL_EMAIL'],
+                notificationStatus: 'queued'
             }
         });
     } catch (e) {

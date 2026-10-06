@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { Toast } from '../components/Toast';
 import { RideDetailsModal } from '../components/RideDetailsModal';
+import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
 
 // Safe Telegram Access
 const tg = (window as any).Telegram?.WebApp;
@@ -41,6 +42,7 @@ export const RideDetails: React.FC = () => {
     const [searchParams] = useSearchParams();
     const [data, setData] = useState<RideDetailsData | null>(null);
     const [loading, setLoading] = useState(true);
+    const [paymentSubmitting, setPaymentSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [completing, setCompleting] = useState(false);
     const [starting, setStarting] = useState(false);
@@ -309,6 +311,7 @@ export const RideDetails: React.FC = () => {
         }
         hapticFeedback.impact(ImpactStyle.Medium);
         setLoading(true); // Temp loading
+        setPaymentSubmitting(true);
         try {
             const res = await sendDriverCommand('markPaymentCompleted', { orderId: orderId!, phone });
             if (res.ok) {
@@ -325,6 +328,7 @@ export const RideDetails: React.FC = () => {
             setToast({ message: 'שגיאת תקשורת', type: 'error' });
             hapticFeedback.error();
         }
+        setPaymentSubmitting(false);
         setLoading(false);
     };
 
@@ -396,12 +400,14 @@ export const RideDetails: React.FC = () => {
     // --- RENDER HELPERS ---
 
     if (loading) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-surface text-slate-900">
-                <Loader2 className="w-12 h-12 text-primary animate-spin mb-4" />
-                <p className="text-slate-600 font-medium">טוען פרטי נסיעה...</p>
-            </div>
-        );
+        if (paymentSubmitting) {
+            return <TaxiLoadingScreen label="דיווח התשלום נקלט" detail="מעדכנים את התחנה ושולחים הודעות ברקע" theme="light" vibrant dir="rtl" />;
+        }
+        return <TaxiLoadingScreen label="טוענים את פרטי הנסיעה" detail="עוד רגע והכול מוכן לנהיגה" theme="light" dir="rtl" />;
+    }
+
+    if (completing) {
+        return <TaxiLoadingScreen label="הנסיעה נקלטה במערכת" detail="שולחים את הודעות הסיום ברקע" theme="light" vibrant dir="rtl" />;
     }
 
     if (error || !data) {

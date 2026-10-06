@@ -232,6 +232,14 @@ const NotificationService = {
         const inlineKeyboard = [[{ text: '🚖 לחץ לקבלת נסיעה', web_app: { url: baseAcceptLink } }]];
         telegramRes = NotificationService._sendToTelegramGroup(groupMessage, settings, inlineKeyboard);
     }
+    // Persist only failed channels. This preserves a successful channel and
+    // avoids replaying the whole broadcast when the other channel is down.
+    if (whatsappRes && !whatsappRes.ok && settings['TARGET_GROUP_JID']) {
+      NotificationQueue.enqueue(orderId, 'whatsapp', settings['TARGET_GROUP_JID'], groupMessage, whatsappRes.error);
+    }
+    if (telegramRes && !telegramRes.ok && settings['TELEGRAM_CHAT_ID']) {
+      NotificationQueue.enqueue(orderId, 'telegram', settings['TELEGRAM_CHAT_ID'], groupMessage, telegramRes.error);
+    }
     Utils.clearCache('Orders');
     return { ok: (whatsappRes?.ok || telegramRes?.ok), whatsapp: whatsappRes, telegram: telegramRes };
   },
@@ -246,8 +254,17 @@ const NotificationService = {
       : calculateCommissionAmount(order.price, settings);
     const message = MessageTemplates.RIDE_APPROVED_MASKED(orderId, order.customer_name, order.pickup_address, order.destination_address, order.price, commission, Utils.formatDateTime(order.pickup_datetime));
 
-    let whatsappRes = driver.phone ? NotificationService._sendToWhatsApp(message + `\n\n👇 *פרטים ותשלום:*\n${rideLink}`, settings, driver.phone, orderId, 'driver') : { ok: false };
-    let telegramRes = driver.telegram_id ? NotificationService._sendToTelegramChatWithButtons(driver.telegram_id, message, [[{ text: '🚙 פרטי נסיעה', web_app: { url: rideLink } }]], settings) : { ok: false };
+    const whatsappMessage = message + `\n\n👇 *פרטים ותשלום:*\n${rideLink}`;
+    const telegramKeyboard = [[{ text: '🚙 פרטי נסיעה', web_app: { url: rideLink } }]];
+    let whatsappRes = driver.phone ? NotificationService._sendToWhatsApp(whatsappMessage, settings, driver.phone, orderId, 'driver') : { ok: false };
+    let telegramRes = driver.telegram_id ? NotificationService._sendToTelegramChatWithButtons(driver.telegram_id, message, telegramKeyboard, settings) : { ok: false };
+
+    if (driver.phone && !whatsappRes.ok) {
+      NotificationQueue.enqueue(orderId, 'whatsapp', Utils.normalizePhone(driver.phone), whatsappMessage, whatsappRes.error);
+    }
+    if (driver.telegram_id && !telegramRes.ok) {
+      NotificationQueue.enqueue(orderId, 'telegram', driver.telegram_id, message, telegramRes.error);
+    }
 
     if (Firebase.isEnabled()) {
         Firebase.push(`notifications/${driver.driver_id}`, { type: 'driver_assignment', title: 'נסיעה חדשה! 🚖', body: `איסוף: ${order.pickup_address}`, order_id: orderId, created_at: Date.now() });
@@ -298,7 +315,12 @@ const NotificationService = {
       if (!tgToken || !settings['TELEGRAM_CHAT_ID']) return { ok: false };
       const payload = { chat_id: settings['TELEGRAM_CHAT_ID'], text, parse_mode: 'Markdown', reply_markup: inlineKeyboard ? { inline_keyboard: inlineKeyboard } : null };
       const resp = UrlFetchApp.fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, { method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true });
-      return { ok: resp.getResponseCode() === 200 };
+      const ok = resp.getResponseCode() === 200;
+      let messageId = '';
+      if (ok) {
+        try { messageId = String((JSON.parse(resp.getContentText()).result || {}).message_id || ''); } catch (e) {}
+      }
+      return { ok, messageId, error: ok ? '' : `HTTP ${resp.getResponseCode()}` };
   },
 
   _sendToTelegramChatWithButtons: (chatId, text, inlineKeyboard, settings) => {

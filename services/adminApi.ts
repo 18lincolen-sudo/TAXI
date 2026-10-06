@@ -51,6 +51,9 @@ export const getHeatmapData = () =>
 export const getSystemHealth = () =>
   sendToBackend<any>('getSystemHealth');
 
+export const getNotificationQueueStatus = () =>
+  sendToBackend<any>('getNotificationQueueStatus');
+
 export const resetBridgeSession = (bridgeUrl: string, role: 'dispatcher' | 'driver' | 'passenger') =>
   sendToBackend<any>('resetBridgeSession', { bridgeUrl, role });
 
