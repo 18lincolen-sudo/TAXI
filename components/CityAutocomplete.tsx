@@ -165,16 +165,16 @@ export const CityAutocomplete: React.FC<CityAutocompleteProps> = ({
       </div>
 
       {isOpen && (
-        <ul className="absolute z-50 w-full bg-white border border-gray-200 rounded-lg mt-1 max-h-60 overflow-y-auto shadow-lg">
+        <ul className="autocomplete-menu absolute z-50 w-full bg-white text-slate-900 border border-gray-200 rounded-lg mt-1 max-h-60 overflow-y-auto shadow-lg">
           {(filteredCities.length > 0 || backendResults.length > 0) ? (
             <>
               {filteredCities.map(city => (
-                <li key={city.english} onClick={() => handleSelect({ name: city.hebrew, isCity: true })} className="px-4 py-2 hover:bg-gray-100 cursor-pointer text-right">
+                <li key={city.english} onClick={() => handleSelect({ name: city.hebrew, isCity: true })} className="px-4 py-2 text-slate-900 hover:bg-gray-100 hover:text-slate-950 cursor-pointer text-right">
                   {city.hebrew}
                 </li>
               ))}
               {backendResults.map((result, index) => (
-                <li key={index} onClick={() => handleSelect({ ...result, name: result.full_address || result.name })} className="px-4 py-2 hover:bg-gray-100 cursor-pointer text-right">
+                <li key={index} onClick={() => handleSelect({ ...result, name: result.full_address || result.name })} className="px-4 py-2 text-slate-900 hover:bg-gray-100 hover:text-slate-950 cursor-pointer text-right">
                   {result.full_address || result.name}
                 </li>
               ))}

@@ -1,5 +1,5 @@
-import React from 'react';
-import { CheckCircle, Zap, DollarSign } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { CheckCircle, Zap, DollarSign, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { DRIVER_ROUTES } from '../../config/routes';
 
@@ -19,6 +19,24 @@ export const AcceptRideSuccess: React.FC<AcceptRideSuccessProps> = ({
     handleClose
 }) => {
     const navigate = useNavigate();
+    const targetPhone = confirmedPhone || phoneNumber || (tgUser?.phone_number) || '';
+
+    useEffect(() => {
+        if (!orderId) return;
+        const timer = window.setTimeout(() => {
+            if (targetPhone) localStorage.setItem('driver_phone', targetPhone);
+            const search = `?phone=${encodeURIComponent(targetPhone)}`;
+            if (!localStorage.getItem('taxi_driver_token')) {
+                navigate(DRIVER_ROUTES.login, {
+                    replace: true,
+                    state: { from: { pathname: `/ride/${orderId}`, search } }
+                });
+                return;
+            }
+            navigate(`/ride/${orderId}${search}`, { replace: true });
+        }, 1400);
+        return () => window.clearTimeout(timer);
+    }, [navigate, orderId, targetPhone]);
 
     return (
         <div className="text-center animate-in zoom-in duration-300 w-full max-w-md mx-auto px-4">
@@ -37,9 +55,13 @@ export const AcceptRideSuccess: React.FC<AcceptRideSuccessProps> = ({
                 </p>
             </div>
 
+            <p className="text-blue-700 font-bold text-sm mb-4 flex items-center justify-center gap-2" role="status" aria-live="polite">
+                <Loader2 size={16} className="animate-spin" />
+                עוברים עכשיו למסך פרטי הנסיעה…
+            </p>
+
             <button
                 onClick={() => {
-                    const targetPhone = confirmedPhone || phoneNumber || (tgUser?.phone_number) || '';
                     if (targetPhone) {
                         localStorage.setItem('driver_phone', targetPhone);
                     }

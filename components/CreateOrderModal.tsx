@@ -137,11 +137,11 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
 
             if (res.ok) {
                 setNotificationStatus('sent');
-                setToast({ message: 'הזמנה נוצרה בהצלחה! 📤', type: 'success' });
+                setToast({ message: 'ההזמנה נקלטה. השליחה לנהגים מתבצעת ברקע. 📤', type: 'success' });
                 setTimeout(() => {
                     onSuccess();
                     onClose();
-                }, 1500);
+                }, 300);
             } else {
                 setNotificationStatus('failed');
                 setToast({ message: 'שגיאה ביצירת הזמנה: ' + res.error, type: 'error' });

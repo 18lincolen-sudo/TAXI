@@ -21,10 +21,8 @@ import {
   DollarSign, Calendar, XCircle, Zap, UserX, UserPlus, ShieldCheck, Clipboard as ClipboardIcon, Car, MapPin, ChevronDown,
   LucideIcon, Timer, Sparkles, ArrowLeftRight, TrendingUp
 } from 'lucide-react';
-import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
-} from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import {
   getOrders,
   getDashboardStats,
@@ -79,6 +77,18 @@ const TabButton: React.FC<{ active: boolean; onClick: () => void; label: string;
 export const AdminDashboard: React.FC = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+
+  // Warm heavy dashboard views after the first paint. The modules remain lazy
+  // for initial load, while navigation to analytics/map becomes immediate.
+  useEffect(() => {
+    const warm = () => {
+      void import('./AdminAnalytics');
+      void import('../components/LiveMap');
+      void import('../components/CreateOrderModal');
+    };
+    const idle = window.setTimeout(warm, 1200);
+    return () => window.clearTimeout(idle);
+  }, []);
 
   // Request browser notification permission on mount
   useEffect(() => {

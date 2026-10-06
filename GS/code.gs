@@ -264,6 +264,10 @@ function deleteTriggers() {
     return "🗑️ Triggers Deleted!";
 }
 
+function processQueuedPostCreateActions() {
+  return OrderService.processQueuedPostCreateActions();
+}
+
 function backupSystem() {
     if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
     // Basic backup implementation - create a copy of the spreadsheet
@@ -556,19 +560,19 @@ const ActionHandlers = {
     const driverId = Utils.checkAuth(t, 'driver', s) ? String(t).split('_')[1] : '';
     const driver = driverId ? Utils.getDataMap('Drivers', 'driver_id').get(driverId) : null;
     if (!driver) return Utils.error('Unauthorized', 401);
-    return OrderService.acceptByPhone({ ...p, phone: driver.phone }, s);
+    return OrderService.acceptByPhone({ ...p, phone: Utils.normalizePhone(String(driver.phone || '')) }, s);
   },   // @deprecated alias: use acceptRideByPhone
   'acceptRideByPhone': (p, s, t) => {
     const driverId = Utils.checkAuth(t, 'driver', s) ? String(t).split('_')[1] : '';
     const driver = driverId ? Utils.getDataMap('Drivers', 'driver_id').get(driverId) : null;
     if (!driver) return Utils.error('Unauthorized', 401);
-    return OrderService.acceptByPhone({ ...p, phone: driver.phone }, s);
+    return OrderService.acceptByPhone({ ...p, phone: Utils.normalizePhone(String(driver.phone || '')) }, s);
   },
   'acceptByTelegramWebApp': (p, s, t) => {
     const driverId = Utils.checkAuth(t, 'driver', s) ? String(t).split('_')[1] : '';
     const driver = driverId ? Utils.getDataMap('Drivers', 'driver_id').get(driverId) : null;
     if (!driver) return Utils.error('Unauthorized', 401);
-    return OrderService.acceptByPhone({ ...p, phone: driver.phone }, s);
+    return OrderService.acceptByPhone({ ...p, phone: Utils.normalizePhone(String(driver.phone || '')) }, s);
   },
   'completeOrder': (p, s, t) => OrderService.complete({ ...p, authToken: t }),
   'assignDriver': (p, s) => DriverService.registerAndAssign(p, s),

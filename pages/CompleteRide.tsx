@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { markPaymentCompleted, sendToBackend, getSystemSettings } from '../services/driverApi';
 import { DRIVER_ROUTES } from '../config/routes';
@@ -53,6 +53,11 @@ export const CompleteRide: React.FC = () => {
     const [orderStatus, setOrderStatus] = useState<string>('');
     const [isLoadingStatus, setIsLoadingStatus] = useState(true);
     const isSubmitting = status === 'submitting';
+    const statusRef = useRef(status);
+
+    useEffect(() => {
+        statusRef.current = status;
+    }, [status]);
 
     useEffect(() => {
         const hasSession = !!(localStorage.getItem('taxi_driver_token') || localStorage.getItem('taxi_auth_token'));
@@ -87,7 +92,7 @@ export const CompleteRide: React.FC = () => {
                     if (res.data.status?.toLowerCase() === 'waiting_approval') setStatus('waiting_approval');
 
                     // Logic: If completed -> show finance. If on_route/confirmed -> show actions.
-                    if (res.data.status === 'completed') {
+                    if (String(res.data.status || '').toLowerCase() === 'completed') {
                         setCompletionData(res.data);
                         setFinanceData(getCompletionFinance(res.data));
                         setStatus('success');
@@ -113,6 +118,7 @@ export const CompleteRide: React.FC = () => {
             if (res.ok) {
                 setOrderStatus('in_progress');
                 setStatus('confirming'); // Go back to main screen but now status is on_route
+                void refreshRideDetails();
             } else {
                 setErrorMessage('שגיאה בעדכון סטטוס יציאה');
                 setStatus('error');
@@ -131,6 +137,7 @@ export const CompleteRide: React.FC = () => {
             if (res.ok) {
                 setOrderStatus('arrived');
                 setStatus('confirming');
+                void refreshRideDetails();
             } else {
                 setErrorMessage(res.error || 'עדכון הגעה נכשל');
                 setStatus('error');
@@ -138,6 +145,19 @@ export const CompleteRide: React.FC = () => {
         } catch {
             setErrorMessage('שגיאת תקשורת בעדכון ההגעה');
             setStatus('error');
+        }
+    };
+
+    const refreshRideDetails = async () => {
+        if (!orderId || !phone) return;
+        try {
+            const latest = await sendToBackend<any>('getOrderDetails', { orderId, phone });
+            if (latest.ok && latest.data) {
+                setRideDetails(latest.data);
+                setOrderStatus(String(latest.data.status || '').toLowerCase());
+            }
+        } catch (error) {
+            console.warn('[CompleteRide] Updated status, but detail refresh failed:', error);
         }
     };
 
@@ -215,7 +235,7 @@ export const CompleteRide: React.FC = () => {
                 }
 
                 // Auto-advance if payment completed
-                if (status === 'waiting_approval') {
+                if (statusRef.current === 'waiting_approval') {
                     // Check if status changed to 'paid' or 'completed'
                     if (updatedOrder.status === 'completed') {
                         setStatus('success');
@@ -240,7 +260,7 @@ export const CompleteRide: React.FC = () => {
             isMounted = false;
             if (unsubscribe) unsubscribe();
         };
-    }, [orderId, status]);
+    }, [orderId]);
 
     // Sheets/GAS is the source of truth for payment approval. Keep polling it
     // while awaiting approval so a failed or delayed Firebase projection cannot

@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { sendToBackend, markPaymentCompleted, toCamelCase } from '../services/adminApi';
 import { DRIVER_ROUTES } from '../config/routes';
@@ -70,6 +70,11 @@ export const PaymentPortal: React.FC = () => {
     const [timeLeft, setTimeLeft] = useState<number | null>(null);
     const [targetEndTimestamp, setTargetEndTimestamp] = useState<number | null>(null);
     const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
+    const statusRef = useRef(status);
+
+    useEffect(() => {
+        statusRef.current = status;
+    }, [status]);
 
     // Timer Interval (Drift-Proof)
     useEffect(() => {
@@ -146,7 +151,7 @@ export const PaymentPortal: React.FC = () => {
                     }
 
                     // Only set active state if we are not already waiting/success
-                    if (status === 'loading') {
+                    if (statusRef.current === 'loading') {
                         if (res.data.createdAt && res.data.serverTime) {
                             // Calculate Absolute Target Time to prevent drift
                             const createdTime = new Date(res.data.createdAt).getTime();
@@ -173,13 +178,13 @@ export const PaymentPortal: React.FC = () => {
                         }
                     }
                 } else {
-                    if (status === 'loading') {
+                    if (statusRef.current === 'loading') {
                         setStatus('error');
                         setErrorMessage(res.error || 'לא ניתן לאחזר פרטי תשלום.');
                     }
                 }
             } catch (e) {
-                if (status === 'loading') {
+                if (statusRef.current === 'loading') {
                     setStatus('error');
                     setErrorMessage('שגיאת תקשורת בטעינת הפרטים.');
                 }
@@ -200,7 +205,7 @@ export const PaymentPortal: React.FC = () => {
             if (Date.now() - startTime > maxDuration) return; // Stop after 10m
 
             timeoutId = setTimeout(() => {
-                if (status === 'waiting_approval' || status === 'active') {
+                if (statusRef.current === 'waiting_approval' || statusRef.current === 'active') {
                     fetchPaymentInfo().finally(() => {
                         // Increase delay by 1.5x
                         pollDelay = Math.min(pollDelay * 1.5, maxDelay);
@@ -215,7 +220,7 @@ export const PaymentPortal: React.FC = () => {
         return () => {
             clearTimeout(timeoutId);
         };
-    }, [orderId, phone, searchParams, status, activePhone, navigate]);
+    }, [orderId, phone, searchParams, activePhone, navigate]);
 
     // Auto-redirect to complete-ride page after 2 seconds on success
     useEffect(() => {

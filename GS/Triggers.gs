@@ -8,7 +8,7 @@ const TriggersService = {
   MANAGED_HANDLERS: [
     'hourlyMaintenance', 'doDailyMaintenance', 'checkBridgeHeartbeat',
     'checkPaymentTimeouts', 'generateDailyFinanceReport', 'backupSystem',
-    'onEditInstallable', 'runDailyArchive', 'retryFailedNotifications',
+    'onEditInstallable', 'runDailyArchive', 'retryFailedNotifications', 'processQueuedPostCreateActions',
     'retryFirebaseOrderSyncQueue', 'checkAndEscalateFailedNotifications',
     'backupFirebaseData', 'runDailyRetention', 'cleanupOldFirebaseOrders',
     'checkRetentionFrequent', 'runSystemHeartbeat'
@@ -88,6 +88,11 @@ const TriggersService = {
       ScriptApp.newTrigger('retryFailedNotifications')
         .timeBased()
         .everyMinutes(10)
+        .create();
+
+      ScriptApp.newTrigger('processQueuedPostCreateActions')
+        .timeBased()
+        .everyMinutes(1)
         .create();
 
       // Retry Firebase order projections that failed after the Sheets commit.

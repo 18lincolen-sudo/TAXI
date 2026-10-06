@@ -78,7 +78,7 @@ export const DriverPendingPage: React.FC<DriverPendingPageProps> = ({ driverName
             {/* Logout */}
             <button
                 onClick={onLogout}
-                className="text-slate-500 hover:text-white text-sm font-medium transition"
+                className="text-slate-300 hover:text-white text-sm font-medium transition focus-visible:ring-2 focus-visible:ring-blue-400 rounded-lg px-2 py-1"
             >
                 התנתק
             </button>

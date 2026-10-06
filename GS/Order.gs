@@ -60,17 +60,24 @@ const OrderService = {
     // [FIX C-04] Notifications run OUTSIDE the lock — HTTP calls cannot block other order operations
     if (postCreateArgs) {
       try {
-        OrderService._executePostCreateActions(
-          postCreateArgs.orderId, postCreateArgs.payload,
-          postCreateArgs.pickupDate, postCreateArgs.priceVal,
-          postCreateArgs.pricingRes, postCreateArgs.settings
-        );
+        if (OrderService._asyncNotificationsEnabled(postCreateArgs.settings)) {
+          OrderService._enqueuePostCreateActions(postCreateArgs);
+        } else {
+          OrderService._executePostCreateActions(
+            postCreateArgs.orderId, postCreateArgs.payload,
+            postCreateArgs.pickupDate, postCreateArgs.priceVal,
+            postCreateArgs.pricingRes, postCreateArgs.settings
+          );
+        }
       } catch (e) {
-        Utils.log("ERROR", "Post-Create Actions Failed (order saved OK)", { orderId, error: e.toString() });
+        Utils.log("ERROR", "Post-Create Actions Queue Failed (order saved OK)", { orderId, error: e.toString() });
       }
     }
 
-    return Utils.json({ ok: true, data: { orderId } });
+    return Utils.json({ ok: true, data: {
+      orderId,
+      notificationState: OrderService._asyncNotificationsEnabled(settings) ? 'queued' : 'sent'
+    } });
   },
 
   // --- PRIVATE HELPERS ---
@@ -204,6 +211,55 @@ const OrderService = {
     if (!Array.isArray(requested)) requested = [];
     const normalized = [...new Set(requested.map(channel => String(channel).toLowerCase().trim()).filter(channel => allowed.includes(channel)))];
     return normalized.length ? normalized : ['whatsapp', 'telegram'];
+  },
+
+  _asyncNotificationsEnabled: (settings) => {
+    const raw = settings && settings.ASYNC_NOTIFICATIONS_ENABLED !== undefined
+      ? settings.ASYNC_NOTIFICATIONS_ENABLED
+      : PropertiesService.getScriptProperties().getProperty('ASYNC_NOTIFICATIONS_ENABLED');
+    return raw === undefined || raw === null || String(raw).trim().toLowerCase() !== 'false';
+  },
+
+  _enqueuePostCreateActions: (args) => {
+    const key = `POST_CREATE_QUEUE_${args.orderId}`;
+    const queueItem = {
+      orderId: args.orderId,
+      payload: args.payload,
+      pickupDate: args.pickupDate ? args.pickupDate.toISOString() : '',
+      priceVal: args.priceVal,
+      pricingRes: args.pricingRes || null,
+      queuedAt: Date.now()
+    };
+    PropertiesService.getScriptProperties().setProperty(key, JSON.stringify(queueItem));
+    Utils.log('INFO', 'Order notification queued', { orderId: args.orderId });
+  },
+
+  processQueuedPostCreateActions: () => {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(CONSTANTS.LOCK_SHORT)) return { ok: false, error: 'Busy' };
+    try {
+      const props = PropertiesService.getScriptProperties();
+      const all = props.getProperties();
+      const settings = SettingsService.getMap();
+      let processed = 0;
+      Object.keys(all).filter(k => k.indexOf('POST_CREATE_QUEUE_') === 0).forEach(key => {
+        try {
+          const item = JSON.parse(all[key]);
+          const pickupDate = item.pickupDate ? new Date(item.pickupDate) : null;
+          OrderService._executePostCreateActions(
+            item.orderId, item.payload || {}, pickupDate, item.priceVal,
+            item.pricingRes || null, settings
+          );
+          props.deleteProperty(key);
+          processed++;
+        } catch (e) {
+          Utils.log('ERROR', 'Queued order notification failed', { key, error: e.toString() });
+        }
+      });
+      return { ok: true, processed };
+    } finally {
+      try { lock.releaseLock(); } catch (e) {}
+    }
   },
 
   _getOrderNotificationChannels: (order) => {
@@ -1616,7 +1672,9 @@ const OrderService = {
 
   acceptByPhone: (payload, settings) => {
     const orderId = String(payload.orderId || payload.order_id || '').replace(/^null$/i, '').trim();
-    const phone = payload.phone;
+    // Spreadsheet values can be numeric and would otherwise fail the strict
+    // string guard, especially when a leading zero was stripped by Sheets.
+    const phone = String(payload.phone || '').trim();
     
     Utils.log('INFO', 'acceptByPhone START', { 
       receivedOrderId: payload.orderId || payload.order_id,

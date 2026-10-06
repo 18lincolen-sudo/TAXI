@@ -58,7 +58,7 @@
   bottom: -3px;
   width: 100%;
   height: 3px;
-  background: #facc15;
+  background: #2563eb;
   transform: scaleX(0.02);
   transform-origin: left center;
   animation: taxi-loading-fill 2s cubic-bezier(.18,.68,.32,1) forwards;
@@ -107,8 +107,8 @@
   border-bottom-color: rgba(255, 255, 255, .45);
 }
 .taxi-loading-vibrant .taxi-progress-fill {
-  background: linear-gradient(90deg, #22d3ee, #facc15, #fb923c);
-  box-shadow: 0 0 14px rgba(250, 204, 21, .75);
+  background: linear-gradient(90deg, #2563eb, #38bdf8, #1d4ed8);
+  box-shadow: 0 0 14px rgba(37, 99, 235, .45);
   animation: taxi-loading-fill 1.2s ease-in-out infinite alternate;
 }
 .taxi-loading-vibrant .taxi-progress-car { animation: taxi-payment-drive-ltr 1.2s ease-in-out infinite alternate; }
@@ -136,7 +136,7 @@
     --color-primary: 37 99 235;
     --color-primary-light: 96 165 250;
     --color-primary-dark: 29 78 216;
-    --color-accent: 245 158 11;
+    --color-accent: 37 99 235;
     --color-surface: 255 255 255;
     --color-surface-soft: 248 250 252;
     --radius-card: 1.5rem;
@@ -144,8 +144,8 @@
 
     /* Pixel Premium Palette */
     --brand-primary: #1E40AF;
-    --brand-accent: #F59E0B;
-    --brand-yellow: #FACC15;
+    --brand-accent: #2563EB;
+    --brand-yellow: #3B82F6;
     --color-surface: #F8FAFC;
     --color-surface-soft: #FFFFFF;
     --color-text-primary: #0F172A;
@@ -165,9 +165,9 @@
 
     /* Role Based Themes (New) */
     --theme-customer-bg: #F8FAFC;
-    --theme-customer-accent: #F5A623;
+    --theme-customer-accent: #2563EB;
     --theme-driver-bg: #0F172A;
-    --theme-driver-accent: #FACC15;
+    --theme-driver-accent: #3B82F6;
     --theme-admin-bg: #0F172A;
     --theme-admin-accent: #6366F1;
 
@@ -181,9 +181,9 @@
     --card-shadow-hover: rgba(14, 165, 233, 0.1);
     --text-card-dark: #0F172A;
     --text-card-secondary: #64748B;
-    --primary-action: #0EA5E9;
-    --primary-action-hover: #0284C7;
-    --accent-gold: #FACC15;
+    --primary-action: #2563EB;
+    --primary-action-hover: #1D4ED8;
+    --accent-gold: #3B82F6;
     --surface-light: #F8FAFC;
   }
 
@@ -346,11 +346,11 @@
   }
 
   .btn-accent {
-    @apply inline-flex items-center justify-center gap-2 bg-amber-500 text-slate-950 font-bold rounded-xl px-5 py-2.5 shadow-sm hover:bg-amber-600 hover:text-white focus-visible:ring-2 focus-visible:ring-amber-400 active:scale-[0.99] transition-all duration-150;
+    @apply inline-flex items-center justify-center gap-2 bg-blue-600 text-white font-bold rounded-xl px-5 py-2.5 shadow-sm hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-400 active:scale-[0.99] transition-all duration-150;
   }
 
   .dark .btn-accent {
-    @apply text-slate-950 bg-amber-500 hover:bg-amber-600 hover:text-white;
+    @apply text-white bg-blue-600 hover:bg-blue-700;
   }
 
   .btn-ghost {
@@ -391,11 +391,11 @@
   }
 
   .btn-premium-accent {
-    @apply inline-flex items-center justify-center gap-2 bg-amber-500 text-slate-950 font-bold rounded-xl px-7 py-3 hover:bg-amber-600 hover:text-white active:scale-[0.99] transition-all duration-200 shadow-md;
+    @apply inline-flex items-center justify-center gap-2 bg-blue-600 text-white font-bold rounded-xl px-7 py-3 hover:bg-blue-700 active:scale-[0.99] transition-all duration-200 shadow-md;
   }
 
   .btn-premium-accent:hover {
-    @apply bg-amber-600 shadow-lg;
+    @apply bg-blue-700 shadow-lg;
   }
 
   /* Bento Layout Utilities */
@@ -419,19 +419,19 @@
 
   .app-shell {
     min-height: 100vh;
-    background: radial-gradient(circle at top left, #f8fafc, #ffffff);
+    background: #f8fafc;
     color: var(--color-text-primary);
   }
 
   .app-shell-driver {
     min-height: 100vh;
-    background: radial-gradient(circle at top left, #f8fafc, #e2e8f0);
+    background: #eef2f7;
     color: var(--color-text-primary);
   }
 
   .app-shell-admin {
     min-height: 100vh;
-    background: radial-gradient(circle at top left, #f8fafc, #eef2ff);
+    background: #f8fafc;
     color: var(--color-text-primary);
   }
 
@@ -441,17 +441,17 @@
   }
 
   .dark .app-shell {
-    background: radial-gradient(circle at top left, #020617, #0f172a);
+    background: #0f172a;
     color: #f8fafc;
   }
 
   .dark .app-shell-driver {
-    background: radial-gradient(circle at top right, #020617, #0f172a);
+    background: #111827;
     color: #f8fafc;
   }
 
   .dark .app-shell-admin {
-    background: radial-gradient(circle at top right, #090b11, #0f172a);
+    background: #111827;
     color: #f8fafc;
   }
 
@@ -713,7 +713,25 @@
   }
 
   .surface-card {
-    @apply bg-surface-50 border border-slate-200 rounded-3xl shadow-card p-4 min-w-0 max-w-full;
+    @apply bg-surface-50 text-slate-900 border border-slate-200 rounded-3xl shadow-card p-4 min-w-0 max-w-full;
+  }
+
+  /* Dropdowns and cards keep their own readable light-surface contrast inside dark shells. */
+  .autocomplete-menu {
+    color: #0f172a !important;
+    background-color: #ffffff !important;
+  }
+
+  .surface-card {
+    color: #0f172a;
+  }
+
+  :is(.app-shell-admin, .app-shell-driver) .surface-card :is(.text-slate-900, .text-slate-800, .text-slate-700) {
+    color: #0f172a !important;
+  }
+
+  :is(.app-shell-admin, .app-shell-driver) .surface-card :is(.text-slate-600, .text-slate-500, .text-slate-400) {
+    color: #475569 !important;
   }
 
   /* Text Gradient */
@@ -880,11 +898,11 @@
   --tp-midnight-700: #162238;
   --tp-midnight-600: #1c2940;
 
-  --tp-gold-700: #80632f;
-  --tp-gold-600: #a9823d;
-  --tp-gold-500: #c9a45c;
-  --tp-gold-400: #d4b36f;
-  --tp-gold-300: #e1c78f;
+  --tp-gold-700: #1d4ed8;
+  --tp-gold-600: #2563eb;
+  --tp-gold-500: #3b82f6;
+  --tp-gold-400: #60a5fa;
+  --tp-gold-300: #93c5fd;
 
   --tp-success: #22c55e;
   --tp-success-bg: rgba(34, 197, 94, 0.1);

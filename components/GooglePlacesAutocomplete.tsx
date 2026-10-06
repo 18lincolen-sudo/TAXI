@@ -240,18 +240,18 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
             </div>
 
             {isOpen && predictions.length > 0 && (
-                <ul className="absolute z-50 w-full bg-white border border-gray-200 rounded-lg mt-1 max-h-60 overflow-y-auto shadow-lg">
+                <ul className="autocomplete-menu absolute z-50 w-full bg-white text-slate-900 border border-gray-200 rounded-lg mt-1 max-h-60 overflow-y-auto shadow-lg">
                     {predictions.map((p) => (
                         <li
                             key={p.place_id}
                             onClick={() => handleSelect(p)}
-                            className="px-4 py-3 hover:bg-gray-50 cursor-pointer text-right border-b last:border-0 border-gray-100 flex items-center gap-2"
+                            className="px-4 py-3 text-slate-900 hover:bg-gray-50 hover:text-slate-950 cursor-pointer text-right border-b last:border-0 border-gray-100 flex items-center gap-2"
                         >
                             <MapPin size={14} className="text-gray-400 shrink-0" />
                             <span className="text-sm truncate">{p.description}</span>
                         </li>
                     ))}
-                    <li className="p-2 text-xs text-center text-gray-300 bg-gray-50">Powered by Google</li>
+                    <li className="p-2 text-xs text-center text-gray-600 bg-gray-50">Powered by Google</li>
                 </ul>
             )}
         </div>
