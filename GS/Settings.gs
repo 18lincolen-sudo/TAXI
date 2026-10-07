@@ -10,11 +10,40 @@ const SettingsService = {
   _cacheTime: 0,
   CACHE_TTL: 10 * 60 * 1000, // 10 minutes in memory
   SCRIPT_CACHE_KEY: 'tx_v4_app_settings_v4',
+
+  // ScriptProperties also stores queues, invite credentials and runtime state.
+  // Those are implementation data and must never be merged into user settings.
+  _isInternalKey: (key) => {
+    const normalized = String(key || '').trim()
+      .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+      .toLowerCase();
+    return normalized === 'dashboard_stats_counters_v1' ||
+      normalized.startsWith('dashboard_') ||
+      normalized.startsWith('active_') ||
+      normalized.startsWith('driver_invite_') ||
+      normalized.startsWith('post_create_queue_') ||
+      normalized.startsWith('assignment_queue_') ||
+      normalized.startsWith('payment_driver_queue_') ||
+      normalized.startsWith('payment_customer_queue_') ||
+      normalized.startsWith('completion_driver_queue_') ||
+      normalized.startsWith('completion_customer_queue_') ||
+      normalized.startsWith('channel_notification_queue_') ||
+      normalized.startsWith('inflight_') ||
+      normalized.startsWith('retry_');
+  },
+
+  _stripInternalKeys: (map) => {
+    Object.keys(map || {}).forEach(key => {
+      if (SettingsService._isInternalKey(key)) delete map[key];
+    });
+    return map || {};
+  },
   
   getMap: (force = false) => {
     const now = Date.now();
     // 1. In-memory check (Skip if forced)
     if (!force && SettingsService._cache && (now - SettingsService._cacheTime) < SettingsService.CACHE_TTL) {
+      SettingsService._stripInternalKeys(SettingsService._cache);
       return SettingsService._cache;
     }
     
@@ -32,6 +61,7 @@ const SettingsService = {
                     Utils.log("WARN", "SettingsService: Cached settings corrupt or masked - invalidating");
                     scriptCache.remove(SettingsService.SCRIPT_CACHE_KEY);
                 } else {
+                    SettingsService._stripInternalKeys(parsed);
                     SettingsService._cache = parsed;
                     SettingsService._cacheTime = now;
                     return parsed;
@@ -53,7 +83,7 @@ const SettingsService = {
         if (rawKey) {
             const key = String(rawKey).trim();
             // FILTER: Skip internal JSON dumps or temp keys
-            if (key.startsWith('dashboard') || key.startsWith('active_')) continue;
+            if (SettingsService._isInternalKey(key)) continue;
             
             const rawVal = data[i][1];
             if (rawVal instanceof Date) {
@@ -76,6 +106,7 @@ const SettingsService = {
         const props = scriptProps.getProperties();
         
         Object.keys(props).forEach(k => {
+            if (SettingsService._isInternalKey(k)) return;
             const propVal = props[k];
             if (propVal && String(propVal).trim() !== '' && !String(propVal).includes('[HIDDEN]')) {
                 // Only overlay if the sheet has a placeholder or is missing/broken
@@ -132,6 +163,7 @@ const SettingsService = {
 
     SettingsService.applyLegacyAliases(map);
 
+    SettingsService._stripInternalKeys(map);
     SettingsService._cache = map;
     SettingsService._cacheTime = now;
     scriptCache.put(SettingsService.SCRIPT_CACHE_KEY, JSON.stringify(map), 1800); // 30 mins
@@ -287,6 +319,20 @@ applyLegacyAliases: (map) => {
             // Add headers if new
             sheet.appendRow(['key', 'value']);
         }
+
+        // Remove internal rows written by older clients that saved the entire
+        // settings map, including invite tokens and runtime counters.
+        let removedInternalRows = 0;
+        for (let row = sheet.getLastRow(); row >= 2; row--) {
+          const existingKey = sheet.getRange(row, 1).getValue();
+          if (SettingsService._isInternalKey(existingKey)) {
+            sheet.deleteRow(row);
+            removedInternalRows++;
+          }
+        }
+        if (removedInternalRows) {
+          Utils.log('AUDIT', 'Settings: Removed internal runtime rows', { count: removedInternalRows });
+        }
         
         // Refresh data inside lock
         const currentData = sheet.getDataRange().getValues();
@@ -296,6 +342,10 @@ applyLegacyAliases: (map) => {
         const changes = [];
         
         Object.keys(newSettings).forEach(k => {
+          if (SettingsService._isInternalKey(k)) {
+            Utils.log('WARN', 'Settings: Ignored internal runtime key submitted by client', { key: k });
+            return;
+          }
           let val = newSettings[k];
           
           if (typeof val === 'object' && val !== null) {
@@ -420,6 +470,9 @@ applyLegacyAliases: (map) => {
   getAdminClientSettings: (params) => {
       const force = params && params.force === true;
       const map = Object.assign({}, SettingsService.getMap(force));
+      Object.keys(map).forEach(key => {
+        if (SettingsService._isInternalKey(key)) delete map[key];
+      });
       if (Utils.getSecret('BRIDGE_API_KEY') || map['BRIDGE_API_KEY']) {
           map['BRIDGE_API_KEY'] = '[SECURELY_STORED_IN_PROPS]';
       }

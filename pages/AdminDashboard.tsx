@@ -59,6 +59,8 @@ const OrderDetailsModal = React.lazy(() => import('../components/OrderDetailsMod
 const AdminActivityChart = React.lazy(() => import('../components/AdminActivityChart').then(m => ({ default: m.AdminActivityChart })));
 const QueueMonitor = React.lazy(() => import('../components/QueueMonitor').then(m => ({ default: m.QueueMonitor })));
 import { getFirebaseInitStatus, isDbReady, isFirebaseSessionAuthenticated } from '../firebase-config';
+import { auth, isAuthReady } from '../firebase-config';
+import { onAuthStateChanged } from 'firebase/auth';
 import { listenToDrivers, listenToActiveOrders, listenToAllOrderMessages, listenToSystemHealth, listenToStats, listenToSettings, listenToPassengerLocations } from '../services/firebase';
 
 
@@ -499,28 +501,30 @@ export const AdminDashboard: React.FC = () => {
 
   useEffect(() => {
     let isMounted = true;
-    
-    // Sync tab with URL if needed
-    const currentHash = window.location.hash.replace('#', '');
-    if (currentHash === 'admin' || currentHash === '') setActiveTab('orders');
-    else if (currentHash.includes('analytics')) setActiveTab('analytics');
-    else if (currentHash.includes('heatmap')) setActiveTab('heatmap');
-    else if (currentHash.includes('publish')) setActiveTab('heatmap');
-    else if (currentHash === 'admin/drivers' || currentHash === 'drivers') setActiveTab('drivers');
-    
-    // Load the authoritative GAS snapshot immediately. Firebase is optional
-    // here and attaches its live listeners as soon as its session is ready.
-    fetchData(true);
+    let listenersAttached = false;
+    let firebaseBootstrapComplete = false;
 
-    // Verify Firebase initialization before loading listeners
-    const fbStatus = getFirebaseInitStatus();
-    if (fbStatus.status !== 'ready' || !isDbReady() || !isFirebaseSessionAuthenticated()) {
-      console.warn('[AdminDashboard] Firebase live updates are not ready yet; continuing with GAS snapshot.', fbStatus.error);
-      setFirebaseError(fbStatus.error || 'עדכונים חיים מ־Firebase עדיין מתחברים. נתוני הניהול נטענו מ־GAS.');
-      return;
-    }
+    const attachFirebaseListeners = () => {
+      if (!isMounted || listenersAttached) return;
 
-    setFirebaseError(null);
+      const fbStatus = getFirebaseInitStatus();
+      const databaseReady = isDbReady();
+      const sessionReady = isFirebaseSessionAuthenticated();
+      if (fbStatus.status !== 'ready' || !databaseReady || !sessionReady) {
+        // A missing Firebase user is expected while AdminApp is exchanging the
+        // GAS session for a Firebase custom token. Wait for bootstrap completion
+        // before surfacing the GAS fallback as a degraded live connection.
+        if (!firebaseBootstrapComplete && fbStatus.status === 'ready' && databaseReady && !sessionReady) return;
+        const reason = fbStatus.error || (!databaseReady
+          ? 'Firebase Realtime Database עדיין אינו מאותחל.'
+          : 'התחברות Firebase עדיין מתבצעת; נתוני GAS ממשיכים להיות זמינים.');
+        console.warn('[AdminDashboard] Firebase live updates are not ready yet; continuing with GAS snapshot.', reason);
+        setFirebaseError(reason);
+        return;
+      }
+
+      listenersAttached = true;
+      setFirebaseError(null);
 
     // Firebase is already part of the admin shell for the system status indicator.
     // Use the same static service module rather than creating a false lazy boundary.
@@ -646,8 +650,36 @@ export const AdminDashboard: React.FC = () => {
           if (data) setPassengerLocations(data);
         });
       }
+    };
+
+    // Sync tab with URL if needed
+    const currentHash = window.location.hash.replace('#', '');
+    if (currentHash === 'admin' || currentHash === '') setActiveTab('orders');
+    else if (currentHash.includes('analytics')) setActiveTab('analytics');
+    else if (currentHash.includes('heatmap')) setActiveTab('heatmap');
+    else if (currentHash.includes('publish')) setActiveTab('heatmap');
+    else if (currentHash === 'admin/drivers' || currentHash === 'drivers') setActiveTab('drivers');
+
+    // Keep the GAS snapshot immediate, then attach Firebase both when already
+    // authenticated and when AdminApp finishes its asynchronous token bootstrap.
+    fetchData(true);
+    const handleFirebaseBootstrapComplete = () => {
+      firebaseBootstrapComplete = true;
+      attachFirebaseListeners();
+    };
+    window.addEventListener('admin-firebase-bootstrap-complete', handleFirebaseBootstrapComplete);
+    const unsubscribeAuth = isAuthReady()
+      ? onAuthStateChanged(auth, user => {
+          if (user) attachFirebaseListeners();
+          else if (firebaseBootstrapComplete) attachFirebaseListeners();
+        })
+      : undefined;
+    attachFirebaseListeners();
+
     return () => {
       isMounted = false;
+      window.removeEventListener('admin-firebase-bootstrap-complete', handleFirebaseBootstrapComplete);
+      if (unsubscribeAuth) unsubscribeAuth();
 
       Object.values(unsubs.current).forEach(unsub => {
         if (typeof unsub === 'function') unsub();

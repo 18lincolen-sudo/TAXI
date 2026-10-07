@@ -281,6 +281,31 @@ const NotificationService = {
     } catch (e) { /* best effort cleanup */ }
   },
 
+  cleanupExpiredDriverInviteTokens: () => {
+    const props = PropertiesService.getScriptProperties();
+    const all = props.getProperties();
+    const now = Date.now();
+    let removed = 0;
+    Object.keys(all).forEach(key => {
+      if (!key.startsWith('driver_invite_')) return;
+      try {
+        const record = JSON.parse(all[key]);
+        if (!record || !record.token || Number(record.expiresAt) <= now) {
+          props.deleteProperty(key);
+          CacheService.getScriptCache().remove(key);
+          removed++;
+        }
+      } catch (e) {
+        // A malformed record cannot validate an invitation and is safe to remove.
+        props.deleteProperty(key);
+        CacheService.getScriptCache().remove(key);
+        removed++;
+      }
+    });
+    if (removed) Utils.log('INFO', 'DriverInviteExpiredTokensCleaned', { removed });
+    return { ok: true, removed };
+  },
+
   _sendWithRetry: (notificationName, notificationFn, maxAttempts = 3, baseDelayMs = 300) => {
     let lastError = null;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {

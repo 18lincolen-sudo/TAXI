@@ -242,6 +242,7 @@ function forceUpdateSettings() {
 function hourlyMaintenance() {
   if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
   TriggersService.ensureTriggersAlive();
+  NotificationService.cleanupExpiredDriverInviteTokens();
   IdempotencyService.cleanup();
   SchemaEnforcerService.enforceAll();
   MaintenanceService.rollUpDailyStats();
