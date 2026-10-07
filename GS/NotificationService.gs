@@ -30,15 +30,18 @@ const ArchitectureSwitch = {
  */
 const NotificationQueue = {
   SHEET_NAME: 'NotificationQueue',
+  HEADERS: ['created_at', 'order_id', 'channel', 'target', 'message', 'retry_count', 'last_error', 'job_type', 'payload_json', 'queue_id', 'status', 'last_attempt_at', 'next_attempt_at'],
 
   _ensureSheet: () => {
     const ss = Utils.getSS();
     let sheet = ss.getSheetByName(NotificationQueue.SHEET_NAME);
     if (!sheet) {
       sheet = ss.insertSheet(NotificationQueue.SHEET_NAME);
-      sheet.appendRow(['created_at', 'order_id', 'channel', 'target', 'message', 'retry_count', 'last_error']);
+      sheet.appendRow(NotificationQueue.HEADERS);
       sheet.getRange(1, 1, 1, 7).setFontWeight('bold').setBackground('#f3f3f3');
       sheet.setFrozenRows(1);
+    } else {
+      Utils.ensureHeaders(NotificationQueue.SHEET_NAME, NotificationQueue.HEADERS);
     }
     return sheet;
   },
@@ -50,10 +53,34 @@ const NotificationQueue = {
     if (!ArchitectureSwitch.isEnabled('ENABLE_NOTIFICATION_QUEUE')) return;
     try {
       const sheet = NotificationQueue._ensureSheet();
-      sheet.appendRow([Utils.now(), orderId, channel, target, message, 0, error || 'Unknown']);
+      sheet.appendRow([Utils.now(), orderId, channel, target, message, 0, error || 'Unknown', '', '', Utilities.getUuid(), 'pending', '', new Date()]);
       Utils.log("INFO", "NotificationQueue: Enqueued", { orderId, channel, target });
+      return { ok: true };
     } catch (e) {
-      Utils.log("WARN", "NotificationQueue: Enqueue failed", e.toString());
+      try {
+        const fallbackItem = { type: 'channel_notification', orderId, channel, target, message, attempts: 0, queuedAt: Date.now(), lastError: e.toString() };
+        const key = `CHANNEL_NOTIFICATION_QUEUE_${Utilities.getUuid()}`;
+        PropertiesService.getScriptProperties().setProperty(key, JSON.stringify(fallbackItem));
+        Utils.log('WARN', 'NotificationQueue: Channel stored in ScriptProperties fallback', { orderId, channel, key });
+        return { ok: true, backend: 'script_properties' };
+      } catch (fallbackError) {
+        Utils.log("ERROR", "NotificationQueue: Enqueue and fallback failed", { error: e.toString(), fallbackError: fallbackError.toString() });
+        return { ok: false, error: `${e}; ${fallbackError}` };
+      }
+    }
+  },
+
+  /** Sheet-backed fallback for durable action jobs when ScriptProperties is full/unavailable. */
+  enqueueAction: (jobType, payload, error) => {
+    try {
+      const sheet = NotificationQueue._ensureSheet();
+      const orderId = String(payload && (payload.orderId || payload.order_id || (payload.order && (payload.order.order_id || payload.order.orderId))) || '');
+      sheet.appendRow([Utils.now(), orderId, `action:${jobType}`, '', '', 0, error || '', jobType, JSON.stringify(payload || {}), Utilities.getUuid(), 'pending', '', new Date()]);
+      Utils.log('WARN', 'NotificationQueue: Action stored in sheet fallback', { orderId, jobType });
+      return { ok: true, backend: 'sheet' };
+    } catch (e) {
+      Utils.log('ERROR', 'NotificationQueue: Action fallback enqueue failed', { jobType, error: e.toString() });
+      return { ok: false, error: e.toString() };
     }
   },
 
@@ -62,73 +89,145 @@ const NotificationQueue = {
    */
   flushQueue: () => {
     if (!ArchitectureSwitch.isEnabled('ENABLE_NOTIFICATION_QUEUE')) return 0;
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(1000)) return 0;
+    const batchLimit = 5;
+    const claims = [];
+    let sheet;
+    let headers;
+    let col;
     try {
-      const sheet = NotificationQueue._ensureSheet();
+      sheet = NotificationQueue._ensureSheet();
+      headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(Utils.normalizeHeader);
+      col = name => headers.indexOf(name);
       const data = sheet.getDataRange().getValues();
       if (data.length <= 1) return 0;
-
-      const settings = SettingsService.getMap();
-      let retried = 0;
-      const rowsToKeep = [data[0]];  // Keep header
-
-      for (let i = 1; i < data.length; i++) {
+      const now = Date.now();
+      for (let i = 1; i < data.length && claims.length < batchLimit; i++) {
         const row = data[i];
-        const orderId = String(row[1] || '').trim();
-        const channel = String(row[2] || '').trim();
-        const target = String(row[3] || '').trim();
-        const message = String(row[4] || '').trim();
-        let retryCount = parseInt(row[5] || '0', 10);
+        const rowNumber = i + 1;
+        const retryCount = Number(row[col('retry_count')]) || 0;
+        const status = String(row[col('status')] || 'pending').toLowerCase();
+        const nextAttemptAt = row[col('next_attempt_at')] ? new Date(row[col('next_attempt_at')]).getTime() : 0;
+        const lastAttemptAt = row[col('last_attempt_at')] ? new Date(row[col('last_attempt_at')]).getTime() : 0;
+        const staleClaim = status === 'inflight' && now - lastAttemptAt > 5 * 60 * 1000;
+        if (retryCount >= 3 || status === 'failed' || (status === 'inflight' && !staleClaim) || nextAttemptAt > now) continue;
 
-        // Skip if max retries exceeded
-        if (retryCount >= 3) {
-          Utils.log("WARN", "NotificationQueue: Dropping after max retries", { orderId, retryCount });
-          continue;
-        }
-
-        let success = false;
-        if (channel === 'whatsapp') {
-          const result = WhatsAppService.sendMessage(target, message, settings, {
-            context: { orderId, role: 'dispatcher', action: 'queue_retry' }
-          });
-          success = result && result.ok;
-        } else if (channel === 'telegram') {
-          const payload = { chat_id: target, text: message, parse_mode: 'Markdown' };
-          const tgToken = Utils.getSecret('TELEGRAM_BOT_TOKEN') || settings['TELEGRAM_BOT_TOKEN'];
-          const resp = UrlFetchApp.fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
-            method: 'post', contentType: 'application/json',
-            payload: JSON.stringify(payload), muteHttpExceptions: true
-          });
-          success = resp.getResponseCode() === 200;
-        }
-
-        if (success) {
-          retried++;
-          Utils.log("INFO", "NotificationQueue: Retried successfully", { orderId, channel });
-          // Row is dropped (not added to rowsToKeep)
-        } else {
-          retryCount++;
-          Utils.log("WARN", "NotificationQueue: Retry failed", { orderId, channel, retryCount });
-          // Keep for next cycle with incremented retry count
-          row[5] = retryCount;
-          row[6] = 'Retry failed';
-          rowsToKeep.push(row);
-        }
+        const queueId = String(row[col('queue_id')] || Utilities.getUuid());
+        sheet.getRange(rowNumber, col('queue_id') + 1).setValue(queueId);
+        sheet.getRange(rowNumber, col('status') + 1).setValue('inflight');
+        sheet.getRange(rowNumber, col('last_attempt_at') + 1).setValue(new Date(now));
+        claims.push({ queueId, retryCount, row: row.slice() });
       }
-
-      // Rewrite the queue sheet with remaining (unretried) items
-      if (rowsToKeep.length > 1) {
-        sheet.clearContents();
-        sheet.getRange(1, 1, rowsToKeep.length, rowsToKeep[0].length).setValues(rowsToKeep);
-      } else {
-        sheet.clearContents();
-        sheet.getRange(1, 1, 1, data[0].length).setValues([data[0]]);
-      }
-
-      return retried;
     } catch (e) {
-      Utils.log("ERROR", "NotificationQueue: Flush failed", e.toString());
+      Utils.log('ERROR', 'NotificationQueue: Claim failed', e.toString());
       return 0;
+    } finally {
+      try { lock.releaseLock(); } catch (e) {}
     }
+
+    let processed = 0;
+    const settings = SettingsService.getMap();
+    claims.forEach(claim => {
+      const row = claim.row;
+      const jobTypeIndex = col('job_type');
+      const payloadIndex = col('payload_json');
+      const item = {
+        orderId: String(row[col('order_id')] || '').trim(),
+        channel: String(row[col('channel')] || '').trim(),
+        target: String(row[col('target')] || '').trim(),
+        message: String(row[col('message')] || '').trim()
+      };
+      let success = false;
+      let lastError = 'Unsupported queued notification';
+      try {
+        const jobType = jobTypeIndex >= 0 ? String(row[jobTypeIndex] || '').trim() : '';
+        if (jobType && payloadIndex >= 0) {
+          const payload = JSON.parse(String(row[payloadIndex] || '{}'));
+          const result = NotificationQueue._dispatchAction(jobType, payload, settings);
+          success = !!(result && result.ok);
+          lastError = result && result.error || lastError;
+        } else {
+          const result = NotificationQueue._sendQueuedChannel(item, settings);
+          success = !!(result && result.ok);
+          lastError = result && result.error || lastError;
+        }
+      } catch (e) { lastError = e.toString(); }
+
+      const finalizeLock = LockService.getScriptLock();
+      if (!finalizeLock.tryLock(1000)) {
+        Utils.log('WARN', 'NotificationQueue: Could not finalize claimed row; stale-claim recovery will retry', { queueId: claim.queueId });
+        return;
+      }
+      try {
+        const current = sheet.getDataRange().getValues();
+        const queueIdIndex = col('queue_id');
+        const currentIndex = current.findIndex((values, index) => index > 0 && String(values[queueIdIndex] || '') === claim.queueId);
+        if (currentIndex < 1) return;
+        const rowNumber = currentIndex + 1;
+        if (success) {
+          sheet.deleteRow(rowNumber);
+          processed++;
+          Utils.log('INFO', 'NotificationQueue: Retried successfully', { orderId: item.orderId, channel: item.channel, queueId: claim.queueId });
+        } else {
+          const attempts = claim.retryCount + 1;
+          const failed = attempts >= 3;
+          const delayMs = Math.min(15 * 60 * 1000, 30 * 1000 * Math.pow(2, Math.min(attempts - 1, 5)));
+          sheet.getRange(rowNumber, col('retry_count') + 1).setValue(attempts);
+          sheet.getRange(rowNumber, col('last_error') + 1).setValue(String(lastError || 'Retry failed').slice(0, 500));
+          sheet.getRange(rowNumber, col('status') + 1).setValue(failed ? 'failed' : 'pending');
+          sheet.getRange(rowNumber, col('next_attempt_at') + 1).setValue(failed ? '' : new Date(Date.now() + delayMs));
+          Utils.log('WARN', 'NotificationQueue: Retry failed', { orderId: item.orderId, channel: item.channel, attempts, failed, error: lastError });
+        }
+      } catch (e) {
+        Utils.log('ERROR', 'NotificationQueue: Finalize failed', { queueId: claim.queueId, error: e.toString() });
+      } finally {
+        try { finalizeLock.releaseLock(); } catch (e) {}
+      }
+    });
+    return processed;
+  },
+
+  _dispatchAction: (jobType, payload, settings) => {
+    if (jobType === 'post_create') {
+      const pickupDate = payload.pickupDate ? new Date(payload.pickupDate) : null;
+      const result = OrderService._executePostCreateActions(payload.orderId, payload.payload || {}, pickupDate, payload.priceVal, payload.pricingRes || null, settings);
+      // _executePostCreateActions records total delivery failure as NOTIFICATION_FAILED;
+      // that order-level retry path owns subsequent attempts and avoids duplicate broadcasts.
+      return result && result.ok ? result : { ok: true, deferredToOrderRetry: true };
+    }
+    if (jobType === 'assignment') {
+      const result = NotificationService.sendDriverAssignment(payload.driver || {}, payload.order || {}, settings);
+      if (result && result.ok) NotificationService.sendOrderTakenInGroup(payload.driver || {}, payload.order || {}, settings);
+      return result;
+    }
+    if (jobType === 'payment_driver') return NotificationService.sendPaymentApproved(payload.order || {}, payload.driver || {}, settings);
+    if (jobType === 'payment_customer') return NotificationService.sendToCustomer(payload.order || {}, payload.driver || {}, settings);
+    if (jobType === 'completion_driver') return NotificationService.sendRideCompleted(payload.order || {}, payload.driver || {}, settings);
+    if (jobType === 'completion_customer') {
+      const passengerOrder = Object.assign({}, payload.order || {}, { rating_token: payload.ratingToken || '' });
+      return NotificationService.sendRideCompletedToCustomer(passengerOrder, payload.driver || {}, settings);
+    }
+    return { ok: false, error: `Unsupported action job: ${jobType}` };
+  },
+
+  _sendQueuedChannel: (item, settings) => {
+    if (item.channel === 'whatsapp') {
+      return WhatsAppService.sendMessage(item.target, item.message, settings, {
+        context: { orderId: item.orderId, role: 'dispatcher', action: 'queue_retry' }
+      });
+    }
+    if (item.channel === 'telegram') {
+      const telegramPayload = { chat_id: item.target, text: item.message, parse_mode: 'Markdown' };
+      const tgToken = Utils.getSecret('TELEGRAM_BOT_TOKEN') || settings['TELEGRAM_BOT_TOKEN'];
+      const resp = UrlFetchApp.fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+        method: 'post', contentType: 'application/json',
+        payload: JSON.stringify(telegramPayload), muteHttpExceptions: true
+      });
+      const ok = resp.getResponseCode() === 200;
+      return { ok, error: ok ? '' : `HTTP ${resp.getResponseCode()}` };
+    }
+    return { ok: false, error: `Unsupported notification channel: ${item.channel}` };
   }
 };
 
@@ -232,13 +331,17 @@ const NotificationService = {
         const inlineKeyboard = [[{ text: '🚖 לחץ לקבלת נסיעה', web_app: { url: baseAcceptLink } }]];
         telegramRes = NotificationService._sendToTelegramGroup(groupMessage, settings, inlineKeyboard);
     }
-    // Persist only failed channels. This preserves a successful channel and
-    // avoids replaying the whole broadcast when the other channel is down.
-    if (whatsappRes && !whatsappRes.ok && settings['TARGET_GROUP_JID']) {
-      NotificationQueue.enqueue(orderId, 'whatsapp', settings['TARGET_GROUP_JID'], groupMessage, whatsappRes.error);
+    // If at least one broadcast succeeded, retry only the failed channel. If
+    // every channel failed, leave recovery to the order-level retry path so
+    // the same broadcast is not sent by two independent queues.
+    const anyChannelDelivered = !!(whatsappRes && whatsappRes.ok || telegramRes && telegramRes.ok);
+    if (anyChannelDelivered && whatsappRes && !whatsappRes.ok && settings['TARGET_GROUP_JID']) {
+      const queued = NotificationQueue.enqueue(orderId, 'whatsapp', settings['TARGET_GROUP_JID'], groupMessage, whatsappRes.error);
+      if (!queued || !queued.ok) Utils.log('ERROR', 'Failed to persist WhatsApp channel retry', { orderId, error: queued && queued.error });
     }
-    if (telegramRes && !telegramRes.ok && settings['TELEGRAM_CHAT_ID']) {
-      NotificationQueue.enqueue(orderId, 'telegram', settings['TELEGRAM_CHAT_ID'], groupMessage, telegramRes.error);
+    if (anyChannelDelivered && telegramRes && !telegramRes.ok && settings['TELEGRAM_CHAT_ID']) {
+      const queued = NotificationQueue.enqueue(orderId, 'telegram', settings['TELEGRAM_CHAT_ID'], groupMessage, telegramRes.error);
+      if (!queued || !queued.ok) Utils.log('ERROR', 'Failed to persist Telegram channel retry', { orderId, error: queued && queued.error });
     }
     Utils.clearCache('Orders');
     return { ok: (whatsappRes?.ok || telegramRes?.ok), whatsapp: whatsappRes, telegram: telegramRes };
@@ -259,11 +362,14 @@ const NotificationService = {
     let whatsappRes = driver.phone ? NotificationService._sendToWhatsApp(whatsappMessage, settings, driver.phone, orderId, 'driver') : { ok: false };
     let telegramRes = driver.telegram_id ? NotificationService._sendToTelegramChatWithButtons(driver.telegram_id, message, telegramKeyboard, settings) : { ok: false };
 
-    if (driver.phone && !whatsappRes.ok) {
-      NotificationQueue.enqueue(orderId, 'whatsapp', Utils.normalizePhone(driver.phone), whatsappMessage, whatsappRes.error);
+    const anyAssignmentChannelDelivered = !!(whatsappRes.ok || telegramRes.ok);
+    if (anyAssignmentChannelDelivered && driver.phone && !whatsappRes.ok) {
+      const queued = NotificationQueue.enqueue(orderId, 'whatsapp', Utils.normalizePhone(driver.phone), whatsappMessage, whatsappRes.error);
+      if (!queued || !queued.ok) Utils.log('ERROR', 'Failed to persist driver WhatsApp retry', { orderId, error: queued && queued.error });
     }
-    if (driver.telegram_id && !telegramRes.ok) {
-      NotificationQueue.enqueue(orderId, 'telegram', driver.telegram_id, message, telegramRes.error);
+    if (anyAssignmentChannelDelivered && driver.telegram_id && !telegramRes.ok) {
+      const queued = NotificationQueue.enqueue(orderId, 'telegram', driver.telegram_id, message, telegramRes.error);
+      if (!queued || !queued.ok) Utils.log('ERROR', 'Failed to persist driver Telegram retry', { orderId, error: queued && queued.error });
     }
 
     if (Firebase.isEnabled()) {
@@ -311,23 +417,35 @@ const NotificationService = {
   },
 
   _sendToTelegramGroup: (text, settings, inlineKeyboard = null) => {
-      const tgToken = Utils.getSecret('TELEGRAM_BOT_TOKEN') || settings['TELEGRAM_BOT_TOKEN'];
-      if (!tgToken || !settings['TELEGRAM_CHAT_ID']) return { ok: false };
-      const payload = { chat_id: settings['TELEGRAM_CHAT_ID'], text, parse_mode: 'Markdown', reply_markup: inlineKeyboard ? { inline_keyboard: inlineKeyboard } : null };
-      const resp = UrlFetchApp.fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, { method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true });
-      const ok = resp.getResponseCode() === 200;
-      let messageId = '';
-      if (ok) {
-        try { messageId = String((JSON.parse(resp.getContentText()).result || {}).message_id || ''); } catch (e) {}
+      try {
+        const tgToken = Utils.getSecret('TELEGRAM_BOT_TOKEN') || settings['TELEGRAM_BOT_TOKEN'];
+        if (!tgToken || !settings['TELEGRAM_CHAT_ID']) return { ok: false, error: 'Missing Telegram group configuration' };
+        const payload = { chat_id: settings['TELEGRAM_CHAT_ID'], text, parse_mode: 'Markdown', reply_markup: inlineKeyboard ? { inline_keyboard: inlineKeyboard } : null };
+        const resp = UrlFetchApp.fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, { method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true });
+        const ok = resp.getResponseCode() === 200;
+        let messageId = '';
+        if (ok) {
+          try { messageId = String((JSON.parse(resp.getContentText()).result || {}).message_id || ''); } catch (e) {}
+        }
+        return { ok, messageId, error: ok ? '' : `HTTP ${resp.getResponseCode()}` };
+      } catch (e) {
+        Utils.log('ERROR', '_sendToTelegramGroup exception', { error: e.toString() });
+        return { ok: false, error: e.toString() };
       }
-      return { ok, messageId, error: ok ? '' : `HTTP ${resp.getResponseCode()}` };
   },
 
   _sendToTelegramChatWithButtons: (chatId, text, inlineKeyboard, settings) => {
-      const tgToken = Utils.getSecret('TELEGRAM_BOT_TOKEN') || settings['TELEGRAM_BOT_TOKEN'];
-      const payload = { chat_id: chatId, text, parse_mode: 'Markdown', reply_markup: { inline_keyboard: inlineKeyboard } };
-      const resp = UrlFetchApp.fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, { method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true });
-      return { ok: resp.getResponseCode() === 200 };
+      try {
+        const tgToken = Utils.getSecret('TELEGRAM_BOT_TOKEN') || settings['TELEGRAM_BOT_TOKEN'];
+        if (!tgToken || !chatId) return { ok: false, error: 'Missing Telegram recipient configuration' };
+        const payload = { chat_id: chatId, text, parse_mode: 'Markdown', reply_markup: { inline_keyboard: inlineKeyboard } };
+        const resp = UrlFetchApp.fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, { method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true });
+        const ok = resp.getResponseCode() === 200;
+        return { ok, error: ok ? '' : `HTTP ${resp.getResponseCode()}` };
+      } catch (e) {
+        Utils.log('ERROR', '_sendToTelegramChatWithButtons exception', { error: e.toString(), chatId });
+        return { ok: false, error: e.toString() };
+      }
   },
 
   sendSystemTelegramAlert: (text, settings) => {
@@ -374,6 +492,10 @@ const NotificationService = {
     const message = MessageTemplates.RIDE_TAKEN(orderId, driver.driver_name);
     const result = NotificationService._sendToWhatsApp(message, settings, null, orderId, 'dispatcher');
     if (!result.ok) {
+      if (settings['TARGET_GROUP_JID']) {
+        const queued = NotificationQueue.enqueue(orderId, 'whatsapp', settings['TARGET_GROUP_JID'], message, result.error);
+        if (!queued || !queued.ok) Utils.log('ERROR', 'Failed to persist ride-taken group retry', { orderId, error: queued && queued.error });
+      }
       Utils.log("WARN", "SendOrderTakenInGroupFailed", {
         orderId,
         driverId: driver.driver_id,

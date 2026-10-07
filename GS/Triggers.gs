@@ -8,7 +8,7 @@ const TriggersService = {
   MANAGED_HANDLERS: [
     'hourlyMaintenance', 'doDailyMaintenance', 'checkBridgeHeartbeat',
     'checkPaymentTimeouts', 'generateDailyFinanceReport', 'backupSystem',
-    'onEditInstallable', 'runDailyArchive', 'retryFailedNotifications', 'processQueuedPostCreateActions',
+    'onEditInstallable', 'runDailyArchive', 'retryFailedNotifications', 'processQueuedPostCreateActions', 'processNotificationQueue',
     'retryFirebaseOrderSyncQueue', 'checkAndEscalateFailedNotifications',
     'backupFirebaseData', 'runDailyRetention', 'cleanupOldFirebaseOrders',
     'checkRetentionFrequent', 'runSystemHeartbeat'
@@ -95,6 +95,12 @@ const TriggersService = {
         .everyMinutes(1)
         .create();
 
+      // Flush per-channel retries and sheet-backed fallback actions.
+      ScriptApp.newTrigger('processNotificationQueue')
+        .timeBased()
+        .everyMinutes(5)
+        .create();
+
       // Retry Firebase order projections that failed after the Sheets commit.
       ScriptApp.newTrigger('retryFirebaseOrderSyncQueue')
         .timeBased()
@@ -135,8 +141,22 @@ const TriggersService = {
         .everyMinutes(10)
         .create();
 
-      Utils.log("AUDIT", "Automation Setup Completed", { triggersCount: ScriptApp.getProjectTriggers().length });
-      return Utils.json({ ok: true, message: 'Automation triggers configured successfully' });
+      const configuredHandlers = ScriptApp.getProjectTriggers().map(trigger => trigger.getHandlerFunction());
+      const requiredQueueHandlers = [
+        'processQueuedPostCreateActions', 'processNotificationQueue',
+        'retryFailedNotifications', 'retryFirebaseOrderSyncQueue',
+        'checkAndEscalateFailedNotifications'
+      ];
+      const missingQueueHandlers = requiredQueueHandlers.filter(handler => configuredHandlers.indexOf(handler) < 0);
+      Utils.log("AUDIT", "Automation Setup Completed", {
+        triggersCount: configuredHandlers.length,
+        queueHandlers: requiredQueueHandlers.filter(handler => configuredHandlers.indexOf(handler) >= 0),
+        missingQueueHandlers
+      });
+      if (missingQueueHandlers.length) {
+        return Utils.json({ ok: false, error: 'Queue triggers are incomplete', missing: missingQueueHandlers });
+      }
+      return Utils.json({ ok: true, message: 'Automation triggers configured and queue handlers verified', queueHandlers: requiredQueueHandlers });
     } catch (e) {
       Utils.log("ERROR", "setupAutomation failed", e.toString());
       return Utils.error(e.toString());
@@ -181,7 +201,11 @@ const TriggersService = {
     const triggers = ScriptApp.getProjectTriggers();
     const handlers = triggers.map(t => t.getHandlerFunction());
     
-    const required = ['hourlyMaintenance', 'checkBridgeHeartbeat', 'checkPaymentTimeouts', 'onEditInstallable', 'doDailyMaintenance', 'retryFirebaseOrderSyncQueue'];
+    const required = [
+      'hourlyMaintenance', 'checkBridgeHeartbeat', 'checkPaymentTimeouts', 'onEditInstallable',
+      'doDailyMaintenance', 'retryFirebaseOrderSyncQueue', 'processQueuedPostCreateActions',
+      'processNotificationQueue', 'retryFailedNotifications', 'checkAndEscalateFailedNotifications'
+    ];
     const missing = required.filter(r => !handlers.includes(r));
 
     if (missing.length > 0) {

@@ -268,6 +268,10 @@ function processQueuedPostCreateActions() {
   return OrderService.processQueuedPostCreateActions();
 }
 
+function processNotificationQueue() {
+  return NotificationQueue.flushQueue();
+}
+
 function backupSystem() {
     if (typeof SystemResetService !== 'undefined' && SystemResetService.isRunning()) return;
     // Basic backup implementation - create a copy of the spreadsheet
