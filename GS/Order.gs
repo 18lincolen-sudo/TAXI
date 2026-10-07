@@ -1872,8 +1872,11 @@ const OrderService = {
     }
     
     // Look up driver
-    const driversMap = Utils.getDataMap(Schema.Sheets.DRIVERS, 'phone', { transformKey: k => Utils.normalizePhone(k) });
-    const driver = driversMap.get(digits);
+    // Acceptance is an authorization decision; bypass the sheet cache so a
+    // registered driver is recognized immediately after a profile update.
+    const driver = Utils.getData(Schema.Sheets.DRIVERS, true).find(item =>
+      Utils.normalizePhone(item.phone) === digits
+    );
     
     Utils.log('INFO', 'acceptByPhone DRIVER_LOOKUP', { 
       searchPhone: digits, 
@@ -1889,7 +1892,7 @@ const OrderService = {
     }
     
     // Check driver status
-    if (driver.status !== DriverStatus.ACTIVE) {
+    if (String(driver.status || '').trim().toLowerCase() !== String(DriverStatus.ACTIVE).toLowerCase()) {
       Utils.log('ERROR', 'acceptByPhone: Driver not active', { 
         driverId: driver.driver_id, 
         status: driver.status,

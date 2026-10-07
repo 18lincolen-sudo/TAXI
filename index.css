@@ -1696,6 +1696,128 @@ textarea:focus {
   box-shadow: 0 0 0 3px rgba(201, 164, 92, 0.18);
 }
 
+/* Admin workspace: keep the management product light and readable. This
+   final scoped layer intentionally overrides legacy midnight utilities used
+   by older admin components without changing the driver portal theme. */
+.app-shell-admin {
+  --tp-page-bg: #ffffff;
+  --tp-surface: #ffffff;
+  --tp-surface-secondary: #f8fafc;
+  --tp-page-text: #0f172a;
+  --tp-page-text-secondary: #334155;
+  --tp-page-text-muted: #64748b;
+  --tp-page-border: #e2e8f0;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  color-scheme: light;
+}
+
+.app-shell-admin .admin-shell,
+.app-shell-admin main,
+.app-shell-admin main > header,
+.app-shell-admin .admin-sidebar,
+.app-shell-admin .admin-card,
+.app-shell-admin .admin-panel,
+.app-shell-admin .admin-section,
+.app-shell-admin .dashboard-panel,
+.app-shell-admin .dashboard-summary-card,
+.app-shell-admin .table-container,
+.app-shell-admin .modal-content {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #e2e8f0 !important;
+}
+
+.app-shell-admin .admin-sidebar {
+  color: #334155 !important;
+}
+
+.app-shell-admin :is(.bg-midnight, .bg-midnight-950, .bg-midnight-900, .bg-midnight-800, .bg-midnight-700, .bg-midnight-600, .bg-slate-900, .bg-slate-950) {
+  background: #ffffff !important;
+  color: #0f172a !important;
+}
+
+.app-shell-admin :is(.bg-slate-50, .bg-slate-100, .bg-slate-200, .bg-gray-50, .bg-gray-100) {
+  background: #ffffff !important;
+}
+
+.app-shell-admin :is(.text-text-primary, .text-text-secondary, .text-text-muted, .text-slate-900, .text-slate-800, .text-slate-700, .text-slate-600, .text-gray-900, .text-gray-800, .text-gray-700, .text-gray-600) {
+  color: #0f172a !important;
+}
+
+.app-shell-admin :is(.text-slate-500, .text-slate-400, .text-slate-300, .text-gray-500, .text-gray-400, .text-gray-300) {
+  color: #475569 !important;
+}
+
+.app-shell-admin :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+  caret-color: #0f172a;
+}
+
+.app-shell-admin :is(input, select, textarea)::placeholder {
+  color: #64748b !important;
+  opacity: 1;
+}
+
+.app-shell-admin :is(.border-white\/5, .border-white\/10, .border-slate-100, .border-slate-200, .border-slate-300) {
+  border-color: #e2e8f0 !important;
+}
+
+.app-shell-admin .bg-midnight-800 .text-white,
+.app-shell-admin .bg-midnight-900 .text-white {
+  color: #0f172a !important;
+}
+
+/* Legacy utility rules could repaint components carrying bg-white with the
+   midnight token. Keep every explicit light surface light in the admin app. */
+.app-shell-admin :is(
+  .bg-white,
+  .bg-white\/80,
+  .bg-white\/90,
+  .bg-white\/95
+) {
+  background: #ffffff !important;
+  color: #0f172a !important;
+}
+
+.app-shell-admin .bg-midnight-900\/95 {
+  background: #ffffff !important;
+  color: #0f172a !important;
+}
+
+.app-shell-admin .bg-midnight-800 :is(.bg-white\/5, .bg-white\/10) {
+  background: #e2e8f0 !important;
+}
+
+.app-shell-admin :is(.hover\:bg-midnight-800:hover, .hover\:bg-slate-800:hover, .hover\:bg-slate-700:hover) {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+.app-shell-admin .tab-pill {
+  background: #f8fafc !important;
+  color: #334155 !important;
+  border-color: #e2e8f0 !important;
+}
+
+.app-shell-admin .tab-pill-active,
+.app-shell-admin .admin-button-primary,
+.app-shell-admin .btn-accent {
+  background: #2563eb !important;
+  border-color: #2563eb !important;
+  color: #ffffff !important;
+}
+
+.app-shell-admin .tab-pill-active:hover,
+.app-shell-admin .admin-button-primary:hover,
+.app-shell-admin .btn-accent:hover {
+  background: #1d4ed8 !important;
+  border-color: #1d4ed8 !important;
+  color: #ffffff !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

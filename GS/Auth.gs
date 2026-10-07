@@ -264,8 +264,11 @@ const AuthService = {
 
     // Validate driver exists before sending OTP
     if (type === 'driver') {
-      const driversMap = Utils.getDataMap(Schema.Sheets.DRIVERS, 'phone', { transformKey: k => Utils.normalizePhone(k) });
-      const driver = driversMap.get(phone);
+      // Authentication must read the canonical sheet. A stale cache entry
+      // must never make a registered driver appear unregistered.
+      const driver = Utils.getData(Schema.Sheets.DRIVERS, true).find(item =>
+        Utils.normalizePhone(item.phone) === phone
+      );
       if (!driver) {
         return Utils.json({
           ok: false,
@@ -274,10 +277,11 @@ const AuthService = {
           message: 'Driver is not registered. Complete registration from the ride invitation.'
         });
       }
-      if (driver.status === DriverStatus.BLOCKED || driver.status === DriverStatus.DELETED) {
+      const driverStatus = String(driver.status || '').trim().toLowerCase();
+      if (driverStatus === String(DriverStatus.BLOCKED).toLowerCase() || driverStatus === String(DriverStatus.DELETED).toLowerCase()) {
         return Utils.json({ ok: false, error: 'DRIVER_NOT_ACTIVE', code: 403, message: 'Driver account is blocked.' });
       }
-      if (driver.status !== DriverStatus.ACTIVE) {
+      if (driverStatus !== String(DriverStatus.ACTIVE).toLowerCase()) {
         return Utils.json({
           ok: false,
           error: 'DRIVER_REGISTRATION_REQUIRED',

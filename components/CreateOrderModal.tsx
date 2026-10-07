@@ -5,8 +5,8 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { Checkbox } from './ui/Checkbox';
-import { GooglePlacesAutocomplete } from './GooglePlacesAutocomplete';
 import { CityAutocomplete } from './CityAutocomplete';
+import { StreetAutocomplete } from './StreetAutocomplete';
 import { Toast } from './Toast';
 import { createOrder, calculatePrice } from '../services/adminApi';
 import { useForm, Controller } from 'react-hook-form';
@@ -54,6 +54,8 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'warning' } | null>(null);
     const [isCalculating, setIsCalculating] = useState(false);
     const [notificationStatus, setNotificationStatus] = useState<'idle' | 'sent' | 'delivered' | 'failed'>('idle');
+    const [pickupCityCode, setPickupCityCode] = useState('');
+    const [destinationCityCode, setDestinationCityCode] = useState('');
 
     const { register, control, handleSubmit, setValue, watch, formState: { errors, isSubmitting } } = useForm<CreateOrderForm>({
         resolver: zodResolver(createOrderSchema) as any,
@@ -138,9 +140,11 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
             if (res.ok) {
                 setNotificationStatus('sent');
                 setToast({ message: 'ההזמנה נקלטה. השליחה לנהגים מתבצעת ברקע. 📤', type: 'success' });
+                // Close immediately after the canonical save response. The
+                // dashboard refresh remains deferred in the background.
+                onClose();
                 setTimeout(() => {
                     onSuccess();
-                    onClose();
                 }, 300);
             } else {
                 setNotificationStatus('failed');
@@ -193,16 +197,24 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                 render={({ field }) => (
                                     <CityAutocomplete
                                         value={field.value || ''}
-                                        onChange={field.onChange}
+                                        onChange={(value) => {
+                                            field.onChange(value);
+                                            setPickupCityCode('');
+                                            setValue('pickupExactAddress', '');
+                                            setValue('pickupLat', 0);
+                                            setValue('pickupLng', 0);
+                                        }}
                                         onSelect={(city: any) => {
                                             const cityName = city.hebrew || city.name || city.english || city;
                                             field.onChange(cityName);
+                                            setPickupCityCode(String(city.cityCode || ''));
                                             if (city.lat && city.lng) {
                                                 setValue('pickupLat', city.lat);
                                                 setValue('pickupLng', city.lng);
                                             }
                                         }}
                                         searchType="city"
+                                        includeStreetDataset
                                         placeholder="עיר איסוף..."
                                     />
                                 )}
@@ -211,18 +223,20 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                 name="pickupExactAddress"
                                 control={control}
                                 render={({ field }) => (
-                                    <GooglePlacesAutocomplete
+                                    <StreetAutocomplete
+                                        cityCode={pickupCityCode}
+                                        cityName={watch('pickupAddress') || ''}
                                         apiKey={googleMapsApiKey}
                                         value={field.value || ''}
                                         onChange={field.onChange}
                                         onSelect={(place) => {
                                             field.onChange(place.address);
-                                            setValue('pickupLat', place.lat);
-                                            setValue('pickupLng', place.lng);
-                                            if (place.city) setValue('pickupAddress', place.city);
+                                            if (place.lat !== undefined && place.lng !== undefined) {
+                                                setValue('pickupLat', place.lat);
+                                                setValue('pickupLng', place.lng);
+                                            }
                                         }}
-                                        placeholder="רחוב ומספר (Google)..."
-                                        cityContext={watch('pickupAddress')}
+                                        placeholder="הקלד שם רחוב..."
                                     />
                                 )}
                             />
@@ -239,16 +253,24 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                 render={({ field }) => (
                                     <CityAutocomplete
                                         value={field.value || ''}
-                                        onChange={field.onChange}
+                                        onChange={(value) => {
+                                            field.onChange(value);
+                                            setDestinationCityCode('');
+                                            setValue('destinationExactAddress', '');
+                                            setValue('destLat', 0);
+                                            setValue('destLng', 0);
+                                        }}
                                         onSelect={(city: any) => {
                                             const cityName = city.hebrew || city.name || city.english || city;
                                             field.onChange(cityName);
+                                            setDestinationCityCode(String(city.cityCode || ''));
                                             if (city.lat && city.lng) {
                                                 setValue('destLat', city.lat);
                                                 setValue('destLng', city.lng);
                                             }
                                         }}
                                         searchType="city"
+                                        includeStreetDataset
                                         placeholder="עיר יעד..."
                                     />
                                 )}
@@ -257,18 +279,20 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                 name="destinationExactAddress"
                                 control={control}
                                 render={({ field }) => (
-                                    <GooglePlacesAutocomplete
+                                    <StreetAutocomplete
+                                        cityCode={destinationCityCode}
+                                        cityName={watch('destinationAddress') || ''}
                                         apiKey={googleMapsApiKey}
                                         value={field.value || ''}
                                         onChange={field.onChange}
                                         onSelect={(place) => {
                                             field.onChange(place.address);
-                                            setValue('destLat', place.lat);
-                                            setValue('destLng', place.lng);
-                                            if (place.city) setValue('destinationAddress', place.city);
+                                            if (place.lat !== undefined && place.lng !== undefined) {
+                                                setValue('destLat', place.lat);
+                                                setValue('destLng', place.lng);
+                                            }
                                         }}
-                                        placeholder="רחוב ומספר (Google)..."
-                                        cityContext={watch('destinationAddress')}
+                                        placeholder="הקלד שם רחוב..."
                                     />
                                 )}
                             />

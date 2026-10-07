@@ -681,16 +681,16 @@ export const AdminDashboard: React.FC = () => {
               סיסטם אונליין ({new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })})
             </div>
             <div className="flex min-w-0 items-center gap-2 rounded-xl bg-amber-50 px-2 py-2 text-[10px] font-black text-amber-600 uppercase tracking-wide sm:min-w-[140px] sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
-              <Car size={16} /> נהגים בזמן אמת: <span className="text-slate-900 text-sm sm:text-white">{mapData?.drivers?.filter(d => d.lat && d.lng)?.length || 0}</span>
+              <Car size={16} /> נהגים בזמן אמת: <span className="text-slate-900 text-sm">{mapData?.drivers?.filter(d => d.lat && d.lng)?.length || 0}</span>
             </div>
             <div className="flex min-w-0 items-center gap-2 rounded-xl bg-indigo-50 px-2 py-2 text-[10px] font-black text-indigo-600 uppercase tracking-wide sm:min-w-[180px] sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
-              <ClipboardIcon size={16} /> הזמנות פעילות: <span className="text-slate-900 text-sm sm:text-white">{mapData?.orders?.filter(o => o.status !== 'completed' && o.status !== 'cancelled')?.length || 0}</span>
+              <ClipboardIcon size={16} /> הזמנות פעילות: <span className="text-slate-900 text-sm">{mapData?.orders?.filter(o => o.status !== 'completed' && o.status !== 'cancelled')?.length || 0}</span>
             </div>
             <div className="flex min-w-0 items-center gap-2 rounded-xl bg-emerald-50 px-2 py-2 text-[10px] font-black text-emerald-700 uppercase tracking-wide sm:min-w-[160px] sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
-              <DollarSign size={16} /> מחזור יומי: <span className="text-slate-900 text-sm sm:text-white">₪{stats?.revenueToday || 0}</span>
+              <DollarSign size={16} /> מחזור יומי: <span className="text-slate-900 text-sm">₪{stats?.revenueToday || 0}</span>
             </div>
             <div className="flex min-w-0 items-center gap-2 rounded-xl bg-rose-50 px-2 py-2 text-[10px] font-black text-rose-600 uppercase tracking-wide sm:min-w-[160px] sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
-              <MapPin size={16} /> נוסעים בלייב: <span className="text-slate-900 text-sm sm:text-white">{Object.keys(passengerLocations).length}</span>
+              <MapPin size={16} /> נוסעים בלייב: <span className="text-slate-900 text-sm">{Object.keys(passengerLocations).length}</span>
             </div>
           </div>
         </div>
@@ -1162,6 +1162,7 @@ export const AdminDashboard: React.FC = () => {
         <React.Suspense fallback={<div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center"><Plus className="animate-spin text-white" /></div>}>
           <CreateOrderModal
             onClose={() => setIsCreateOrderModalOpen(false)}
+            googleMapsApiKey={settings.googleMapsApiKey || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || settings['GOOGLE_MAPS_API_KEY']}
             onSuccess={() => {
               // [FIX ORDER-HANG] Close modal first, then defer the heavy getDashboardBundle
               // refresh by 3s. This prevents a GAS overload scenario where the frontend

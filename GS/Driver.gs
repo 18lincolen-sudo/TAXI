@@ -203,11 +203,14 @@ const DriverService = {
     }
     cache.put(rateKey, String(attemptCount + 1), 60);
     
-    const driversMap = Utils.getDataMap('Drivers', 'phone', { transformKey: k => Utils.normalizePhone(k) });
-    const driver = driversMap.get(safePhone);
+    // Login is an authorization boundary; bypass the short-lived sheet cache
+    // so a newly registered or corrected phone is recognized immediately.
+    const driver = Utils.getData('Drivers', true).find(item =>
+      Utils.normalizePhone(item.phone) === safePhone
+    );
     
     if (!driver) return Utils.json({ ok: false, error: 'DRIVER_NOT_FOUND', message: 'נהג לא נמצא במערכת' });
-    if (driver.status !== DriverStatus.ACTIVE) return Utils.error('חשבון הנהג חסום או ממתין לאישור');
+    if (String(driver.status || '').trim().toLowerCase() !== String(DriverStatus.ACTIVE).toLowerCase()) return Utils.error('חשבון הנהג חסום או ממתין לאישור');
     
     // Ensure session_secret exists
     let secret = driver.session_secret;

@@ -4,6 +4,38 @@ import { MapPin, Navigation, Loader2 } from 'lucide-react';
 import { ISRAEL_CITIES, type City } from '../locations';
 import { searchAddress } from '../services/passengerApi';
 
+interface StreetDataCity {
+  cityCode: string;
+  name: string;
+  regionName: string;
+}
+
+interface CityOption extends City {
+  cityCode?: string;
+  regionName?: string;
+}
+
+let streetDataCitiesPromise: Promise<StreetDataCity[]> | null = null;
+
+const loadStreetDataCities = (): Promise<StreetDataCity[]> => {
+  if (!streetDataCitiesPromise) {
+    const baseUrl = (import.meta as any).env?.BASE_URL || '/';
+    streetDataCitiesPromise = fetch(`${baseUrl}data/streets/index.json`)
+      .then(response => {
+        if (!response.ok) throw new Error(`Street city index request failed: ${response.status}`);
+        return response.json();
+      })
+      .then(data => Array.isArray(data?.cities) ? data.cities : [])
+      .catch(error => {
+        streetDataCitiesPromise = null;
+        throw error;
+      });
+  }
+  return streetDataCitiesPromise;
+};
+
+const normalizeCityName = (name: string) => name.trim().replace(/[\s\u05BE-]+/g, '').toLocaleLowerCase();
+
 interface CityAutocompleteProps {
   label?: string; // Made optional
   value: string;
@@ -11,6 +43,7 @@ interface CityAutocompleteProps {
   required?: boolean;
   placeholder?: string;
   searchType?: 'city' | 'address';
+  includeStreetDataset?: boolean;
   cityContext?: string;
   className?: string;
   onSelect?: (result: any) => void;
@@ -23,12 +56,15 @@ export const CityAutocomplete: React.FC<CityAutocompleteProps> = ({
   required,
   placeholder,
   searchType = 'city',
+  includeStreetDataset = false,
   cityContext,
   className,
   onSelect
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [filteredCities, setFilteredCities] = useState<City[]>([]);
+  const [filteredCities, setFilteredCities] = useState<CityOption[]>([]);
+  const [streetDataCities, setStreetDataCities] = useState<CityOption[]>([]);
+  const [cityIndexLoading, setCityIndexLoading] = useState(false);
   const [backendResults, setBackendResults] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [geoLoading, setGeoLoading] = useState(false);
@@ -37,6 +73,38 @@ export const CityAutocomplete: React.FC<CityAutocompleteProps> = ({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const debounceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (searchType !== 'city' || !includeStreetDataset) return;
+    let active = true;
+    setCityIndexLoading(true);
+    setLoading(true);
+    loadStreetDataCities()
+      .then(cities => {
+        if (!active) return;
+        const knownCities = new Map(ISRAEL_CITIES.map(city => [normalizeCityName(city.hebrew), city]));
+        setStreetDataCities(cities.map(city => {
+          const known = knownCities.get(normalizeCityName(city.name));
+          return {
+            ...known,
+            hebrew: city.name,
+            english: known?.english || '',
+            cityCode: city.cityCode,
+            regionName: city.regionName,
+          };
+        }));
+      })
+      .catch(error => {
+        console.warn('[CityAutocomplete] Street city index unavailable; using built-in city list.', error);
+      })
+      .finally(() => {
+        if (active) {
+          setCityIndexLoading(false);
+          setLoading(false);
+        }
+      });
+    return () => { active = false; };
+  }, [searchType, includeStreetDataset]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -104,7 +172,10 @@ export const CityAutocomplete: React.FC<CityAutocompleteProps> = ({
         return;
       }
       const lowerCaseQuery = query.toLowerCase();
-      const results = ISRAEL_CITIES.filter(city =>
+      const citySource = includeStreetDataset
+        ? (cityIndexLoading ? [] : streetDataCities.length ? streetDataCities : ISRAEL_CITIES)
+        : ISRAEL_CITIES;
+      const results = citySource.filter(city =>
         city.hebrew.includes(query) || city.english.toLowerCase().includes(lowerCaseQuery)
       ).slice(0, 5);
       setFilteredCities(results);
@@ -169,8 +240,8 @@ export const CityAutocomplete: React.FC<CityAutocompleteProps> = ({
           {(filteredCities.length > 0 || backendResults.length > 0) ? (
             <>
               {filteredCities.map(city => (
-                <li key={city.english} onClick={() => handleSelect({ name: city.hebrew, isCity: true })} className="px-4 py-2 text-slate-900 hover:bg-gray-100 hover:text-slate-950 cursor-pointer text-right">
-                  {city.hebrew}
+                <li key={('cityCode' in city && city.cityCode) || city.english || city.hebrew} onClick={() => handleSelect({ ...city, name: city.hebrew, isCity: true })} className="px-4 py-2 text-slate-900 hover:bg-gray-100 hover:text-slate-950 cursor-pointer text-right">
+                  {city.hebrew}{'regionName' in city && city.regionName ? <span className="mr-2 text-xs text-slate-500">{city.regionName}</span> : null}
                 </li>
               ))}
               {backendResults.map((result, index) => (

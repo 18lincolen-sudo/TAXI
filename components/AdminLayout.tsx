@@ -87,7 +87,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout }) 
   );
 
   return (
-    <div className="flex min-h-screen admin-shell bg-slate-50" dir="rtl">
+    <div className="flex min-h-screen admin-shell app-shell-admin bg-slate-50" dir="rtl">
       {/* Desktop Sidebar */}
       <aside className={`
         ${isCollapsed ? 'w-[72px]' : 'w-[240px]'}

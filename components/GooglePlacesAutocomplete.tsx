@@ -82,6 +82,34 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
         if (apiKey) loadScript();
     }, [apiKey]);
 
+    // When Google is opened as a fallback, immediately search the text already
+    // entered in the local street field after the library becomes available.
+    useEffect(() => {
+        const query = inputValue.trim();
+        if (!scriptLoaded || query.length < 3 || !autocompleteService.current) {
+            setPredictions([]);
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            const request = {
+                input: cityContext ? `${query}, ${cityContext}` : query,
+                componentRestrictions: { country: 'il' },
+                language: 'he'
+            };
+            autocompleteService.current.getPlacePredictions(request, (results: any[], status: any) => {
+                if (inputRef.current?.value.trim() !== query) return;
+                if (status === window.google.maps.places.PlacesServiceStatus.OK && results) {
+                    setPredictions(results);
+                    setIsOpen(true);
+                } else {
+                    setPredictions([]);
+                }
+            });
+        }, 180);
+        return () => window.clearTimeout(timer);
+    }, [inputValue, scriptLoaded, cityContext]);
+
     const initServices = () => {
         if (!window.google?.maps?.places) return;
         if (!autocompleteService.current) {
@@ -97,28 +125,8 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
         const val = e.target.value;
         setInputValue(val);
         onChange(val);
-
-        if (!val || val.length < 3 || !autocompleteService.current) {
-            setPredictions([]);
-            setIsOpen(false);
-            return;
-        }
-
-        const request = {
-            input: cityContext ? `${val}, ${cityContext}` : val,
-            componentRestrictions: { country: 'il' },
-            language: 'he'
-        };
-
-        autocompleteService.current.getPlacePredictions(request, (results: any[], status: any) => {
-            if (status === window.google.maps.places.PlacesServiceStatus.OK && results) {
-                setPredictions(results);
-                setIsOpen(true);
-            } else {
-                setPredictions([]);
-                setIsOpen(false);
-            }
-        });
+        setPredictions([]);
+        setIsOpen(true);
     };
 
     const handleSelect = (prediction: any) => {
