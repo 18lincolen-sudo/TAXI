@@ -340,7 +340,9 @@ npm run dev
 
 ### בניית האפליקציות
 
-המאגר בונה כל תפקיד בנפרד. פקודת Netlify `npm run build:netlify` בוחרת את יעד הבנייה דרך `NETLIFY_APP_TARGET`; האתר המנהלי המזוהה בתסריט מקבל ברירת מחדל של `admin`, ואתרי נהג ונוסע צריכים להגדיר `driver` או `passenger` בסביבת הבנייה שלהם.
+המאגר מפיק שלושה תוצרי release נפרדים תחת `dist/passenger`, `dist/driver` ו־`dist/admin`. כל תיקייה היא אתר עצמאי עם `index.html` ו־`assets`, ומיועדת להעלאה ידנית נפרדת ל־Netlify. `npm run build:all` מוחק לפני הבנייה רק את `dist` המיוצר, בונה את שלושת היעדים, ומכשיל את התהליך אם נשאר קובץ בשורש התוצרים.
+
+לפריסת Netlify אוטומטית, `npm run build:netlify` בוחר יעד יחיד דרך `NETLIFY_APP_TARGET` ומפיק את האתר הנבחר ישירות ל־`dist`. יש להגדיר בכל אתר Netlify יעד קבוע: `passenger`, `driver` או `admin`; אין להעלות את שורש המאגר או תיקיית `dist` המעורבת.
 
 `netlify.toml` מפרסם את תיקיית `dist`, מגדיר fallback של SPA ל־`index.html`, ומונע החזרת HTML עבור קבצי `/assets/*` חסרים. הכותרות מגבילות מטמון של HTML ושל קובצי שירות, בעוד נכסים חתומים מקבלים מטמון ארוך.
 
@@ -365,6 +367,9 @@ npm run dev
 | `npm run build:driver` | בניית נהגים בלבד |
 | `npm run build:admin` | בניית מנהלים בלבד |
 | `npm run build:all` | בניית שלוש האפליקציות ברצף |
+| `npm run verify:release` | אימות שלושת תוצרי ה־release וניקיון שורש `dist` |
+| `npm test` | בדיקות רגרסיה ממוקדות למפתח כפילות ההזמנה |
+| `npm run lint` | בדיקת TypeScript מלאה ללא יצירת קבצים |
 | `npm run build:netlify` | בניית יעד Netlify לפי הגדרתו |
 | `npm run preview` | הצגת build מקומי באמצעות Vite Preview |
 | `npm run bridge:multi` | הפעלת גשר WhatsApp הרב־תפקידי |

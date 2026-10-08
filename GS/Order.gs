@@ -36,12 +36,14 @@ const OrderService = {
       const { pickupDate, priceVal, pricingRes } = OrderService._resolveOrderDetails(payload, settings);
       if (!pickupDate) return Utils.error('מועד איסוף לא תקין');
 
-      // 3. Idempotency & Duplicate Check
-      const idempotencyKey = OrderService._generateIdempotencyKey(payload, priceVal);
-      const duplicate = OrderService._checkDuplicate(idempotencyKey);
+      // A client key is authoritative. Without one, use a complete ride
+      // fingerprint so different destinations or pickup times never collide.
+      const suppliedKey = String(payload.idempotency_key || payload.idempotencyKey || payload.request_id || payload.requestId || '').trim();
+      const idempotencyKey = OrderService._generateIdempotencyKey(payload, priceVal, pickupDate, suppliedKey);
+      const duplicate = OrderService._checkDuplicate(idempotencyKey, !!suppliedKey);
       if (duplicate) return duplicate;
 
-      // 4. Atomic ID Generation & Row Save
+      // Atomic ID generation and row save.
       const saved = OrderService._saveOrderRow(payload, pickupDate, priceVal, pricingRes, idempotencyKey);
       if (!saved.orderId) return Utils.error('שגיאה בשמירת ההזמנה');
 
@@ -148,20 +150,38 @@ const OrderService = {
     return { pickupDate, priceVal, pricingRes };
   },
 
-  _generateIdempotencyKey: (payload, price) => {
-    const str = `${payload.customer_phone || payload.customerPhone}_${payload.pickup_address || payload.pickupAddress}_${price}_${payload.pickup_date || payload.pickupDate || ""}`;
+  _generateIdempotencyKey: (payload, price, pickupDate, suppliedKey) => {
+    if (suppliedKey) return suppliedKey.slice(0, 200);
+    const str = [
+      payload.customer_phone || payload.customerPhone || '',
+      payload.pickup_address || payload.pickupAddress || '',
+      payload.pickup_exact_address || payload.pickupExactAddress || '',
+      payload.destination_address || payload.destinationAddress || '',
+      payload.destination_exact_address || payload.destinationExactAddress || '',
+      pickupDate && Number.isFinite(pickupDate.getTime()) ? pickupDate.getTime() : '',
+      price,
+      payload.pickup_lat || payload.pickupLat || '',
+      payload.pickup_lng || payload.pickupLng || '',
+      payload.destination_lat || payload.destinationLat || payload.destLat || '',
+      payload.destination_lng || payload.destinationLng || payload.destLng || ''
+    ].map(value => String(value).trim()).join('|');
     return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, str)
       .map(b => (b < 0 ? b + 256 : b).toString(16).padStart(2, '0')).join('');
   },
 
-  _checkDuplicate: (key) => {
+  _checkDuplicate: (key, suppliedKey) => {
     try {
       const ordersByIdemp = Utils.getDataMap('Orders', 'idempotency_key');
       const recent = ordersByIdemp.get(key);
-      // Reduce duplicate block window to 10 minutes (was 24 hours which blocked identical test orders)
       if (recent && (Date.now() - Utils.parseDate(recent.created_at).getTime() < 10 * 60 * 1000)) {
         Utils.log("WARN", "Order blocked by duplicate check", { idempotencyKey: key, oldOrderId: recent.order_id });
-        // Return ok: false so frontend correctly displays "Duplicate Order" instead of "Success!"
+        if (suppliedKey) {
+          return Utils.json({ ok: true, data: {
+            orderId: recent.order_id,
+            notificationState: 'already_exists',
+            idempotentReplay: true
+          } });
+        }
         return Utils.json({ ok: false, error: 'הזמנה כפולה: הזמנה זהה כבר התקבלה במערכת בדקות האחרונות.' });
       }
     } catch (e) {

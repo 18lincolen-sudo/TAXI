@@ -1,6 +1,6 @@
 {
     "hosting": {
-        "public": "dist",
+        "public": "dist/passenger",
         "ignore": [
             "firebase.json",
             "**/.*",
