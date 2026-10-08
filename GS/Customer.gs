@@ -92,12 +92,16 @@ const CustomerService = {
 
       const total = myOrders.length;
       const items = myOrders.slice(offset, offset + limit);
+      const completedOrders = myOrders.filter(order => Utils.normalizeStatus(order.status) === OrderStatus.COMPLETED);
+      const totalSpent = completedOrders.reduce((sum, order) => sum + Utils.parsePrice(order.price), 0);
 
       return Utils.json({
         ok: true,
         data: {
           items,
           total,
+          completedRides: completedOrders.length,
+          totalSpent,
           page,
           limit,
           hasMore: offset + limit < total

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Zap, XCircle, RefreshCw, X, FolderOpen, Cloud } from 'lucide-react';
 import { Toast } from './Toast';
-import { getSystemHealth } from '../services/adminApi';
+import { useSystemHealth } from '../services/systemHealthMonitor';
 import { DEFAULT_RENDER_URL, getRenderUrl } from '../services/api';
 
 interface ServerStatusWidgetProps {
@@ -23,37 +23,21 @@ type BridgeHealthStatus = {
 };
 
 export const ServerStatusWidget: React.FC<ServerStatusWidgetProps> = ({ serverSpot, compact }) => {
-    const [status, setStatus] = useState<BridgeHealthStatus | null>(null);
-    const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const { result: healthResult, loading: isLoading } = useSystemHealth();
+    const status = healthResult?.ok ? healthResult.data as BridgeHealthStatus : null;
+    const error = healthResult && !healthResult.ok ? healthResult.error || 'Server Unreachable' : status?.connected ? null : status?.bridgeStatus?.error || null;
     const [isQrModalOpen, setIsQrModalOpen] = useState(false);
     const [showFolderInstructions, setShowFolderInstructions] = useState(false);
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
-    const checkHealth = async (silent = true) => {
-        if (!silent) setIsLoading(true);
-        const res = await getSystemHealth();
-        if (res.ok && res.data) {
-            setStatus(res.data);
-            if (res.data.qr && !res.data.connected) {
-                setIsQrModalOpen(true);
-                setShowFolderInstructions(false);
-            } else {
-                setIsQrModalOpen(false);
-            }
-            setError(res.data.connected ? null : res.data.bridgeStatus?.error || null);
-        } else {
-            setStatus(null);
-            setError(res.error || 'Server Unreachable');
-        }
-        if (!silent) setIsLoading(false);
-    };
-
     useEffect(() => {
-        checkHealth();
-        const interval = setInterval(() => checkHealth(true), 30000);
-        return () => clearInterval(interval);
-    }, []);
+        if (status?.qr && !status.connected) {
+            setIsQrModalOpen(true);
+            setShowFolderInstructions(false);
+        } else {
+            setIsQrModalOpen(false);
+        }
+    }, [status?.qr, status?.connected]);
 
     const handleOpenFolder = async () => {
     // openBridgeFolder not available in cloud GAS — show instructions instead

@@ -232,23 +232,53 @@ const NotificationQueue = {
 };
 
 const NotificationService = {
-  _inviteTtlMs: 30 * 60 * 1000,
+  _inviteTtlMs: 24 * 60 * 60 * 1000,
+  _inviteGraceAfterPickupMs: 6 * 60 * 60 * 1000,
+  _inviteCacheTtlSeconds: (expiresAt, now = Date.now()) =>
+    Math.min(6 * 60 * 60, Math.max(1, Math.floor((Number(expiresAt) - now) / 1000))),
 
   getDriverInviteToken: (orderId) => {
     const id = String(orderId || '').trim();
     if (!id) return '';
     const key = `driver_invite_${id}`;
+    const now = Date.now();
     try {
-      const cached = CacheService.getScriptCache().get(key);
-      if (cached) return cached;
+      let cache = null;
+      try { cache = CacheService.getScriptCache(); }
+      catch (cacheError) { Utils.log('WARN', 'DriverInviteCacheReadFailed', { orderId: id, error: cacheError.toString() }); }
+      const removeCached = () => {
+        try { if (cache) cache.remove(key); }
+        catch (cacheError) { Utils.log('WARN', 'DriverInviteCacheClearFailed', { orderId: id, error: cacheError.toString() }); }
+      };
+      // New cache entries contain their own expiry. Legacy raw-token entries
+      // are deliberately ignored and revalidated against durable storage.
+      let cached = null;
+      try { cached = cache ? cache.get(key) : null; }
+      catch (cacheError) { cache = null; Utils.log('WARN', 'DriverInviteCacheReadFailed', { orderId: id, error: cacheError.toString() }); }
+      if (cached) {
+        try {
+          const cachedRecord = JSON.parse(cached);
+          const cachedExpiry = Number(cachedRecord && cachedRecord.expiresAt);
+          if (cachedRecord && cachedRecord.token && Number.isFinite(cachedExpiry) && cachedExpiry > now) {
+            return String(cachedRecord.token);
+          }
+        } catch (_) { /* Legacy cache format: use PropertiesService below. */ }
+        removeCached();
+      }
+
       const raw = PropertiesService.getScriptProperties().getProperty(key);
       if (!raw) return '';
       const record = JSON.parse(raw);
-      if (!record || !record.token || Number(record.expiresAt) <= Date.now()) {
+      const expiresAt = Number(record && record.expiresAt);
+      if (!record || !record.token || !Number.isFinite(expiresAt) || expiresAt <= now) {
         PropertiesService.getScriptProperties().deleteProperty(key);
+        removeCached();
         return '';
       }
-      CacheService.getScriptCache().put(key, String(record.token), Math.floor(Math.max(1, (Number(record.expiresAt) - Date.now()) / 1000)));
+      if (cache) {
+        try { cache.put(key, JSON.stringify({ token: String(record.token), expiresAt }), NotificationService._inviteCacheTtlSeconds(expiresAt, now)); }
+        catch (cacheError) { Utils.log('WARN', 'DriverInviteCacheWriteFailed', { orderId: id, error: cacheError.toString() }); }
+      }
       return String(record.token);
     } catch (e) {
       Utils.log('WARN', 'DriverInviteReadFailed', { orderId: id, error: e.toString() });
@@ -256,29 +286,66 @@ const NotificationService = {
     }
   },
 
-  createDriverInviteToken: (orderId) => {
+  createDriverInviteToken: (orderId, order) => {
     const id = String(orderId || '').trim();
     if (!id) return '';
     const key = `driver_invite_${id}`;
-    const existing = NotificationService.getDriverInviteToken(id);
-    if (existing) return existing;
-    const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
-    const expiresAt = Date.now() + NotificationService._inviteTtlMs;
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(5000)) {
+      Utils.log('WARN', 'DriverInviteCreateBusy', { orderId: id });
+      return NotificationService.getDriverInviteToken(id);
+    }
     try {
+      const existing = NotificationService.getDriverInviteToken(id);
+      if (existing) return existing;
+
+      const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+      const now = Date.now();
+      let expiresAt = now + NotificationService._inviteTtlMs;
+      const pickupDate = Utils.parseDate(order && (order.pickup_datetime || order.pickupDate || order.pickupDateTime));
+      if (pickupDate && Number.isFinite(pickupDate.getTime())) {
+        expiresAt = Math.max(expiresAt, pickupDate.getTime() + NotificationService._inviteGraceAfterPickupMs);
+      }
       PropertiesService.getScriptProperties().setProperty(key, JSON.stringify({ token, expiresAt }));
-      CacheService.getScriptCache().put(key, token, Math.floor(NotificationService._inviteTtlMs / 1000));
+      const persisted = PropertiesService.getScriptProperties().getProperty(key);
+      const verified = persisted ? JSON.parse(persisted) : null;
+      if (!verified || verified.token !== token || Number(verified.expiresAt) !== expiresAt) {
+        throw new Error('Durable invitation token write could not be verified');
+      }
+      try {
+        CacheService.getScriptCache().put(key, JSON.stringify({ token, expiresAt }), NotificationService._inviteCacheTtlSeconds(expiresAt));
+      } catch (cacheError) {
+        // Durable storage is canonical; a cache write failure must not invalidate it.
+        Utils.log('WARN', 'DriverInviteCacheWriteFailed', { orderId: id, error: cacheError.toString() });
+      }
+      return token;
     } catch (e) {
       Utils.log('ERROR', 'DriverInviteWriteFailed', { orderId: id, error: e.toString() });
+      try { CacheService.getScriptCache().remove(key); } catch (_) { /* best effort */ }
+      return '';
+    } finally {
+      try { lock.releaseLock(); } catch (_) { /* best effort */ }
     }
-    return token;
   },
 
   clearDriverInviteToken: (orderId) => {
-    const key = `driver_invite_${String(orderId || '').trim()}`;
+    const id = String(orderId || '').trim();
+    if (!id) return false;
+    const key = `driver_invite_${id}`;
+    let cleared = true;
     try {
       CacheService.getScriptCache().remove(key);
+    } catch (e) {
+      cleared = false;
+      Utils.log('WARN', 'DriverInviteCacheClearFailed', { orderId: id, error: e.toString() });
+    }
+    try {
       PropertiesService.getScriptProperties().deleteProperty(key);
-    } catch (e) { /* best effort cleanup */ }
+    } catch (e) {
+      cleared = false;
+      Utils.log('WARN', 'DriverInvitePropertyClearFailed', { orderId: id, error: e.toString() });
+    }
+    return cleared;
   },
 
   cleanupExpiredDriverInviteTokens: () => {
@@ -342,7 +409,16 @@ const NotificationService = {
     
     let appUrl = (settings['DRIVER_APP_URL'] || 'https://taxipro-il.netlify.app').split('#')[0];
     if (!appUrl.endsWith('/')) appUrl += '/';
-    const inviteToken = NotificationService.createDriverInviteToken(orderId);
+    const inviteToken = NotificationService.createDriverInviteToken(orderId, order);
+    if (!inviteToken) {
+      Utils.log('ERROR', 'NewOrderBroadcastBlocked: invitation token unavailable', { orderId });
+      const tokenError = { ok: false, error: 'Could not securely create the driver invitation. Retry the broadcast.' };
+      return {
+        ok: false,
+        whatsapp: activeChannels.includes('whatsapp') ? tokenError : null,
+        telegram: activeChannels.includes('telegram') ? tokenError : null
+      };
+    }
     const baseAcceptLink = `${appUrl}#/accept-ride?orderId=${encodeURIComponent(orderId || '')}&inviteToken=${encodeURIComponent(inviteToken)}`;
     const formattedDate = Utils.formatDateTime(order.pickup_datetime);
 

@@ -25,6 +25,7 @@ export const PassengerProfile: React.FC = () => {
     const [activeTab, setActiveTab] = useState<TabType>('overview');
     const [passenger, setPassenger] = useState<PassengerData | null>(null);
     const [rides, setRides] = useState<Order[]>([]);
+    const [rideStats, setRideStats] = useState({ completedRides: 0, totalSpent: 0 });
     const [notifications, setNotifications] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [editMode, setEditMode] = useState(false);
@@ -106,10 +107,17 @@ export const PassengerProfile: React.FC = () => {
         const loadHistory = async () => {
             setIsLoading(true);
             const phone = localStorage.getItem('taxi_passenger_phone');
-            if (phone) {
-                const res = await sendToBackend<{ items: Order[] }>('getCustomerOrders', { phone });
+            const token = localStorage.getItem('taxi_passenger_token') || '';
+            if (phone && token) {
+                const res = await sendToBackend<{ items: Order[]; completedRides: number; totalSpent: number }>(
+                    'getPassengerHistory', { phone, page: 1, limit: 50 }, { token }
+                );
                 if (res.ok && res.data) {
                     setRides(res.data.items || []);
+                    setRideStats({
+                        completedRides: Number(res.data.completedRides || 0),
+                        totalSpent: Number(res.data.totalSpent || 0)
+                    });
                 }
             }
             const notifStr = localStorage.getItem('taxi_passenger_notifications');
@@ -266,7 +274,7 @@ export const PassengerProfile: React.FC = () => {
                         {activeTab === 'overview' && (
                             <div className="space-y-6 animate-in fade-in duration-300">
                                 {/* Quick Actions */}
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 gap-4">
                                     <Link
                                         to={PASSENGER_ROUTES.order}
                                         className="group p-6 rounded-3xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-900 text-center shadow-xl shadow-amber-200 hover:shadow-amber-300 hover:-translate-y-1 transition-all duration-300"
@@ -274,13 +282,17 @@ export const PassengerProfile: React.FC = () => {
                                         <Car size={30} className="mx-auto mb-3 drop-shadow-lg" strokeWidth={2.5} />
                                         <p className="font-black text-sm leading-tight">הזמן מונית</p>
                                     </Link>
-                                    <Link
-                                        to="/track-order"
-                                        className="group p-6 rounded-3xl bg-white border border-slate-100 text-slate-700 text-center shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300"
-                                    >
-                                        <MapPin size={30} className="mx-auto mb-3 text-blue-500" strokeWidth={2.5} />
-                                        <p className="font-black text-sm text-slate-800 leading-tight">עקוב אחרי נסיעה</p>
-                                    </Link>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="p-5 rounded-2xl bg-white border border-slate-100 shadow-sm">
+                                        <p className="text-xs font-bold text-slate-500">נסיעות שהושלמו</p>
+                                        <p className="mt-2 text-2xl font-black text-slate-900">{rideStats.completedRides}</p>
+                                    </div>
+                                    <div className="p-5 rounded-2xl bg-white border border-slate-100 shadow-sm">
+                                        <p className="text-xs font-bold text-slate-500">הוצאות בנסיעות שהושלמו</p>
+                                        <p className="mt-2 text-2xl font-black text-slate-900">₪{rideStats.totalSpent.toLocaleString('he-IL')}</p>
+                                    </div>
                                 </div>
 
                                 {/* Recent Rides */}

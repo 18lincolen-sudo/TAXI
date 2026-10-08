@@ -39,8 +39,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
                 <div className="flex flex-wrap items-center gap-3 justify-end">
                     <SystemStatusIndicator />
-                    <div className="hidden md:block"><ServerStatusWidget serverSpot={settings.serverSpot || settings['SERVER_SPOT']} /></div>
-                    <div className="md:hidden"><ServerStatusWidget serverSpot={settings.serverSpot || settings['SERVER_SPOT']} compact={true} /></div>
+                    <ServerStatusWidget serverSpot={settings.serverSpot || settings['SERVER_SPOT']} />
 
 <button onClick={handleDailyReport} className="inline-flex min-h-10 items-center gap-2 px-4 py-2.5 rounded-md bg-gold-500/10 text-slate-900 hover:bg-gold-500/20 transition border border-gold-500/30 font-semibold text-sm" title="דוח יומי">
                     <ClipboardIcon size={20} />

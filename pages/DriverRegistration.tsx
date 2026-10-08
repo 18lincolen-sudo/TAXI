@@ -8,6 +8,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Checkbox } from '../components/ui/Checkbox';
+import { DRIVER_ROUTES } from '../config/routes';
 
 const driverSchema = z.object({
   driverName: z.string().min(2, 'שם מלא חייב להכיל לפחות 2 תווים'),
@@ -118,15 +119,9 @@ export const DriverRegistration: React.FC = () => {
           localStorage.setItem('taxi_driver_id', resData.driver_id);
         }
 
-        if (data.orderId) {
-          // Show loading indicator before redirecting
-          setStatus('checking');
-          setTimeout(() => {
-            navigate(`/accept-ride?orderId=${data.orderId}&phone=${normalized}`);
-          }, 1500);
-        } else {
-          setStatus('success');
-        }
+        // Assignment already succeeded for invited registrations and the
+        // one-time invite was invalidated, so show the completion state.
+        setStatus('success');
       } else {
         setServerError(res.error || 'שגיאה בהרשמה');
       }
@@ -195,10 +190,9 @@ export const DriverRegistration: React.FC = () => {
           </p>
 
           {orderId ? (
-            <div className="flex justify-center items-center gap-3 text-[#FACC15] font-black uppercase tracking-widest text-xs bg-slate-900/40 py-4 rounded-2xl border border-white/5">
-              <Loader2 className="animate-spin" size={18} />
-              <span>טוען פרטי נסיעה...</span>
-            </div>
+            <button onClick={() => navigate(DRIVER_ROUTES.portal)} className="bg-slate-900 text-slate-200 px-8 py-4 rounded-[1.5rem] font-black hover:bg-slate-800 flex items-center justify-center gap-3 shadow-xl text-lg transition-all">
+              <ArrowRight size={22} /> המשך לאזור הנהג
+            </button>
           ) : (
             <div className="flex justify-center gap-5 flex-col">
               <button onClick={handleClose} className="bg-slate-900 text-slate-200 px-8 py-4 rounded-[1.5rem] font-black hover:bg-slate-800 flex items-center justify-center gap-3 shadow-xl text-lg transition-all">

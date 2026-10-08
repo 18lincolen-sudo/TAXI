@@ -797,6 +797,16 @@ const OrderService = {
       }
       
       if (!order) return Utils.error('Order not found', 404);
+
+      const offerStatus = Utils.normalizeStatus(order.status);
+      const offerableStatuses = [OrderStatus.PENDING, OrderStatus.BROADCASTED, OrderStatus.NOTIFICATION_FAILED];
+      if (!offerableStatuses.includes(offerStatus)) {
+          return Utils.error('Ride offer is no longer available.', 409);
+      }
+      const pickupDate = Utils.parseDate(order.pickup_datetime || order.pickupdatetime);
+      if (pickupDate && Number.isFinite(pickupDate.getTime()) && Date.now() > pickupDate.getTime() + NotificationService._inviteGraceAfterPickupMs) {
+          return Utils.error('Ride offer has expired.', 410);
+      }
       
       // Mask Sensitive Info? Maybe not necessary for Offer, but good practice.
       // We send coordinates for the Map.
@@ -1400,6 +1410,7 @@ const OrderService = {
       if (!allowedStatuses.includes(normStatus)) {
            // Idempotency: If already assigned to ME, return success
            if (Utils.compareIds(currentDriverId, driver.driver_id)) {
+               NotificationService.clearDriverInviteToken(orderId);
                return Utils.json({ ok: true, driverPhone: driver.phone, message: 'Already assigned to you' });
            }
 
@@ -1432,6 +1443,7 @@ const OrderService = {
         Utils.log("WARN", "Atomic pre-write check failed — order taken by concurrent request", { orderId, status: preWriteStatus });
         const preDriverId = (driverIdIdx > -1) ? sheet.getRange(rowIndex, driverIdIdx + 1).getValue() : '';
         if (Utils.compareIds(preDriverId, driver.driver_id)) {
+          NotificationService.clearDriverInviteToken(orderId);
           return Utils.json({ ok: true, driverPhone: driver.phone, message: 'Already assigned to you' });
         }
         return Utils.error('TAKEN');
@@ -1487,6 +1499,9 @@ const OrderService = {
       
       // Force commit before reading back to ensure we get the latest state including any potentially triggered formulas (though we shouldn't rely on them)
       SpreadsheetApp.flush(); // RESTORED: Critical for data integrity to prevent race conditions
+      // Once the order is atomically assigned, invalidate the shared bearer link
+      // so other recipients cannot continue using the invitation.
+      NotificationService.clearDriverInviteToken(orderId);
 
       // [SYNC FIX] Ensure Firebase is updated immediately upon assignment
       try {
@@ -1928,7 +1943,8 @@ const OrderService = {
     // Look up driver
     // Acceptance is an authorization decision; bypass the sheet cache so a
     // registered driver is recognized immediately after a profile update.
-    const driver = Utils.getData(Schema.Sheets.DRIVERS, true).find(item =>
+    const allDrivers = Utils.getData(Schema.Sheets.DRIVERS, true);
+    const driver = allDrivers.find(item =>
       Utils.normalizePhone(item.phone) === digits
     );
     
@@ -1937,7 +1953,7 @@ const OrderService = {
       driverFound: !!driver,
       driverName: driver ? driver.driver_name : 'N/A',
       driverStatus: driver ? driver.status : 'N/A',
-      totalDriversInMap: driversMap.size
+      totalDriversInMap: allDrivers.length
     });
     
     if (!driver) {

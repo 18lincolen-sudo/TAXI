@@ -37,8 +37,8 @@ import {
   getHeatmapData,
   compareIds,
   toCamelCase,
-  getSystemHealth,
 } from '../services/adminApi';
+import { useSystemHealth } from '../services/systemHealthMonitor';
 import { Order, Driver, DashboardStats, SystemSettings } from '../types';
 
 // Properly imported components (formerly lazy)
@@ -80,6 +80,7 @@ const TabButton: React.FC<{ active: boolean; onClick: () => void; label: string;
 export const AdminDashboard: React.FC = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { result: systemHealth } = useSystemHealth();
 
   // Warm heavy dashboard views after the first paint. The modules remain lazy
   // for initial load, while navigation to analytics/map becomes immediate.
@@ -148,11 +149,8 @@ export const AdminDashboard: React.FC = () => {
   // drops. The bridge readiness contract is 503 in that state, while the
   // authenticated status payload still contains the role and QR details.
   useEffect(() => {
-    let stopped = false;
-    const checkWhatsAppSessions = async () => {
-      const res = await getSystemHealth();
-      if (stopped || !res.ok || !res.data) return;
-      const roles = res.data.userData?.roles || res.data.user_data?.roles || {};
+      if (!systemHealth?.ok || !systemHealth.data) return;
+      const roles = systemHealth.data.userData?.roles || systemHealth.data.user_data?.roles || {};
       const roleLabels: Record<string, string> = { dispatcher: 'מערכת', driver: 'נהג', passenger: 'נוסע' };
       const disconnected = Object.keys(roleLabels).filter(role => roles[role]?.connected !== true);
       const state = disconnected.join(',') || 'ready';
@@ -164,11 +162,7 @@ export const AdminDashboard: React.FC = () => {
         }
       }
       lastWhatsAppAlertState.current = state;
-    };
-    checkWhatsAppSessions();
-    const timer = window.setInterval(checkWhatsAppSessions, 30_000);
-    return () => { stopped = true; window.clearInterval(timer); };
-  }, []);
+  }, [systemHealth]);
 
   // AI State
   const [aiCommand, setAiCommand] = useState('');
@@ -432,14 +426,6 @@ export const AdminDashboard: React.FC = () => {
       }
     }
   }, [dispatch]);
-
-  useEffect(() => {
-    const reconcileFromSheets = () => {
-      if (document.visibilityState === 'visible') void fetchData(false, false);
-    };
-    const timer = window.setInterval(reconcileFromSheets, 60_000);
-    return () => window.clearInterval(timer);
-  }, [fetchData]);
 
   const handleEditOrder = useCallback((orderId: string) => {
     setSelectedOrderId(orderId);

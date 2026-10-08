@@ -278,15 +278,6 @@ export const CustomerOrder: React.FC = () => {
         }
     };
 
-    useEffect(() => {
-        if (status === 'success' && orderId) {
-            const timer = window.setTimeout(() => {
-                navigate(`/track-order?orderId=${orderId}`);
-            }, 4000);
-            return () => window.clearTimeout(timer);
-        }
-    }, [status, orderId, navigate]);
-
     if (status === 'success') {
         return (
             <div className="bg-customer flex items-center justify-center p-6" dir="rtl">
@@ -304,9 +295,9 @@ export const CustomerOrder: React.FC = () => {
                         </span>
                     </p>
                     <div className="flex flex-col gap-4">
-                        <button onClick={() => navigate(`/track-order?orderId=${orderId}`)} className="btn-premium w-full text-lg shadow-xl">
-                            <Search size={20} /> עקוב אחר הנהג
-                        </button>
+                        <Link to="/profile" className="btn-premium w-full text-lg shadow-xl">
+                            <User size={20} /> לפרופיל ולהיסטוריית הנסיעות
+                        </Link>
                         <button onClick={() => window.location.reload()} className="btn-premium-accent w-full text-lg shadow-xl">
                             הזמן נסיעה נוספת
                         </button>
