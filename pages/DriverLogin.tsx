@@ -148,14 +148,14 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4 font-heebo">
-      <div className="bg-white w-full max-w-md p-8 rounded-2xl shadow-xl border border-slate-200 relative">
+    <div className="driver-auth-shell min-h-screen flex items-center justify-center bg-slate-100 p-4 font-heebo">
+      <div className="driver-auth-card bg-white w-full max-w-md p-8 rounded-2xl shadow-xl border border-slate-200 relative">
         <Link to="/" className="absolute top-6 left-6 text-gray-400 hover:text-slate-900 transition">
           <ArrowRight />
         </Link>
 
         <div className="text-center mb-8">
-          <div className="w-14 h-14 bg-gold-500/10 rounded-lg flex items-center justify-center mx-auto mb-4">
+           <div className="driver-brand-mark w-14 h-14 bg-gold-500/10 rounded-lg flex items-center justify-center mx-auto mb-4">
             <Car className="text-gold-300 w-7 h-7" />
           </div>
           <h1 className="text-3xl font-bold text-slate-900">פורטל נהגים</h1>

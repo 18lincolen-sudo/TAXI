@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle, Sparkles, ShieldCheck, Smartphone, Info } from 'lucide-react';
+import { CheckCircle, Sparkles, ShieldCheck, Smartphone, Info, ArrowLeft, X } from 'lucide-react';
 
 interface InvoiceCardProps {
     orderId: string | null;
@@ -9,98 +9,95 @@ interface InvoiceCardProps {
     onProfile: () => void;
 }
 
+const money = (value: unknown) => `₪${Number(value || 0).toLocaleString('he-IL')}`;
+
 export const InvoiceCard: React.FC<InvoiceCardProps> = ({ orderId, paymentMethod, financeData, onClose, onProfile }) => {
+    const methodLabel = paymentMethod === 'bit'
+        ? 'BIT / PayBox'
+        : paymentMethod === 'paypal'
+            ? 'PayPal'
+            : 'תשלום דיגיטלי';
+
     return (
-        <div className="animate-in zoom-in duration-500 max-w-md mx-auto px-4 w-full">
-            <div className="text-center mb-4 sm:mb-6 md:mb-8">
-                <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-3 sm:mb-4 md:mb-6 shadow-lg shadow-green-200 relative flex-shrink-0">
-                    <CheckCircle className="w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12 text-green-600" />
-                    <Sparkles className="absolute -top-2 -right-2 text-yellow-400 w-5 h-5 sm:w-6 sm:h-6 animate-pulse" />
-                </div>
-                <h2 className="text-xl sm:text-2xl md:text-3xl font-black text-slate-900 mb-1">תשלום התקבל!</h2>
-                <p className="text-sm sm:text-base text-slate-500 font-medium">הנסיעה נסגרה והועברה לארכיון</p>
-            </div>
-
-            {/* Invoice Card */}
-            <div className="bg-white rounded-[2rem] shadow-xl overflow-hidden border border-slate-100 relative">
-                {/* Receipt Header */}
-                <div className="bg-slate-900 text-white p-4 sm:p-6 md:p-8 relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-32 h-32 sm:w-40 sm:h-40 bg-white/5 rounded-full -mr-12 sm:-mr-16 -mt-12 sm:-mt-16 pointer-events-none"></div>
-                    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4 relative z-10">
-                        <div className="flex-1">
-                            <div className="flex items-center gap-2 mb-1">
-                                <ShieldCheck size={16} className="text-green-400 flex-shrink-0" />
-                                <span className="text-xs font-bold uppercase tracking-widest text-slate-400">קבלה דיגיטלית</span>
-                            </div>
-                            <h3 className="text-xl sm:text-2xl font-black">הזמנה #{orderId}</h3>
+        <section className="mx-auto w-full max-w-2xl animate-in zoom-in duration-500" dir="rtl">
+            <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 px-5 py-7 text-white shadow-2xl sm:rounded-[2.5rem] sm:px-9 sm:py-10">
+                <div className="pointer-events-none absolute -left-20 -top-24 h-64 w-64 rounded-full bg-emerald-400/20 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-32 -right-16 h-72 w-72 rounded-full bg-amber-300/10 blur-3xl" />
+                <div className="relative z-10 flex flex-col gap-7 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="flex items-start gap-4">
+                        <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-emerald-400 text-slate-950 shadow-xl shadow-emerald-950/40 sm:h-20 sm:w-20">
+                            <CheckCircle size={38} strokeWidth={2.5} />
+                            <Sparkles className="absolute -right-2 -top-2 text-amber-300" size={21} />
                         </div>
-                        <div className="text-left">
-                            <div className="text-xs text-slate-400 font-bold mb-1">תאריך</div>
-                            <div className="font-mono text-lg sm:text-xl">{new Date().toLocaleDateString('he-IL')}</div>
+                        <div>
+                            <p className="mb-1 text-xs font-black uppercase tracking-[0.18em] text-emerald-300">התשלום נקלט</p>
+                            <h2 className="text-3xl font-black tracking-tight sm:text-4xl">הכול מסודר.</h2>
+                            <p className="mt-2 max-w-sm text-sm font-medium leading-6 text-slate-300">הנסיעה נסגרה בהצלחה והעמלה עודכנה במערכת.</p>
                         </div>
+                    </div>
+                    <div className="rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3 sm:text-left">
+                        <p className="text-[11px] font-bold text-slate-400">מספר הזמנה</p>
+                        <p className="mt-1 font-mono text-lg font-black text-white">#{orderId || '—'}</p>
                     </div>
                 </div>
 
-                {/* Receipt Body */}
-                <div className="p-4 sm:p-6 md:p-8">
-                    {/* Route Summary */}
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 mb-5 sm:mb-6 md:mb-8 pb-5 sm:pb-6 md:pb-8 border-b border-slate-100">
-                        <div className="w-12 h-12 sm:w-14 sm:h-14 bg-slate-50 rounded-full flex items-center justify-center flex-shrink-0">
-                            <Smartphone className="text-slate-400" size={24} />
-                        </div>
-                        <div className="flex-1">
-                            <p className="text-xs sm:text-sm text-slate-500 font-bold">אמצעי תשלום</p>
-                            <p className="text-base sm:text-lg font-black text-slate-900">
-                                {paymentMethod === 'bit' ? 'Bit / Paybox' : paymentMethod === 'paypal' ? 'PayPal' : 'תשלום דיגיטלי'}
-                            </p>
-                        </div>
+                <div className="relative z-10 mt-8 grid gap-3 sm:grid-cols-3">
+                    <div className="rounded-2xl bg-white p-4 text-slate-950 sm:col-span-2 sm:p-5">
+                        <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">הרווח שלך מהנסיעה</p>
+                        <p className="mt-1 text-4xl font-black tracking-tight sm:text-5xl">{money(financeData?.driverProfit)}</p>
+                        <p className="mt-2 text-xs font-bold text-emerald-700">הסכום נטו לאחר עמלת התחנה</p>
                     </div>
-
-                    {/* Financial Breakdown */}
-                    <div className="space-y-2 sm:space-y-3 mb-5 sm:mb-6 md:mb-8">
-                        <div className="flex justify-between items-center text-xs sm:text-sm text-slate-500">
-                            <span className="font-medium">מחיר נסיעה ברוטו</span>
-                            <span className="font-bold">₪{Number(financeData?.fullPrice || 0).toLocaleString('he-IL')}</span>
+                    <div className="rounded-2xl border border-white/10 bg-white/[0.07] p-4 sm:p-5">
+                        <p className="text-xs font-black text-slate-400">אמצעי תשלום</p>
+                        <div className="mt-3 flex items-center gap-2 text-sm font-black text-white">
+                            <Smartphone size={18} className="text-amber-300" /> {methodLabel}
                         </div>
-                        <div className="flex justify-between items-center text-xs sm:text-sm text-red-500 bg-red-50 p-2 sm:p-3 md:p-4 rounded-lg">
-                            <span className="font-bold flex items-center gap-1"><Info size={14} /> עמלת תחנה (שולם)</span>
-                            <span className="font-bold">- ₪{Number(financeData?.commission || 0).toLocaleString('he-IL')}</span>
-                        </div>
-                        <div className="h-px bg-slate-200 my-2"></div>
-                        <div className="flex justify-between items-center text-slate-900 text-base sm:text-lg md:text-xl">
-                            <span className="font-black">רווח נהג נקי</span>
-                            <span className="font-black text-green-600">₪{Number(financeData?.driverProfit || 0).toLocaleString('he-IL')}</span>
-                        </div>
-                    </div>
-
-                    <div className="mb-5 sm:mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-100">
-                        <h4 className="font-black text-emerald-950 mb-3">סיכום מצטבר לנהג</h4>
-                        <div className="space-y-2 text-sm">
-                            <div className="flex justify-between"><span>נסיעות שהושלמו</span><strong>{financeData?.totalRides ?? 0}</strong></div>
-                            <div className="flex justify-between"><span>עמלות ששולמו במצטבר</span><strong>₪{Number(financeData?.totalCommission || 0).toLocaleString('he-IL')}</strong></div>
-                            <div className="flex justify-between"><span>רווח נהג מצטבר</span><strong>₪{Number(financeData?.totalRevenue ?? financeData?.totalEarnings ?? 0).toLocaleString('he-IL')}</strong></div>
-                        </div>
-                    </div>
-
-                    {/* Footer Note */}
-                    <div className="bg-slate-50 p-3 sm:p-4 md:p-5 rounded-xl text-center">
-                        <p className="text-xs text-slate-400 leading-relaxed">
-                            מסמך זה מהווה אסמכתא שגרתית לתשלום עמלת תחנה. <br className="hidden sm:block" />
-                            הנסיעה נרשמה במערכת {new Date().getFullYear()}.
-                        </p>
                     </div>
                 </div>
             </div>
 
-            <div className="mt-6 sm:mt-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button onClick={onProfile} className="py-3 px-4 rounded-xl bg-blue-700 text-white font-bold hover:bg-blue-800 transition">לפרופיל ולנתונים שלי</button>
-                <button
-                    onClick={onClose}
-                    className="py-3 px-4 rounded-xl bg-slate-100 text-slate-600 text-xs sm:text-sm font-bold hover:bg-slate-200 transition"
-                >
-                    סגור חלון
-                </button>
+            <div className="-mt-3 overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-xl sm:-mt-5 sm:rounded-[2.5rem]">
+                <div className="grid grid-cols-2 border-b border-slate-100">
+                    <div className="p-5 sm:p-7">
+                        <p className="text-xs font-bold text-slate-500">מחיר נסיעה ברוטו</p>
+                        <p className="mt-2 text-xl font-black text-slate-900 sm:text-2xl">{money(financeData?.fullPrice)}</p>
+                    </div>
+                    <div className="border-r border-slate-100 p-5 sm:p-7">
+                        <p className="text-xs font-bold text-slate-500">עמלת תחנה</p>
+                        <p className="mt-2 text-xl font-black text-rose-600 sm:text-2xl">−{money(financeData?.commission)}</p>
+                    </div>
+                </div>
+
+                <div className="p-5 sm:p-8">
+                    <div className="mb-5 flex items-center justify-between gap-3">
+                        <div>
+                            <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-400">תמונת מצב</p>
+                            <h3 className="mt-1 text-xl font-black text-slate-900">הסיכום המצטבר שלך</h3>
+                        </div>
+                        <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700"><ShieldCheck size={21} /></div>
+                    </div>
+
+                    <div className="grid gap-2 rounded-2xl bg-slate-50 p-4 text-sm sm:grid-cols-3 sm:gap-4">
+                        <div><p className="text-xs font-bold text-slate-500">נסיעות שהושלמו</p><p className="mt-1 text-lg font-black text-slate-900">{financeData?.totalRides ?? 0}</p></div>
+                        <div><p className="text-xs font-bold text-slate-500">עמלות ששולמו</p><p className="mt-1 text-lg font-black text-slate-900">{money(financeData?.totalCommission)}</p></div>
+                        <div><p className="text-xs font-bold text-slate-500">הכנסות מצטברות</p><p className="mt-1 text-lg font-black text-emerald-700">{money(financeData?.totalRevenue ?? financeData?.totalEarnings)}</p></div>
+                    </div>
+
+                    <div className="mt-5 flex gap-3 rounded-2xl border border-slate-100 bg-white p-4 text-xs leading-5 text-slate-500">
+                        <Info size={17} className="mt-0.5 shrink-0 text-slate-400" />
+                        <p>הקבלה הדיגיטלית נשמרה במערכת. הנסיעה נרשמה כחלק מסיכום ההכנסות של {new Date().getFullYear()}.</p>
+                    </div>
+                </div>
+
+                <div className="grid gap-3 border-t border-slate-100 bg-slate-50 p-4 sm:grid-cols-2 sm:p-5">
+                    <button onClick={onProfile} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 font-black text-white transition hover:bg-slate-800">
+                        לפרופיל ולנתונים שלי <ArrowLeft size={17} />
+                    </button>
+                    <button onClick={onClose} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 font-black text-slate-600 transition hover:bg-slate-100">
+                        <X size={17} /> סגור חלון
+                    </button>
+                </div>
             </div>
-        </div>
+        </section>
     );
 };

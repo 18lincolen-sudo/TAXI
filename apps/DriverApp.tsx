@@ -3,6 +3,7 @@ import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-d
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { DRIVER_ROUTES } from '../config/routes';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
+import { DriverThemeToggle } from '../components/DriverThemeToggle';
 
 // Lazy-loaded pages
 const DriverLogin = lazy(() => import('../pages/DriverLogin').then(m => ({ default: m.DriverLogin })));
@@ -61,6 +62,10 @@ const DriverRouteView: React.FC<{
 };
 
 export const DriverApp: React.FC = () => {
+    const [isDarkTheme, setIsDarkTheme] = useState(() => {
+        if (typeof window === 'undefined') return true;
+        return localStorage.getItem('driver-theme') !== 'light';
+    });
     const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem('taxi_driver_token'));
     const [firebaseSessionReady, setFirebaseSessionReady] = useState(() => !localStorage.getItem('taxi_driver_token'));
 
@@ -94,8 +99,13 @@ export const DriverApp: React.FC = () => {
         setIsAuthenticated(false);
     }, []);
 
+    useEffect(() => {
+        localStorage.setItem('driver-theme', isDarkTheme ? 'dark' : 'light');
+    }, [isDarkTheme]);
+
     return (
-        <div className="app-shell-driver relative" dir="rtl">
+        <div className={`app-shell-driver relative ${isDarkTheme ? '' : 'driver-theme-light'}`} dir="rtl">
+            <DriverThemeToggle isDark={isDarkTheme} onToggle={() => setIsDarkTheme(current => !current)} />
             <ErrorBoundary>
                 <HashRouter>
                     <DriverRouteView

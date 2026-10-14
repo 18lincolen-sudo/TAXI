@@ -51,14 +51,14 @@ export const BitInstructions: React.FC<BitInstructionsProps> = ({ financeData, i
     };
 
     return (
-        <div className="mt-6 p-6 bg-slate-50 rounded-3xl border border-slate-200 animate-in slide-in-from-top-4">
+        <div className="mt-6 rounded-[2rem] border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-5 shadow-sm animate-in slide-in-from-top-4 sm:p-7">
             <div className="flex items-center gap-2 text-slate-800 font-bold mb-3">
                 <Info size={18} className="text-slate-400" />
                 <span>הוראות תשלום:</span>
             </div>
             <p className="text-sm text-slate-600 mb-4">יש להעביר <strong>₪{Math.round(financeData?.commission || 0)}</strong> למספר הבא:</p>
 
-            <div className="flex items-center gap-3 mb-6 relative">
+            <div className="grid grid-cols-1 gap-3 mb-6 relative sm:grid-cols-[1fr_auto]">
                 <input
                     readOnly
                     value={financeData?.paymentPhone || ''}
@@ -72,14 +72,14 @@ export const BitInstructions: React.FC<BitInstructionsProps> = ({ financeData, i
                 </button>
                 <button
                     onClick={() => handleOpenApp('bit')}
-                    className="py-3 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 transition flex items-center justify-center gap-2"
+                    className="min-h-12 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 transition flex items-center justify-center gap-2 sm:col-span-2"
                 >
                     <Smartphone size={18} />
                     פתח Bit
                 </button>
                 <button
                     onClick={() => handleOpenApp('paybox')}
-                    className="py-3 bg-red-500 text-white rounded-xl font-bold hover:bg-red-600 transition flex items-center justify-center gap-2"
+                    className="min-h-12 bg-red-500 text-white rounded-xl font-bold hover:bg-red-600 transition flex items-center justify-center gap-2 sm:col-span-2"
                 >
                     <Smartphone size={18} />
                     פתח Paybox
@@ -115,7 +115,7 @@ export const BitInstructions: React.FC<BitInstructionsProps> = ({ financeData, i
                 ) : (
                     <>
                         <Check size={24} />
-                        ביצעתי העברה - סגור חלון
+                        דיווחתי על התשלום
                     </>
                 )}
             </button>

@@ -422,13 +422,13 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
   const { driver, stats, recentRides } = data;
 
   return (
-    <div className="bg-slate-50 text-slate-900 min-h-screen flex flex-col relative pb-32 md:pb-0 font-sans" dir="rtl">
+    <div className="driver-portal-shell bg-slate-50 text-slate-900 min-h-screen flex flex-col relative pb-32 md:pb-0 font-sans" dir="rtl">
       <DynamicIslandAlert 
         alerts={dynamicAlerts} 
         onDismiss={(id) => setDynamicAlerts(prev => prev.filter(a => a.id !== id))} 
       />
       {/* Connection Stability Bar */}
-      <div className="dashboard-panel sticky top-0 z-[60] px-4 py-3 flex flex-col gap-3 sm:flex-row sm:items-center justify-between backdrop-blur-md bg-white/95 border-slate-200">
+      <div className="driver-status-bar dashboard-panel sticky top-0 z-[60] px-4 py-3 flex flex-col gap-3 sm:flex-row sm:items-center justify-between backdrop-blur-md bg-white/95 border-slate-200">
         <div className="flex flex-wrap gap-3">
             <StatusIndicator 
                 icon={Zap} 
@@ -460,7 +460,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
       )}
 
       {/* Modern Header for Driver */}
-      <header className="dashboard-panel border-slate-200 px-6 py-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sticky top-0 z-50 shadow-sm">
+      <header className="driver-topbar dashboard-panel border-slate-200 px-6 py-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sticky top-0 z-50 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 w-full md:w-auto">
           <button
             onClick={() => setActiveTab('profile')}
@@ -478,7 +478,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
       </header>
 
       {/* Main Content Area */}
-      <main key={activeTab} aria-live="polite" className="driver-tab-transition flex-1 overflow-y-auto w-full max-w-2xl mx-auto">
+      <main key={activeTab} aria-live="polite" className="driver-content driver-tab-transition flex-1 overflow-y-auto w-full max-w-2xl mx-auto">
 
         {activeTab === 'home' && (
           <div className="p-6 space-y-8 animate-in fade-in duration-500">
@@ -836,7 +836,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
       </main>
 
       {/* Driver navigation: rides, map, earnings, profile */}
-      <nav aria-label="ניווט נהג" className="fixed bottom-0 w-full bg-midnight-900/95 backdrop-blur-xl border-t border-white/10 flex justify-around px-3 py-2 pb-safe z-50">
+      <nav aria-label="ניווט נהג" className="driver-bottom-nav fixed bottom-0 w-full bg-midnight-900/95 backdrop-blur-xl border-t border-white/10 flex justify-around px-3 py-2 pb-safe z-50">
         <button onClick={() => setActiveTab('queue')} className={`flex flex-col items-center justify-center gap-1 transition-colors ${activeTab === 'queue' ? 'text-gold-300 font-semibold' : 'text-slate-400 hover:text-white'}`}>
           <div className="relative">
             <Bell size={24} strokeWidth={activeTab === 'queue' ? 2.5 : 2} />
@@ -867,7 +867,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
 const DashboardTile: React.FC<{ icon: React.ElementType, label: string, onClick?: () => void, highlight?: boolean }> = ({ icon: Icon, label, onClick, highlight }) => (
   <button
     onClick={onClick}
-    className={`flex flex-col items-center justify-center p-4 rounded-2xl transition-all active:scale-[0.98] text-center gap-2.5 h-32 group relative overflow-hidden border shadow-sm ${highlight ? 'bg-blue-700 text-white border-blue-800 shadow-md' : 'bg-white border-slate-200 hover:border-blue-400 hover:bg-slate-50 text-slate-800'}`}
+    className={`driver-dashboard-tile flex flex-col items-center justify-center p-4 rounded-2xl transition-all active:scale-[0.98] text-center gap-2.5 h-32 group relative overflow-hidden border shadow-sm ${highlight ? 'bg-blue-700 text-white border-blue-800 shadow-md' : 'bg-white border-slate-200 hover:border-blue-400 hover:bg-slate-50 text-slate-800'}`}
   >
     <div className={`${highlight ? 'text-white' : 'text-blue-700 group-hover:scale-105'} transition-all duration-300`}>
       <Icon size={28} strokeWidth={highlight ? 2.5 : 2} />
@@ -878,7 +878,7 @@ const DashboardTile: React.FC<{ icon: React.ElementType, label: string, onClick?
 
 // Helper Components
 const StatCard: React.FC<{ icon: React.ElementType, title: string, value: string | number, highlight?: boolean }> = ({ icon: Icon, title, value, highlight }) => (
-  <div className={`p-5 rounded-2xl flex flex-col items-center gap-2 text-center transition-all bg-white border border-slate-200 shadow-card ${highlight ? 'border-blue-300 ring-1 ring-blue-500/20' : ''}`}>
+  <div className={`driver-stat-card p-5 rounded-2xl flex flex-col items-center gap-2 text-center transition-all bg-white border border-slate-200 shadow-card ${highlight ? 'border-blue-300 ring-1 ring-blue-500/20' : ''}`}>
     <div className={`p-3 rounded-xl ${highlight ? 'bg-blue-700 text-white shadow-sm' : 'bg-blue-50 text-blue-700 border border-blue-100'}`}><Icon size={22} /></div>
     <div>
       <p className="text-xs font-semibold text-slate-500 uppercase mb-1 tracking-wider leading-none">{title}</p>
@@ -888,14 +888,14 @@ const StatCard: React.FC<{ icon: React.ElementType, title: string, value: string
 );
 
 const InfoRow: React.FC<{ label: string, value?: string | number }> = ({ label, value }) => (
-  <div className="flex items-center justify-between py-3.5 border-b border-slate-100 last:border-0 px-2 group">
+  <div className="driver-info-row flex items-center justify-between py-3.5 border-b border-slate-100 last:border-0 px-2 group">
     <p className="text-xs font-semibold text-slate-500">{label}</p>
     <p className="text-sm font-bold text-slate-900">{value || '-'}</p>
   </div>
 );
 
 const EditField: React.FC<{ label: string, value?: string | number, onChange?: (val: string) => void, disabled?: boolean }> = ({ label, value, onChange, disabled }) => (
-  <div className="space-y-1.5">
+  <div className="driver-edit-field space-y-1.5">
     <label className="block text-xs font-semibold text-slate-700 mr-1">{label}</label>
     <input
       type="text"

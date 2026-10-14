@@ -10,6 +10,7 @@ import { FinanceSummary } from '../components/complete-ride/FinanceSummary';
 import { PaymentMethodSelector } from '../components/complete-ride/PaymentMethodSelector';
 import { BitInstructions } from '../components/complete-ride/BitInstructions';
 import { InvoiceCard } from '../components/complete-ride/InvoiceCard';
+import { closeWindowOrFallback } from '../utils/closeWindow';
 
 const getGreeting = () => {
     const hour = new Date().getHours();
@@ -478,7 +479,7 @@ export const CompleteRide: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-surface flex items-center justify-center p-4 font-sans text-slate-900" dir="rtl">
-            <div className="dashboard-panel p-8 rounded-[2.5rem] w-full max-w-lg shadow-2xl relative overflow-hidden">
+            <div className="dashboard-panel p-4 sm:p-8 rounded-[2.5rem] w-full max-w-3xl shadow-2xl relative overflow-hidden">
                 <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-amber-400 via-orange-500 to-red-500"></div>
 
                  {status === 'confirming' && (
@@ -583,12 +584,17 @@ export const CompleteRide: React.FC = () => {
                 {/* ... Rest of existing render (payment_required, success, error) ... */}
                 {status === 'payment_required' && (
                     <div className="animate-in fade-in slide-in-from-left-4 duration-500">
-                        <div className="text-center mb-8">
-                            <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                                <CheckCircle className="text-green-600" size={32} />
+                         <div className="relative mb-8 overflow-hidden rounded-[2rem] bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 p-6 text-right text-white shadow-xl sm:p-8">
+                             <div className="flex items-start gap-4">
+                             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-950/30">
+                                 <CheckCircle className="text-slate-950" size={32} />
                             </div>
-                            <h2 className="text-2xl font-black text-slate-900">הנסיעה שוריינה בהצלחה!</h2>
-                            <p className="text-slate-500">נא להסדיר עמלה כדי לקבל אישור יציאה לדרך.</p>
+                             <div>
+                                 <p className="mb-1 text-xs font-black uppercase tracking-[0.16em] text-emerald-300">הנסיעה אושרה</p>
+                                 <h2 className="text-2xl font-black text-white">הנסיעה שוריינה בהצלחה!</h2>
+                                 <p className="mt-2 text-sm font-medium leading-6 text-slate-300">נשאר רק להסדיר את עמלת התחנה כדי לסיים את הנסיעה.</p>
+                             </div>
+                             </div>
                         </div>
 
                         {/* Finance Summary Card */}
@@ -623,7 +629,7 @@ export const CompleteRide: React.FC = () => {
                             </div>
                         )}
 
-                        <div className="mt-8">
+                         <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-4">
                             {/* Debt Flow Button - Controlled by Settings */}
                             {systemSettings?.ENABLE_DEBT_FLOW ? (
                                 <button
@@ -666,13 +672,7 @@ export const CompleteRide: React.FC = () => {
                         paymentMethod={paymentMethod}
                         financeData={financeData}
                         onProfile={() => navigate(DRIVER_ROUTES.portal)}
-                        onClose={() => {
-                            if ((window as any).Telegram?.WebApp) {
-                                (window as any).Telegram.WebApp.close();
-                            } else {
-                                window.close();
-                            }
-                        }}
+                         onClose={() => closeWindowOrFallback(() => navigate(DRIVER_ROUTES.portal))}
                     />
                 )}
 
@@ -697,13 +697,7 @@ export const CompleteRide: React.FC = () => {
                         )}
 
                         <button
-                            onClick={() => {
-                                if ((window as any).Telegram?.WebApp) {
-                                    (window as any).Telegram.WebApp.close();
-                                } else {
-                                    window.close();
-                                }
-                            }}
+                             onClick={() => closeWindowOrFallback(() => navigate(DRIVER_ROUTES.portal))}
                             className="w-full py-4 bg-gray-100 text-gray-700 rounded-2xl font-bold hover:bg-gray-200 transition"
                         >
                             סגור חלון

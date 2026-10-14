@@ -5,6 +5,7 @@ import { sendToBackend, markPaymentCompleted, toCamelCase } from '../services/ad
 import { DRIVER_ROUTES } from '../config/routes';
 import { Toast } from '../components/Toast';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
+import { closeWindowOrFallback } from '../utils/closeWindow';
 import {
     CheckCircle,
     Loader2,
@@ -65,7 +66,6 @@ export const PaymentPortal: React.FC = () => {
     const [status, setStatus] = useState<'loading' | 'active' | 'waiting_approval' | 'success' | 'error' | 'expired'>('loading');
     const [errorMessage, setErrorMessage] = useState('');
     const [paymentData, setPaymentData] = useState<PaymentInfoResponse | null>(null);
-    const [isFlipped, setIsFlipped] = useState(false);
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
     const [timeLeft, setTimeLeft] = useState<number | null>(null);
     const [targetEndTimestamp, setTargetEndTimestamp] = useState<number | null>(null);
@@ -293,7 +293,6 @@ const statusRef = useRef(status);
 
     const handlePaymentMethodSelect = (method: 'bit' | 'paybox' | 'credit') => {
         setSelectedPaymentMethod(method);
-        if (method === 'bit' || method === 'paybox') handleOpenApp(method);
     };
 
     if (status === 'loading') {
@@ -323,13 +322,7 @@ const statusRef = useRef(status);
                 <h2 className="text-3xl font-black mb-4">הזמן לתשלום עבר</h2>
                 <p className="text-red-100 mb-10 text-lg max-w-xs mx-auto">ההזמנה בוטלה וחזרה למאגר. נא לנסות לקחת הזמנה אחרת.</p>
                 <button
-                    onClick={() => {
-                        if ((window as any).Telegram?.WebApp) {
-                            (window as any).Telegram.WebApp.close();
-                        } else {
-                            window.close();
-                        }
-                    }}
+                    onClick={() => closeWindowOrFallback(() => navigate(DRIVER_ROUTES.portal))}
                     className="w-full max-w-xs py-5 bg-white text-red-700 rounded-2xl font-black text-xl hover:bg-red-50 transition shadow-xl"
                 >
                     סגור חלון
@@ -401,15 +394,15 @@ const statusRef = useRef(status);
     }
 
     return (
-        <div className="min-h-screen bg-slate-900 py-8 px-4 font-sans flex flex-col justify-center text-white" dir="rtl">
-             <div className="max-w-md mx-auto w-full">
-                 <div className="mb-6">
+        <div className="min-h-screen bg-[#07111f] py-5 px-3 sm:py-10 sm:px-5 font-sans flex flex-col justify-center text-white" dir="rtl">
+             <div className="max-w-3xl mx-auto w-full rounded-[2rem] sm:rounded-[2.5rem] border border-white/10 bg-gradient-to-br from-slate-800 via-slate-900 to-[#0c1b2e] p-5 sm:p-8 shadow-2xl">
+                 <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                      <h1 className="text-3xl font-black text-white mb-2">תשלום עמלה</h1>
                      <p className="text-slate-400 font-bold">הזמנה <span className="font-mono bg-slate-800 px-2 py-0.5 rounded-md border border-slate-600">#{orderId}</span></p>
                  </div>
 
                  {/* Header with order number and circular timer */}
-                 <div className="relative h-20 w-20 mx-auto mb-6">
+                 <div className="relative h-20 w-20 mx-auto mb-6 rounded-full">
                      <svg className="w-full h-full" viewBox="0 0 36 36">
                          <circle className="stroke-slate-700/20 fill-none stroke-2" cx="18" cy="18" r="15.5" />
                          <circle
@@ -430,9 +423,9 @@ const statusRef = useRef(status);
                  </div>
 
                  {/* Amount Display */}
-                 <div className="text-center mb-6">
+                 <div className="text-center mb-6 rounded-3xl border border-amber-300/20 bg-gradient-to-br from-amber-300 to-orange-500 px-5 py-6 text-slate-950 shadow-xl shadow-amber-950/20">
                      <p className="text-slate-400 text-xs font-black tracking-widest uppercase mb-2">סכום לתשלום</p>
-                     <p className="text-5xl font-bold text-amber-500">₪{Math.round(paymentData?.commission ?? 0)}</p>
+                     <p className="text-5xl font-black text-slate-950">₪{Math.round(paymentData?.commission ?? 0)}</p>
                  </div>
 
                  {/* Phone Copy Button */}
@@ -446,11 +439,11 @@ const statusRef = useRef(status);
                  </div>
 
                  {/* Payment Method Cards */}
-                 <div className="grid grid-cols-2 gap-4 mb-6">
+                  <div className="grid gap-3 mb-6 sm:grid-cols-3">
                      {/* BIT Card */}
                      <label
                          onClick={() => handlePaymentMethodSelect('bit')}
-                         className={`relative cursor-pointer group rounded-xl border p-6 ${selectedPaymentMethod === 'bit' ? 'border-amber-500/50 ring-2 ring-amber-500' : 'border-slate-200 hover:border-slate-300'} transition-all duration-200`}
+                          className={`relative cursor-pointer group rounded-2xl border p-4 text-right ${selectedPaymentMethod === 'bit' ? 'border-amber-300 bg-amber-300/10 ring-2 ring-amber-300/30' : 'border-white/10 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.08]'} transition-all duration-200`}
                      >
                          <input type="radio" name="paymentMethod" value="bit" checked={selectedPaymentMethod === 'bit'} onChange={() => setSelectedPaymentMethod('bit')} className="absolute inset-0 w-0 h-0 pointer-events-0" aria-label="BIT" />
                          <div className="flex flex-col items-center gap-3">
@@ -458,7 +451,7 @@ const statusRef = useRef(status);
                                  <Smartphone size={24} className="text-amber-500" />
                              </div>
                              <div className="text-center">
-                                 <p className="font-medium text-slate-900">BIT</p>
+                                  <p className="font-black text-white">BIT</p>
                                  <p className="text-sm text-slate-500">תשלום מהיר בטלפון</p>
                              </div>
                          </div>
@@ -467,7 +460,7 @@ const statusRef = useRef(status);
                      {/* PayBox Card */}
                      <label
                          onClick={() => handlePaymentMethodSelect('paybox')}
-                         className={`relative cursor-pointer group rounded-xl border p-6 ${selectedPaymentMethod === 'paybox' ? 'border-amber-500/50 ring-2 ring-amber-500' : 'border-slate-200 hover:border-slate-300'} transition-all duration-200`}
+                          className={`relative cursor-pointer group rounded-2xl border p-4 text-right ${selectedPaymentMethod === 'paybox' ? 'border-amber-300 bg-amber-300/10 ring-2 ring-amber-300/30' : 'border-white/10 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.08]'} transition-all duration-200`}
                      >
                          <input type="radio" name="paymentMethod" value="paybox" checked={selectedPaymentMethod === 'paybox'} onChange={() => setSelectedPaymentMethod('paybox')} className="absolute inset-0 w-0 h-0 pointer-events-0" aria-label="PayBox" />
                          <div className="flex flex-col items-center gap-3">
@@ -475,7 +468,7 @@ const statusRef = useRef(status);
                                  <CreditCard size={24} className="text-amber-500" />
                              </div>
                              <div className="text-center">
-                                 <p className="font-medium text-slate-900">PayBox</p>
+                                  <p className="font-black text-white">PayBox</p>
                                  <p className="text-sm text-slate-500">תשלום דרך כרטיס או ארנק דיגיטלי</p>
                              </div>
                          </div>
@@ -484,7 +477,7 @@ const statusRef = useRef(status);
                      {/* Credit Card Card */}
                      <label
                          onClick={() => handlePaymentMethodSelect('credit')}
-                         className={`relative cursor-pointer group rounded-xl border p-6 ${selectedPaymentMethod === 'credit' ? 'border-amber-500/50 ring-2 ring-amber-500' : 'border-slate-200 hover:border-slate-300'} transition-all duration-200`}
+                          className={`relative cursor-pointer group rounded-2xl border p-4 text-right ${selectedPaymentMethod === 'credit' ? 'border-amber-300 bg-amber-300/10 ring-2 ring-amber-300/30' : 'border-white/10 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.08]'} transition-all duration-200`}
                      >
                          <input type="radio" name="paymentMethod" value="credit" checked={selectedPaymentMethod === 'credit'} onChange={() => setSelectedPaymentMethod('credit')} className="absolute inset-0 w-0 h-0 pointer-events-0" aria-label="Credit Card" />
                          <div className="flex flex-col items-center gap-3">
@@ -492,15 +485,33 @@ const statusRef = useRef(status);
                                  <ExternalLink size={24} className="text-amber-500" />
                              </div>
                              <div className="text-center">
-                                 <p className="font-medium text-slate-900">אשראי</p>
+                                 <p className="font-black text-white">אשראי</p>
                                  <p className="text-sm text-slate-500">תשלום באשראי בינלאומי</p>
                              </div>
                          </div>
                      </label>
                  </div>
 
-                 {/* Action Button */}
+                  {selectedPaymentMethod && (
+                      <div className="mb-5 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                              <p className="text-sm font-bold text-slate-300">
+                                  {selectedPaymentMethod === 'credit'
+                                      ? 'לאחר ביצוע התשלום אפשר לדווח כאן.'
+                                      : `לאחר התשלום ב־${selectedPaymentMethod === 'bit' ? 'BIT' : 'PayBox'}, חזור לכאן לדיווח.`}
+                              </p>
+                              {selectedPaymentMethod !== 'credit' && (
+                                  <button type="button" onClick={() => handleOpenApp(selectedPaymentMethod)} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-black text-slate-900 transition hover:bg-amber-100">
+                                      <ExternalLink size={16} /> פתח {selectedPaymentMethod === 'bit' ? 'BIT' : 'PayBox'}
+                                  </button>
+                              )}
+                          </div>
+                      </div>
+                  )}
+
+                  {/* Action Button */}
                  <button
+                      disabled={!selectedPaymentMethod}
                      onClick={async () => {
                          setIsSubmittingPayment(true);
                          setStatus('loading');
@@ -519,9 +530,9 @@ const statusRef = useRef(status);
                              setErrorMessage('שגיאת תקשורת במערכת.');
                          }
                      }}
-                     className="w-full py-3 bg-amber-500 text-white rounded-xl font-medium hover:bg-amber-600 transition"
+                      className="w-full min-h-14 py-3 bg-amber-300 text-slate-950 rounded-2xl font-black hover:bg-amber-200 transition disabled:cursor-not-allowed disabled:opacity-40"
                  >
-                     העברתי, אשר הזמנה
+                     דיווחתי על התשלום
                  </button>
 
                  {/* PayPal Link (optional) */}

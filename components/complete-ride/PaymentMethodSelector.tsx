@@ -8,13 +8,19 @@ interface PaymentMethodSelectorProps {
 
 export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({ paymentMethod, setPaymentMethod }) => {
     return (
-        <div className="space-y-3 sm:space-y-4 w-full">
-            <p className="text-xs sm:text-sm md:text-base font-bold text-slate-700 mr-2">בחר אמצעי תשלום:</p>
+        <div className="w-full rounded-[2rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <div className="mb-4 flex items-end justify-between gap-3">
+                <div>
+                    <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-400">שלב 1</p>
+                    <p className="mt-1 text-base font-black text-slate-900">בחר אמצעי תשלום</p>
+                </div>
+                <CheckCircle size={20} className="text-slate-300" />
+            </div>
 
-            <div className="grid grid-cols-1 gap-2 sm:gap-3 md:gap-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <button
                     onClick={() => setPaymentMethod('bit')}
-                    className={`p-3 sm:p-4 md:p-5 rounded-2xl border-2 transition-all flex items-center justify-between ${paymentMethod === 'bit' ? 'border-yellow-400 bg-yellow-50' : 'border-slate-100 bg-white hover:border-slate-200'}`}
+                    className={`min-h-20 p-4 rounded-2xl border-2 transition-all flex items-center justify-between text-right ${paymentMethod === 'bit' ? 'border-yellow-400 bg-yellow-50 shadow-sm' : 'border-slate-100 bg-slate-50 hover:border-slate-200'}`}
                 >
                     <div className="flex items-center gap-2 sm:gap-3 md:gap-4 flex-1">
                         <div className="w-10 h-10 sm:w-12 sm:h-12 bg-yellow-100 rounded-xl flex items-center justify-center text-yellow-600 flex-shrink-0"><Smartphone size={20} /></div>
@@ -28,7 +34,7 @@ export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({ pa
 
                 <button
                     onClick={() => setPaymentMethod('paypal')}
-                    className={`p-3 sm:p-4 md:p-5 rounded-2xl border-2 transition-all flex items-center justify-between ${paymentMethod === 'paypal' ? 'border-blue-400 bg-blue-50' : 'border-slate-100 bg-white hover:border-slate-200'}`}
+                    className={`min-h-20 p-4 rounded-2xl border-2 transition-all flex items-center justify-between text-right ${paymentMethod === 'paypal' ? 'border-blue-400 bg-blue-50 shadow-sm' : 'border-slate-100 bg-slate-50 hover:border-slate-200'}`}
                 >
                     <div className="flex items-center gap-2 sm:gap-3 md:gap-4 flex-1">
                         <div className="w-10 h-10 sm:w-12 sm:h-12 bg-blue-100 rounded-xl flex items-center justify-center text-blue-600 flex-shrink-0"><CreditCard size={20} /></div>
