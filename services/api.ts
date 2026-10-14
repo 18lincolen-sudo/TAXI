@@ -184,6 +184,7 @@ const IDEMPOTENT_ACTIONS = new Set([
   'markPayment',
   'markPaymentCompleted',
   'cancelOrder',
+  'registerDriverAndAssignOrder',
   'registerDriverSelf',
   'updateDriverProfile'
 ]);

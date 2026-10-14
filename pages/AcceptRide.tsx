@@ -2,15 +2,29 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { acceptRideByPhone, requestOTP, sendToBackend, verifyOTP } from '../services/driverApi';
-import { Phone, Loader2, CheckCircle, XCircle, AlertTriangle, ShieldCheck, User, Zap, Lock, DollarSign, MapPin } from 'lucide-react';
+import { Phone, Loader2, CheckCircle, XCircle, AlertTriangle, ShieldCheck, User, Zap, Lock, DollarSign } from 'lucide-react';
 import { normalizePhone } from '../utils/phone';
 import { hapticFeedback } from '../utils/haptics';
 
-import { DriverMap } from '../components/DriverMap';
 import { DriverIdentityForm } from '../components/accept-ride/DriverIdentityForm';
 import { AcceptRideSuccess } from '../components/accept-ride/AcceptRideSuccess';
 import { AcceptRideError } from '../components/accept-ride/AcceptRideError';
 import { AcceptRideNotRegistered } from '../components/accept-ride/AcceptRideNotRegistered';
+
+const OfferSkeleton = () => (
+  <div className="space-y-4">
+    <div className="h-36 sm:h-40 rounded-xl bg-slate-600 animate-pulse" />
+    <div className="flex items-start gap-4">
+      <div className="flex-1 space-y-2">
+        <div className="h-4 w-1/2 bg-slate-600 animate-pulse mb-1" />
+        <div className="h-4 w-3/4 bg-slate-600 animate-pulse" />
+      </div>
+      <div className="flex-shrink-0">
+        <div className="h-6 w-1/3 bg-slate-600 animate-pulse" />
+      </div>
+    </div>
+  </div>
+);
 
 export const AcceptRide: React.FC = () => {
     const [searchParams] = useSearchParams();
@@ -68,12 +82,6 @@ export const AcceptRide: React.FC = () => {
             setOfferData(null);
             setOfferLoadState('unavailable');
         }
-    };
-
-    const toCoordinate = (value: unknown): number | undefined => {
-        if (value === null || value === undefined || value === '') return undefined;
-        const coordinate = typeof value === 'number' ? value : Number(value);
-        return Number.isFinite(coordinate) ? coordinate : undefined;
     };
 
     useEffect(() => {
@@ -291,15 +299,39 @@ export const AcceptRide: React.FC = () => {
 
     // --- RENDER ---
 
-    if (status === 'identifying' || status === 'submitting') {
+    if (status === 'identifying') {
         return (
             <div className="min-h-screen bg-surface flex flex-col items-center justify-center p-4 text-slate-900" dir="rtl">
-                <Loader2 className="animate-spin mb-4 text-primary" size={48} />
+                <OfferSkeleton />
                 <p className="font-bold text-lg text-slate-700 animate-pulse">
-                    {status === 'identifying' ? 'מזהה משתמש...' : 'מאשר נסיעה מול המערכת...'}
+                    מזהה משתמש...
                 </p>
             </div>
         );
+    }
+
+    if (status === 'submitting') {
+        return (
+            <div className="min-h-screen bg-surface flex flex-col items-center justify-center p-4 text-slate-900" dir="rtl">
+                <OfferSkeleton />
+                <p className="font-bold text-lg text-slate-700 animate-pulse">
+                    מאשר נסיעה מול המערכת...
+                </p>
+            </div>
+        );
+    }
+
+    if (status === 'consent_required') {
+        if (offerLoadState === 'loading') {
+            return (
+                <div className="min-h-screen bg-surface flex flex-col items-center justify-center p-4 text-slate-900" dir="rtl">
+                    <OfferSkeleton />
+                    <p className="font-bold text-lg text-slate-700 animate-pulse">
+                        טוען פרטי הנסיעה...
+                    </p>
+                </div>
+            );
+        }
     }
 
     return (
@@ -315,24 +347,6 @@ export const AcceptRide: React.FC = () => {
                     </span>
                 </div>
 
-                {/* Map Preview */}
-                {offerData && (
-                    <div className="mb-4 sm:mb-6 rounded-xl overflow-hidden shadow-sm sm:shadow-md border border-gray-200">
-                        <DriverMap
-                            apiKey={offerData.google_maps_api_key || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''}
-                            pickupLat={toCoordinate(offerData.pickupLat)}
-                            pickupLng={toCoordinate(offerData.pickupLng)}
-                            destLat={toCoordinate(offerData.destinationLat ?? offerData.destLat)}
-                            destLng={toCoordinate(offerData.destinationLng ?? offerData.destLng)}
-                            showUserLocation={false}
-                            className="h-36 sm:h-40"
-                        />
-                        <div className="bg-gray-50 p-2 sm:p-3 text-[11px] sm:text-xs text-gray-500 flex flex-col sm:flex-row gap-1 sm:gap-0 justify-between sm:items-center">
-                            <span className="flex items-center gap-1"><MapPin size={12} className="text-blue-500" /> {offerData.pickupAddress || offerData.pickup_address || 'כתובת האיסוף לא זמינה'}</span>
-                            <span className="flex items-center gap-1"><MapPin size={12} className="text-red-500" /> {offerData.destinationAddress || offerData.destination_address || 'כתובת היעד לא זמינה'}</span>
-                        </div>
-                    </div>
-                )}
                 {offerLoadState === 'unavailable' && (
                     <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
                         <p>פרטי המסלול אינם זמינים כרגע. אפשר להמשיך באישור הנסיעה.</p>
@@ -361,6 +375,7 @@ export const AcceptRide: React.FC = () => {
                         setOtpCode={setOtpCode}
                         otpError={otpError}
                         handleConfirmAndAccept={handleConfirmAndAccept}
+                        offerData={offerData}
                     />
                 )}
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { sendToBackend } from '../services/driverApi';
 import { User, Phone, MapPin, CheckCircle, AlertCircle, Send, ChevronDown, Loader2, Zap, ArrowRight, Check } from 'lucide-react';
@@ -33,6 +33,7 @@ export const DriverRegistration: React.FC = () => {
   const navigate = useNavigate();
   const [status, setStatus] = useState<'idle' | 'success' | 'checking'>('idle');
   const [serverError, setServerError] = useState('');
+  const registrationRequestId = useRef<string | null>(null);
 
   // Flags to track if data truly came from the system (URL)
   const [isPhoneSystemSource, setIsPhoneSystemSource] = useState(false);
@@ -102,9 +103,20 @@ export const DriverRegistration: React.FC = () => {
 
     try {
       const action = data.orderId ? 'registerDriverAndAssignOrder' : 'registerDriverSelf';
+      if (!registrationRequestId.current) {
+        const random = typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        registrationRequestId.current = `driver-registration-${random}`;
+      }
 
       // Ensure normalized phone is sent
-      const payload = { ...data, phone: normalized, inviteToken: searchParams.get('inviteToken') || '' };
+      const payload = {
+        ...data,
+        phone: normalized,
+        inviteToken: searchParams.get('inviteToken') || '',
+        idempotencyKey: registrationRequestId.current
+      };
       const res = await sendToBackend(action, payload);
 
       if (res.ok) {

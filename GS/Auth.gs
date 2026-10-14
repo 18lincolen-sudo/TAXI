@@ -296,6 +296,10 @@ const AuthService = {
     // Extract only numeric characters and generate 6-digit OTP
     const numericChars = randomBytes.replace(/\D/g, '');
     const otp = (parseInt(numericChars.substring(0, 8), 10) % 1000000).toString().padStart(6, '0');
+    const otpFingerprint = Utilities.base64EncodeWebSafe(
+      Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, `${phone}:${otp}`)
+    ).replace(/=+$/, '');
+    const otpExpiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
 
     // Store in CacheService for 5 minutes
     const cache = CacheService.getScriptCache();
@@ -331,7 +335,13 @@ const AuthService = {
       });
 
       if (result.ok) {
-        Utils.log('INFO', 'OTP Sent via WhatsApp', { phone, type, messageId: result.messageId });
+        Utils.log('INFO', 'OTP Sent via WhatsApp', {
+          phoneSuffix: phone.slice(-4),
+          type,
+          messageId: result.messageId,
+          otpFingerprint,
+          expiresAt: otpExpiresAt
+        });
         return Utils.json({ ok: true, message: 'OTP sent' });
       }
 
@@ -340,7 +350,9 @@ const AuthService = {
         type,
         error: result.error,
         errorType: result.errorType,
-        details: result.details
+        details: result.details,
+        otpFingerprint,
+        expiresAt: otpExpiresAt
       });
       return Utils.error('Failed to send WhatsApp message via bridge. ' + (result.error || 'Please check bridge settings.'));
     } catch (err) {

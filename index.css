@@ -171,6 +171,16 @@
     animation: slide-in-right 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  @keyframes driver-route-enter {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .driver-route-view,
+  .driver-tab-transition {
+    animation: driver-route-enter 180ms ease-out both;
+  }
+
   html, body, #root {
     min-height: 100%;
     width: 100%;

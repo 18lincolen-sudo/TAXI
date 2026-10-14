@@ -19,4 +19,4 @@ for (const target of ['passenger', 'driver', 'admin']) {
 }
 
 const verify = runNpm(['run', 'verify:release']);
-process.exit(verify.status || 1);
+process.exit(verify.status ?? 1);

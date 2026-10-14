@@ -20,6 +20,7 @@ const IdempotencyService = {
     markPayment: true,
     markPaymentCompleted: true,
     cancelOrder: true,
+    registerDriverAndAssignOrder: true,
     registerDriverSelf: true,
     updateDriverProfile: true
   },

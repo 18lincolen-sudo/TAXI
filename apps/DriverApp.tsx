@@ -20,6 +20,46 @@ const ProtectedPortal: React.FC<{ isAuthenticated: boolean; onLogout: () => void
     return <DriverPortal onLogout={onLogout} />;
 };
 
+const DriverRouteView: React.FC<{
+    isAuthenticated: boolean;
+    firebaseSessionReady: boolean;
+    onLogin: () => void;
+    onLogout: () => void;
+}> = ({ isAuthenticated, firebaseSessionReady, onLogin, onLogout }) => {
+    const location = useLocation();
+    const transitionKey = `${location.pathname}${location.search}`;
+
+    return (
+        <div key={transitionKey} className="driver-route-view">
+            <Suspense fallback={<LoadingSpinner />}>
+                <Routes>
+                    {/* Home is login (or redirect to portal if authenticated) */}
+                    <Route
+                        path={DRIVER_ROUTES.home}
+                        element={
+                            isAuthenticated
+                                ? <Navigate to={DRIVER_ROUTES.portal} replace />
+                                : <DriverLogin onLogin={onLogin} />
+                        }
+                    />
+                    <Route path={DRIVER_ROUTES.portalLegacy} element={<Navigate to={DRIVER_ROUTES.portal} replace />} />
+                    <Route path={DRIVER_ROUTES.portal} element={
+                        firebaseSessionReady
+                            ? <ProtectedPortal isAuthenticated={isAuthenticated} onLogout={onLogout} />
+                            : <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF \u05D0\u05EA \u05E4\u05D5\u05E8\u05D8\u05DC \u05D4\u05E0\u05D4\u05D2...'} theme="dark" dir="rtl" />
+                    } />
+                    <Route path={DRIVER_ROUTES.register} element={<DriverRegistration />} />
+                    <Route path={DRIVER_ROUTES.acceptRide} element={<AcceptRide />} />
+                    <Route path={DRIVER_ROUTES.completeRide} element={<CompleteRide />} />
+                    <Route path={DRIVER_ROUTES.rideDetails} element={<CompleteRide />} />
+                    <Route path={DRIVER_ROUTES.payment} element={<PaymentPortal />} />
+                    <Route path="*" element={<Navigate to={DRIVER_ROUTES.home} replace />} />
+                </Routes>
+            </Suspense>
+        </div>
+    );
+};
+
 export const DriverApp: React.FC = () => {
     const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem('taxi_driver_token'));
     const [firebaseSessionReady, setFirebaseSessionReady] = useState(() => !localStorage.getItem('taxi_driver_token'));
@@ -58,31 +98,12 @@ export const DriverApp: React.FC = () => {
         <div className="app-shell-driver relative" dir="rtl">
             <ErrorBoundary>
                 <HashRouter>
-                    <Suspense fallback={<LoadingSpinner />}>
-                        <Routes>
-                            {/* Home is login (or redirect to portal if authenticated) */}
-                            <Route
-                                path={DRIVER_ROUTES.home}
-                                element={
-                                    isAuthenticated
-                                        ? <Navigate to={DRIVER_ROUTES.portal} replace />
-                                        : <DriverLogin onLogin={handleLogin} />
-                                }
-                            />
-                            <Route path={DRIVER_ROUTES.portalLegacy} element={<Navigate to={DRIVER_ROUTES.portal} replace />} />
-                            <Route path={DRIVER_ROUTES.portal} element={
-                                firebaseSessionReady
-                                    ? <ProtectedPortal isAuthenticated={isAuthenticated} onLogout={handleLogout} />
-                                    : <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF \u05D0\u05EA \u05E4\u05D5\u05E8\u05D8\u05DC \u05D4\u05E0\u05D4\u05D2...'} theme="dark" dir="rtl" />
-                            } />
-                            <Route path={DRIVER_ROUTES.register} element={<DriverRegistration />} />
-                            <Route path={DRIVER_ROUTES.acceptRide} element={<AcceptRide />} />
-                            <Route path={DRIVER_ROUTES.completeRide} element={<CompleteRide />} />
-                            <Route path={DRIVER_ROUTES.rideDetails} element={<CompleteRide />} />
-                            <Route path={DRIVER_ROUTES.payment} element={<PaymentPortal />} />
-                            <Route path="*" element={<Navigate to={DRIVER_ROUTES.home} replace />} />
-                        </Routes>
-                    </Suspense>
+                    <DriverRouteView
+                        isAuthenticated={isAuthenticated}
+                        firebaseSessionReady={firebaseSessionReady}
+                        onLogin={handleLogin}
+                        onLogout={handleLogout}
+                    />
                 </HashRouter>
             </ErrorBoundary>
         </div>

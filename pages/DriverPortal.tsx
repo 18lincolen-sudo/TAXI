@@ -478,14 +478,16 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto w-full max-w-2xl mx-auto">
+      <main key={activeTab} aria-live="polite" className="driver-tab-transition flex-1 overflow-y-auto w-full max-w-2xl mx-auto">
 
         {activeTab === 'home' && (
           <div className="p-6 space-y-8 animate-in fade-in duration-500">
             {activeRide && (
-              <div 
+              <button
+                type="button"
                 onClick={() => navigate(`/complete-ride?orderId=${activeRide.orderId}&phone=${driver.phone}`)}
-                className="bg-midnight-800 p-5 rounded-lg border border-gold-500/30 flex flex-col sm:flex-row sm:items-center justify-between cursor-pointer transition-colors group overflow-hidden relative"
+                className="w-full text-right bg-midnight-800 p-5 rounded-lg border border-gold-500/30 flex flex-col sm:flex-row sm:items-center justify-between cursor-pointer transition-colors group overflow-hidden relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400"
+                aria-label={`ניהול נסיעה ${activeRide.orderId}`}
               >
                 <div className="flex items-center gap-5 relative z-10">
                   <div className="w-12 h-12 rounded-md bg-gold-500/10 flex items-center justify-center text-gold-300 border border-gold-500/20">
@@ -501,7 +503,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                 <div className="bg-gold-500 text-midnight-950 px-4 py-2.5 rounded-md font-semibold text-sm relative z-10">
                   נהל נסיעה
                 </div>
-              </div>
+              </button>
             )}
 
             <div className={`p-5 rounded-2xl border transition-all duration-300 flex flex-col gap-4 ${isOnline ? 'bg-emerald-50/60 border-emerald-200 shadow-xs' : 'bg-slate-100 border-slate-200'}`}>
@@ -659,7 +661,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
             ) : (
               <div className="grid grid-cols-1 gap-4">
                 {pendingRides.map(ride => (
-                  <div key={ride.orderId} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-card hover:border-blue-400 transition-all group relative overflow-hidden">
+                  <div key={ride.orderId} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-card hover:border-gold-300 hover:shadow-xl hover:scale-[1.02] transition-all group relative overflow-hidden">
                     <div className="flex justify-between items-center mb-4">
                       <div className="text-xs text-slate-500 font-bold uppercase tracking-wider">הזמנה #{ride.orderId}</div>
                       <OrderBadge status={ride.status} />
@@ -683,13 +685,14 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                             <Loader2 className="animate-spin text-blue-700" size={20} />
                           </div>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleAcceptRide(ride.orderId)}
-                            className="w-full min-h-11 rounded-md bg-gold-500 px-4 text-sm font-semibold text-midnight-950 hover:bg-gold-400 transition-colors"
-                          >
-                            אשר נסיעה
-                          </button>
+                           <button
+                             type="button"
+                             onClick={() => handleAcceptRide(ride.orderId)}
+                             className="w-full min-h-12 rounded-md bg-gold-500 px-4 py-2 text-sm font-semibold text-midnight-950 flex items-center justify-center gap-2 hover:bg-gold-400 transition-colors"
+                           >
+                             <Check size={18} />
+                             אשר נסיעה
+                           </button>
                         )}
                       </div>
                     </div>

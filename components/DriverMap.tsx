@@ -2,10 +2,10 @@ import React from 'react';
 
 interface DriverMapProps {
   apiKey?: string;
-  pickupLat?: number;
-  pickupLng?: number;
-  destLat?: number;
-  destLng?: number;
+  pickupLat?: number | string;
+  pickupLng?: number | string;
+  destLat?: number | string;
+  destLng?: number | string;
   showUserLocation?: boolean;
   className?: string;
 }
@@ -21,8 +21,17 @@ export const DriverMap: React.FC<DriverMapProps> = ({
   destLng,
   className = 'h-44 w-full'
 }) => {
-  const hasPickup = Number.isFinite(pickupLat) && Number.isFinite(pickupLng);
-  const hasDest = Number.isFinite(destLat) && Number.isFinite(destLng);
+  const toCoordinate = (value: number | string | undefined) => {
+    if (value === undefined || value === null || value === '') return undefined;
+    const coordinate = Number(value);
+    return Number.isFinite(coordinate) ? coordinate : undefined;
+  };
+  const normalizedPickupLat = toCoordinate(pickupLat);
+  const normalizedPickupLng = toCoordinate(pickupLng);
+  const normalizedDestLat = toCoordinate(destLat);
+  const normalizedDestLng = toCoordinate(destLng);
+  const hasPickup = normalizedPickupLat !== undefined && normalizedPickupLng !== undefined;
+  const hasDest = normalizedDestLat !== undefined && normalizedDestLng !== undefined;
 
   if (!hasPickup) {
     return (
@@ -32,8 +41,8 @@ export const DriverMap: React.FC<DriverMapProps> = ({
     );
   }
 
-  const origin = `${pickupLat},${pickupLng}`;
-  const destination = hasDest ? `${destLat},${destLng}` : origin;
+  const origin = `${normalizedPickupLat},${normalizedPickupLng}`;
+  const destination = hasDest ? `${normalizedDestLat},${normalizedDestLng}` : origin;
   const mapsUrl = `https://www.google.com/maps?saddr=${encodeURIComponent(origin)}&daddr=${encodeURIComponent(destination)}&output=embed`;
 
   return (

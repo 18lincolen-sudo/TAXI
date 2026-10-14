@@ -5,6 +5,7 @@ import { markPaymentCompleted, sendToBackend, getSystemSettings } from '../servi
 import { DRIVER_ROUTES } from '../config/routes';
 import { Check, CheckCircle, Loader2, XCircle, Clock, MapPin, DollarSign, Smartphone, CreditCard, ExternalLink, ShieldCheck, Info, Sparkles, Copy, Navigation, Phone } from 'lucide-react';
 import { Toast } from '../components/Toast';
+import { DriverMap } from '../components/DriverMap';
 import { FinanceSummary } from '../components/complete-ride/FinanceSummary';
 import { PaymentMethodSelector } from '../components/complete-ride/PaymentMethodSelector';
 import { BitInstructions } from '../components/complete-ride/BitInstructions';
@@ -54,6 +55,99 @@ export const CompleteRide: React.FC = () => {
     const [isLoadingStatus, setIsLoadingStatus] = useState(true);
     const isSubmitting = status === 'submitting';
     const statusRef = useRef(status);
+
+    // Helper functions for status pill
+    const getStatusPillClass = (status: string) => {
+        const base = 'px-2 py-1 rounded-full text-xs font-medium';
+        switch (status.toLowerCase()) {
+            case 'assigned':
+            case 'confirmed':
+                return `${base} bg-blue-50 text-blue-800 border border-blue-200`;
+            case 'arrived':
+                return `${base} bg-teal-50 text-teal-800 border border-teal-200`;
+            case 'in_progress':
+            case 'driver_en_route':
+            case 'passenger_picked_up':
+                return `${base} bg-indigo-50 text-indigo-800 border border-indigo-200`;
+            case 'completed':
+                return `${base} bg-emerald-50 text-emerald-800 border border-emerald-200`;
+            case 'cancelled':
+                return `${base} bg-rose-50 text-rose-800 border border-rose-200`;
+            case 'waiting_approval':
+            case 'pending':
+            case 'broadcasted':
+                return `${base} bg-amber-50 text-amber-800 border border-amber-200`;
+            default:
+                return `${base} bg-slate-50 text-slate-500 border border-slate-200`;
+        }
+    };
+
+    const getStatusLabel = (status: string) => {
+        const labels: Record<string, string> = {
+            assigned: 'נקבע נהג',
+            confirmed: 'אושרה',
+            arrived: 'הגיע',
+            in_progress: 'בביצוע',
+            driver_en_route: 'הנהג בדרך',
+            passenger_picked_up: 'הנוסע נאסף',
+            completed: 'בוצעה',
+            cancelled: 'בוטלה',
+            waiting_approval: 'ממתין לאישור',
+            pending: 'ממתין',
+            broadcasted: 'שודרה',
+        };
+        return labels[status.toLowerCase()] || status;
+    };
+
+    // Helper functions for action bar
+    const getPrimaryActionHandler = () => {
+        switch (orderStatus.toLowerCase()) {
+            case 'assigned':
+                return () => navigate(`/payment?orderId=${encodeURIComponent(orderId || '')}&phone=${encodeURIComponent(phone || '')}`);
+            case 'paid':
+                return handleArrived;
+            case 'arrived':
+                return handleStartRide;
+            case 'in_progress':
+                return handleComplete;
+            default:
+                return () => {}; // No action
+        }
+    };
+
+    const getPrimaryActionLabel = () => {
+        switch (orderStatus.toLowerCase()) {
+            case 'assigned':
+                return 'מעבר לתשלום';
+            case 'paid':
+                return 'הגעתי לאיסוף';
+            case 'arrived':
+                return 'התחל נסיעה';
+            case 'in_progress':
+                return 'סיים נסיעה';
+            default:
+                return 'פעולה';
+        }
+    };
+
+    const getSecondaryAction = () => {
+        // Show secondary button (back/cancel) for all statuses except maybe when no action?
+        return ['assigned', 'paid', 'arrived', 'in_progress'].includes(orderStatus.toLowerCase());
+    };
+
+    const getSecondaryActionHandler = () => {
+        return () => navigate(DRIVER_ROUTES.portal);
+    };
+
+    const getSecondaryActionLabel = () => {
+        return 'ביטול וחזרה';
+    };
+
+    const formatAddress = (addr: string | undefined) => addr || 'כתובת לא זמינה';
+    const toCoordinate = (value: unknown): number | string | undefined => {
+        if (value === null || value === undefined || value === '') return undefined;
+        return typeof value === 'number' || typeof value === 'string' ? value : undefined;
+    };
 
     useEffect(() => {
         statusRef.current = status;
@@ -387,102 +481,104 @@ export const CompleteRide: React.FC = () => {
             <div className="dashboard-panel p-8 rounded-[2.5rem] w-full max-w-lg shadow-2xl relative overflow-hidden">
                 <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-amber-400 via-orange-500 to-red-500"></div>
 
-                {status === 'confirming' && (
-                    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 text-center">
+                 {status === 'confirming' && (
+                     <div className="space-y-6">
+                         {/* Unified Ride Card */}
+                         <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4">
+                             {/* Order Number Badge (top-right) */}
+                             <div className="flex justify-between items-start">
+                                 <div>
+                                     {/* Status Pill */}
+                                     <div className="flex items-center gap-2">
+                                         <div className={getStatusPillClass(orderStatus)}>
+                                             <span className="text-xs font-medium">{getStatusLabel(orderStatus)}</span>
+                                         </div>
+                                     </div>
+                                 </div>
+                                 <div className="text-xs font-bold text-slate-500">#{orderId}</div>
+                             </div>
+                             {/* Map Thumbnail */}
+                             {rideDetails ? (
+                                 <div className="h-48 mt-4 rounded-lg overflow-hidden">
+                                     <DriverMap
+                                         apiKey={rideDetails.google_maps_api_key || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''}
+                                         pickupLat={toCoordinate(rideDetails.pickupLat ?? rideDetails.pickup_lat)}
+                                         pickupLng={toCoordinate(rideDetails.pickupLng ?? rideDetails.pickup_lng)}
+                                         destLat={toCoordinate(rideDetails.destinationLat ?? rideDetails.destination_lat ?? rideDetails.destLat)}
+                                         destLng={toCoordinate(rideDetails.destinationLng ?? rideDetails.destination_lng ?? rideDetails.destLng)}
+                                         showUserLocation={false}
+                                         className="h-full w-full"
+                                     />
+                                 </div>
+                             ) : (
+                                 <div className="h-48 mt-4 rounded-lg bg-slate-600 animate-pulse" aria-label="טוען מפה" />
+                             )}
+                             {/* Address Pair */}
+                             <div className="mt-4 space-y-2">
+                                 <div className="flex items-start gap-2">
+                                     <MapPin className="text-blue-500 w-5 h-5" />
+                                     <p className="text-slate-900">{formatAddress(rideDetails?.pickupExactAddress ?? rideDetails?.pickupAddress ?? rideDetails?.pickup_address)}</p>
+                                 </div>
+                                 <div className="flex items-start gap-2">
+                                     <MapPin className="text-red-500 w-5 h-5" />
+                                     <p className="text-slate-900">{formatAddress(rideDetails?.destinationExactAddress ?? rideDetails?.destinationAddress ?? rideDetails?.destination_address)}</p>
+                                 </div>
+                              {rideDetails?.paymentCompleted && (
+                                  <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-950">
+                                      <p className="font-bold">נוסע: {rideDetails.customerName || rideDetails.customer_name || 'נוסע'}</p>
+                                      {(rideDetails.customerPhone || rideDetails.customer_phone) && (
+                                          <a
+                                              className="mt-2 inline-flex items-center gap-2 font-bold text-emerald-800 underline"
+                                              href={`tel:${rideDetails.customerPhone || rideDetails.customer_phone}`}
+                                              dir="ltr"
+                                          >
+                                              <Phone size={16} /> התקשר לנוסע
+                                          </a>
+                                      )}
+                                      {(rideDetails.pickupNotes || rideDetails.pickup_notes) && <p className="mt-2">הערות איסוף: {rideDetails.pickupNotes || rideDetails.pickup_notes}</p>}
+                                      {(rideDetails.destinationNotes || rideDetails.destination_notes) && <p className="mt-1">הערות יעד: {rideDetails.destinationNotes || rideDetails.destination_notes}</p>}
+                                  </div>
+                              )}
+                              {getWazeLink() && (
+                                  <a
+                                      href={getWazeLink()}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 font-black text-white hover:bg-blue-800"
+                                  >
+                                      <Navigation size={18} /> ניווט ל{orderStatus === 'in_progress' ? 'יעד' : 'איסוף'} ב־Waze
+                                  </a>
+                              )}
+                             </div>
+                             {/* Estimated Fare */}
+                             <div className="mt-4 flex items-center justify-between">
+                                 <span className="text-sm font-medium text-slate-500">הערכת תשלום</span>
+                                 <span className="text-2xl font-bold text-gold-500">₪{rideDetails?.price ?? 0}</span>
+                             </div>
+                         </div>
 
-                        {rideDetails && (
-                            <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 text-right shadow-sm" aria-label="פרטי הנסיעה">
-                                <h2 className="mb-3 text-lg font-black text-slate-900">פרטי הנסיעה</h2>
-                                <div className="space-y-3 text-sm">
-                                    <div>
-                                        <p className="text-xs font-bold text-slate-500">איסוף</p>
-                                        <p className="font-bold text-slate-900">{rideDetails.pickupExactAddress || rideDetails.pickupAddress || rideDetails.pickup_address || 'כתובת האיסוף תוצג כאן'}</p>
-                                    </div>
-                                    <div>
-                                        <p className="text-xs font-bold text-slate-500">יעד</p>
-                                        <p className="font-bold text-slate-900">{rideDetails.destinationExactAddress || rideDetails.destinationAddress || rideDetails.destination_address || 'כתובת היעד תוצג כאן'}</p>
-                                    </div>
-                                    {rideDetails.paymentCompleted && (
-                                        <div className="rounded-xl bg-emerald-50 p-3">
-                                            <p className="font-bold text-emerald-950">נוסע: {rideDetails.customerName || rideDetails.customer_name || 'נוסע'}</p>
-                                            {(rideDetails.customerPhone || rideDetails.customer_phone) && (
-                                                <a className="mt-2 inline-flex items-center gap-2 font-bold text-emerald-800 underline" href={`tel:${rideDetails.customerPhone || rideDetails.customer_phone}`}>
-                                                    <Phone size={16} /> התקשר לנוסע
-                                                </a>
-                                            )}
-                                            {(rideDetails.pickupNotes || rideDetails.pickup_notes) && <p className="mt-2">הערות איסוף: {rideDetails.pickupNotes || rideDetails.pickup_notes}</p>}
-                                            {(rideDetails.destinationNotes || rideDetails.destination_notes) && <p className="mt-1">הערות יעד: {rideDetails.destinationNotes || rideDetails.destination_notes}</p>}
-                                        </div>
-                                    )}
-                                    {getWazeLink() && (
-                                        <a href={getWazeLink()} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 font-black text-white hover:bg-blue-800">
-                                            <Navigation size={18} /> ניווט ל{orderStatus === 'in_progress' ? 'יעד' : 'איסוף'} ב־Waze
-                                        </a>
-                                    )}
-                                </div>
-                            </section>
-                        )}
-
-                        {/* START RIDE BUTTON - Show if Confirmed or Pending */}
-                        {orderStatus === 'assigned' && (
-                            <div className="mb-8 p-6 surface-card rounded-[2rem] border border-slate-100">
-                                <h2 className="text-2xl font-black text-slate-900 mb-2">אשר את התשלום</h2>
-                                <p className="text-gray-500 mb-5">לאחר אישור התשלום יופיעו פרטי הנסיעה ופעולות הנהג.</p>
-                                <button onClick={() => navigate(`/payment?orderId=${encodeURIComponent(orderId || '')}&phone=${encodeURIComponent(phone || '')}`)} className="btn-accent w-full h-16 rounded-2xl font-bold text-xl flex items-center justify-center gap-3">
-                                    <DollarSign /> מעבר לתשלום
-                                </button>
-                            </div>
-                        )}
-                        {orderStatus === 'paid' && (
-                            <div className="mb-8 p-6 surface-card rounded-[2rem] border border-slate-100">
-                                <h2 className="text-2xl font-black text-slate-900 mb-2">הגעת לאיסוף?</h2>
-                                <button onClick={handleArrived} className="btn-accent w-full h-16 rounded-2xl font-bold text-xl flex items-center justify-center gap-3">
-                                    <MapPin /> הגעתי
-                                </button>
-                            </div>
-                        )}
-                        {orderStatus === 'arrived' && (
-                            <div className="mb-8 p-6 surface-card rounded-[2rem] border border-slate-100">
-                                <h2 className="text-2xl font-black text-slate-900 mb-2">יצאת לדרך?</h2>
-                                <p className="text-gray-500 mb-6 font-medium">עדכן יציאה כדי למנוע ביטול נסיעה</p>
-                                <button
-                                    onClick={handleStartRide}
-                                    className="btn-accent w-full h-20 rounded-2xl font-bold text-xl shadow-xl transition flex items-center justify-center gap-3"
-                                >
-                                    <MapPin />
-                                    התחל נסיעה
-                                </button>
-                            </div>
-                        )}
-
-                        {/* COMPLETE RIDE SECTION - Only visible when ON_ROUTE */}
-                        {orderStatus === 'in_progress' && (
-                    <div className="mb-8 animate-in slide-in-from-bottom duration-500">
-                        <p className="text-sm text-slate-500 font-medium mb-4">{getGreeting()}</p>
-                        <div className="w-20 h-20 bg-yellow-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                            <CheckCircle className="w-10 h-10 text-yellow-600" />
-                        </div>
-                        <h2 className="text-3xl font-black text-slate-900 mb-2">סיום נסיעה</h2>
-                                <p className="text-gray-500 mb-8 font-medium">האם הגעת ליעד וברצונך לסגור את הזמנה <strong>#{orderId}</strong>?</p>
-
-                                <button
-                                    onClick={handleComplete}
-                                    className="btn-accent w-full h-20 rounded-2xl font-bold text-xl shadow-xl transition transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-3"
-                                >
-                                    <ShieldCheck />
-                                    כן, סיימתי את הנסיעה
-                                </button>
-                            </div>
-                        )}
-
-                        <button
-                            onClick={() => navigate(DRIVER_ROUTES.portal)}
-                            className="w-full mt-4 py-4 bg-slate-100 text-slate-700 rounded-2xl font-bold hover:bg-slate-200 transition"
-                        >
-                            ביטול וחזרה
-                        </button>
-                    </div>
-                )}
+                         {/* Action Bar */}
+                         <div className="mt-6 flex flex-col sm:flex-row sm:gap-3">
+                             {/* Primary Action Button */}
+                             <button
+                                 onClick={getPrimaryActionHandler()}
+                                 disabled={isSubmitting}
+                                 className="flex-1 h-11 sm:h-14 bg-gold-500 text-midnight-950 font-semibold rounded-md sm:text-lg flex items-center justify-center gap-2 hover:bg-gold-400 transition disabled:opacity-50 transform hover:scale-[1.02] active:scale-[0.98]"
+                             >
+                                 {getPrimaryActionLabel()}
+                             </button>
+                             {/* Secondary Action Button (if applicable) */}
+                             {getSecondaryAction() && (
+                                 <button
+                                     onClick={getSecondaryActionHandler()}
+                                     className="flex-1 h-11 sm:h-14 bg-slate-50 text-slate-900 border border-slate-200 rounded-md sm:text-lg flex items-center justify-center gap-2 hover:bg-slate-100 transition transform hover:scale-[1.02] active:scale-[0.98]"
+                                 >
+                                     {getSecondaryActionLabel()}
+                                 </button>
+                             )}
+                         </div>
+                     </div>
+                 )}
 
                 {/* ... Rest of existing render (payment_required, success, error) ... */}
                 {status === 'payment_required' && (

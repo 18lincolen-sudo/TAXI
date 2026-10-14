@@ -69,8 +69,9 @@ export const PaymentPortal: React.FC = () => {
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
     const [timeLeft, setTimeLeft] = useState<number | null>(null);
     const [targetEndTimestamp, setTargetEndTimestamp] = useState<number | null>(null);
-    const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
-    const statusRef = useRef(status);
+const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
+const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'bit' | 'paybox' | 'credit' | null>(null);
+const statusRef = useRef(status);
 
     useEffect(() => {
         statusRef.current = status;
@@ -290,6 +291,11 @@ export const PaymentPortal: React.FC = () => {
         }
     };
 
+    const handlePaymentMethodSelect = (method: 'bit' | 'paybox' | 'credit') => {
+        setSelectedPaymentMethod(method);
+        if (method === 'bit' || method === 'paybox') handleOpenApp(method);
+    };
+
     if (status === 'loading') {
         if (isSubmittingPayment) {
             return (
@@ -396,105 +402,140 @@ export const PaymentPortal: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-slate-900 py-8 px-4 font-sans flex flex-col justify-center text-white" dir="rtl">
-            <div className="max-w-md mx-auto w-full">
-                <style>{`
-                    .perspective-1000 { perspective: 1000px; }
-                `}</style>
-                <div className="text-center mb-6">
-                    <h1 className="text-3xl font-black text-white mb-2">תשלום עמלה</h1>
-                    <p className="text-slate-400 font-bold">הזמנה <span className="font-mono bg-slate-800 px-2 py-0.5 rounded-md border border-slate-600">#{orderId}</span></p>
-                </div>
+             <div className="max-w-md mx-auto w-full">
+                 <div className="mb-6">
+                     <h1 className="text-3xl font-black text-white mb-2">תשלום עמלה</h1>
+                     <p className="text-slate-400 font-bold">הזמנה <span className="font-mono bg-slate-800 px-2 py-0.5 rounded-md border border-slate-600">#{orderId}</span></p>
+                 </div>
 
-                <div className="bg-slate-800 text-white rounded-[2.5rem] p-8 shadow-2xl border border-slate-700 text-center relative overflow-hidden mb-6 animate-in slide-in-from-bottom-4 duration-500">
-                    <div className="absolute top-0 left-0 h-1.5 bg-yellow-400 transition-all duration-1000 ease-out" style={{ width: `${((timeLeft || 0) / 600) * 100}%` }}></div>
+                 {/* Header with order number and circular timer */}
+                 <div className="relative h-20 w-20 mx-auto mb-6">
+                     <svg className="w-full h-full" viewBox="0 0 36 36">
+                         <circle className="stroke-slate-700/20 fill-none stroke-2" cx="18" cy="18" r="15.5" />
+                         <circle
+                             className={`transition-all duration-200 ease-out ${timeLeft !== null && timeLeft < 60 ? 'stroke-amber-500' : 'stroke-emerald-500'}`}
+                             fill="none"
+                             strokeWidth="2.5"
+                             cx="18"
+                             cy="18"
+                             r="15.5"
+                             strokeDasharray={`${((timeLeft || 0) / 600) * 2 * Math.PI * 15.5} 999`}
+                             strokeDashoffset="0"
+                             transform="rotate(-90 18 18)"
+                         />
+                     </svg>
+                     <div className="absolute inset-0 flex items-center justify-center">
+                         <p className="text-sm font-medium text-white">{Math.floor((timeLeft || 0) / 60)}:{String((timeLeft || 0) % 60).padStart(2, '0')}</p>
+                     </div>
+                 </div>
 
-                    <p className="text-slate-400 text-xs font-black tracking-widest uppercase mb-2 mt-2">סכום לתשלום</p>
-                    <p className="text-6xl font-black text-slate-900 tracking-tighter mb-8 drop-shadow-sm">₪{Math.round(paymentData?.commission || 0)}</p>
+                 {/* Amount Display */}
+                 <div className="text-center mb-6">
+                     <p className="text-slate-400 text-xs font-black tracking-widest uppercase mb-2">סכום לתשלום</p>
+                     <p className="text-5xl font-bold text-amber-500">₪{Math.round(paymentData?.commission ?? 0)}</p>
+                 </div>
 
-                    <div className="grid grid-cols-2 gap-4 mb-6">
-                        <button onClick={() => handleOpenApp('bit')} className="py-4 bg-teal-50 text-teal-600 rounded-2xl font-black text-xl border border-teal-100 hover:bg-teal-100 transition shadow-sm flex items-center justify-center">
-                            BIT
-                        </button>
-                        <button onClick={() => handleOpenApp('paybox')} className="py-4 bg-blue-50 text-blue-600 rounded-2xl font-black text-xl border border-blue-100 hover:bg-blue-100 transition shadow-sm flex items-center justify-center">
-                            PayBox
-                        </button>
-                    </div>
+                 {/* Phone Copy Button */}
+                 <div className="mb-6">
+                     <button
+                         onClick={handleCopyPhone}
+                         className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-slate-50 text-slate-900 border border-slate-200 rounded-md hover:bg-slate-100 transition"
+                     >
+                         <Copy size={20} /> העתק מספר לתשלום
+                     </button>
+                 </div>
 
-                    <div className="flex items-center justify-between bg-slate-50 p-4 rounded-2xl border border-slate-100 mb-8 cursor-pointer hover:bg-slate-100 transition group" onClick={handleCopyPhone}>
-                        <span className="text-2xl font-black text-slate-800 tracking-widest font-mono">{paymentData?.paymentPhone || '...'}</span>
-                        <div className="w-10 h-10 bg-white shadow-sm rounded-xl flex items-center justify-center text-slate-400 group-hover:text-yellow-500 transition-colors">
-                            <Copy size={20} />
-                        </div>
-                    </div>
+                 {/* Payment Method Cards */}
+                 <div className="grid grid-cols-2 gap-4 mb-6">
+                     {/* BIT Card */}
+                     <label
+                         onClick={() => handlePaymentMethodSelect('bit')}
+                         className={`relative cursor-pointer group rounded-xl border p-6 ${selectedPaymentMethod === 'bit' ? 'border-amber-500/50 ring-2 ring-amber-500' : 'border-slate-200 hover:border-slate-300'} transition-all duration-200`}
+                     >
+                         <input type="radio" name="paymentMethod" value="bit" checked={selectedPaymentMethod === 'bit'} onChange={() => setSelectedPaymentMethod('bit')} className="absolute inset-0 w-0 h-0 pointer-events-0" aria-label="BIT" />
+                         <div className="flex flex-col items-center gap-3">
+                             <div className="w-12 h-12 bg-amber-50 rounded-full flex items-center justify-center">
+                                 <Smartphone size={24} className="text-amber-500" />
+                             </div>
+                             <div className="text-center">
+                                 <p className="font-medium text-slate-900">BIT</p>
+                                 <p className="text-sm text-slate-500">תשלום מהיר בטלפון</p>
+                             </div>
+                         </div>
+                     </label>
 
-                    <button
-                        onClick={async () => {
-                            setIsSubmittingPayment(true);
-                            setStatus('loading');
-                            try {
-                                const res = await markPaymentCompleted({ orderId: orderId!, phone: activePhone });
-                                if (res.ok) {
-                                    navigate(`/ride/${orderId}?phone=${activePhone}&paymentReported=true`);
-                                } else {
-                                    setIsSubmittingPayment(false);
-                                    setStatus('error');
-                                    setErrorMessage(res.error || 'הנסיעה בוטלה מהחשבון שלך.');
-                                }
-                            } catch (e) {
-                                setIsSubmittingPayment(false);
-                                setStatus('error');
-                                setErrorMessage('שגיאת תקשורת במערכת.');
-                            }
-                        }}
-                        className="w-full py-5 bg-green-500 text-white rounded-2xl font-black text-xl shadow-[0_10px_20px_-10px_rgba(34,197,94,0.5)] hover:bg-green-600 transition active:scale-95 flex items-center justify-center gap-3 mb-6"
-                    >
-                        <CheckCircle size={24} />
-                        העברתי, אשר הזמנה
-                    </button>
+                     {/* PayBox Card */}
+                     <label
+                         onClick={() => handlePaymentMethodSelect('paybox')}
+                         className={`relative cursor-pointer group rounded-xl border p-6 ${selectedPaymentMethod === 'paybox' ? 'border-amber-500/50 ring-2 ring-amber-500' : 'border-slate-200 hover:border-slate-300'} transition-all duration-200`}
+                     >
+                         <input type="radio" name="paymentMethod" value="paybox" checked={selectedPaymentMethod === 'paybox'} onChange={() => setSelectedPaymentMethod('paybox')} className="absolute inset-0 w-0 h-0 pointer-events-0" aria-label="PayBox" />
+                         <div className="flex flex-col items-center gap-3">
+                             <div className="w-12 h-12 bg-amber-50 rounded-full flex items-center justify-center">
+                                 <CreditCard size={24} className="text-amber-500" />
+                             </div>
+                             <div className="text-center">
+                                 <p className="font-medium text-slate-900">PayBox</p>
+                                 <p className="text-sm text-slate-500">תשלום דרך כרטיס או ארנק דיגיטלי</p>
+                             </div>
+                         </div>
+                     </label>
 
-                    <div className={`flex items-center justify-center gap-2 text-xl font-black font-mono tracking-tighter ${(timeLeft || 0) < 60 ? 'text-red-500 animate-pulse' : 'text-slate-400'}`}>
-                        <Clock className={(timeLeft || 0) < 60 ? 'animate-bounce' : ''} size={20} />
-                        {Math.floor((timeLeft || 0) / 60)}:{String((timeLeft || 0) % 60).padStart(2, '0')}
-                    </div>
-                </div>
+                     {/* Credit Card Card */}
+                     <label
+                         onClick={() => handlePaymentMethodSelect('credit')}
+                         className={`relative cursor-pointer group rounded-xl border p-6 ${selectedPaymentMethod === 'credit' ? 'border-amber-500/50 ring-2 ring-amber-500' : 'border-slate-200 hover:border-slate-300'} transition-all duration-200`}
+                     >
+                         <input type="radio" name="paymentMethod" value="credit" checked={selectedPaymentMethod === 'credit'} onChange={() => setSelectedPaymentMethod('credit')} className="absolute inset-0 w-0 h-0 pointer-events-0" aria-label="Credit Card" />
+                         <div className="flex flex-col items-center gap-3">
+                             <div className="w-12 h-12 bg-amber-50 rounded-full flex items-center justify-center">
+                                 <ExternalLink size={24} className="text-amber-500" />
+                             </div>
+                             <div className="text-center">
+                                 <p className="font-medium text-slate-900">אשראי</p>
+                                 <p className="text-sm text-slate-500">תשלום באשראי בינלאומי</p>
+                             </div>
+                         </div>
+                     </label>
+                 </div>
 
-                <a
-                    href={getPaypalLink()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => {
-                        if (!paymentData?.paypalEmail) {
-                            e.preventDefault();
-                            setToast({ message: 'מייל PayPal לא מוגדר במערכת.', type: 'error' });
-                        }
-                    }}
-                    className="bg-white rounded-[2rem] p-5 shadow-sm border border-slate-100 flex items-center justify-center gap-4 transition-all hover:bg-blue-50/50 hover:border-blue-100 group mb-6"
-                >
-                    <CreditCard size={24} className="text-slate-400 group-hover:text-blue-500 transition" />
-                    <span className="font-bold text-slate-600 group-hover:text-blue-700 transition">שלם באשראי או ב-PayPal</span>
-                </a>
+                 {/* Action Button */}
+                 <button
+                     onClick={async () => {
+                         setIsSubmittingPayment(true);
+                         setStatus('loading');
+                         try {
+                             const res = await markPaymentCompleted({ orderId: orderId!, phone: activePhone });
+                             if (res.ok) {
+                                 navigate(`/ride/${orderId}?phone=${activePhone}&paymentReported=true`);
+                             } else {
+                                 setIsSubmittingPayment(false);
+                                 setStatus('error');
+                                 setErrorMessage(res.error || 'הנסיעה בוטלה מהחשבון שלך.');
+                             }
+                         } catch (e) {
+                             setIsSubmittingPayment(false);
+                             setStatus('error');
+                             setErrorMessage('שגיאת תקשורת במערכת.');
+                         }
+                     }}
+                     className="w-full py-3 bg-amber-500 text-white rounded-xl font-medium hover:bg-amber-600 transition"
+                 >
+                     העברתי, אשר הזמנה
+                 </button>
 
-                <div className="flex gap-4 px-2">
-                    <button
-                        onClick={() => navigate(`/ride/${orderId}?phone=${phone}`)}
-                        className="flex-1 py-4 bg-transparent text-slate-500 font-bold rounded-2xl border border-slate-200 hover:bg-slate-100 transition flex items-center justify-center gap-2"
-                    >
-                        ביטול <ArrowLeft size={18} className="translate-y-px" />
-                    </button>
-                    <button
-                        onClick={() => {
-                            if ((window as any).Telegram?.WebApp) {
-                                (window as any).Telegram.WebApp.close();
-                            } else {
-                                window.close();
-                            }
-                        }}
-                        className="flex-1 py-4 text-slate-400 font-bold hover:bg-slate-100 rounded-2xl transition text-sm flex items-center justify-center gap-2"
-                    >
-                        סגור חלון
-                    </button>
-                </div>
-            </div>
+                 {/* PayPal Link (optional) */}
+                 {paymentData?.paypalEmail && (
+                     <a
+                         href={getPaypalLink()}
+                         target="_blank"
+                         rel="noopener noreferrer"
+                         className="mt-4 block w-full py-2 bg-blue-50 text-blue-600 rounded-xl font-medium hover:bg-blue-600 transition"
+                     >
+                         <CreditCard size={20} className="mr-2" /> שלם באשראי או ב-PayPal
+                     </a>
+                 )}
+             </div>
 
             {/* Toast Notification */}
             {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}

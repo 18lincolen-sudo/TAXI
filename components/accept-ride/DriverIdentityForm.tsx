@@ -1,6 +1,7 @@
 import React from 'react';
-import { User, CheckCircle, Phone, ShieldCheck } from 'lucide-react';
+import { User, CheckCircle, Phone, ShieldCheck, MapPin, DollarSign } from 'lucide-react';
 import { Checkbox } from '../ui/Checkbox';
+import { DriverMap } from '../DriverMap';
 
 interface DriverIdentityFormProps {
     identityType: 'telegram' | 'phone' | null;
@@ -15,6 +16,7 @@ interface DriverIdentityFormProps {
     otpCode: string;
     setOtpCode: (value: string) => void;
     otpError: string;
+    offerData: any; // Add offerData prop
 }
 
 export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
@@ -29,10 +31,50 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
     otpSent,
     otpCode,
     setOtpCode,
-    otpError
+    otpError,
+    offerData
 }) => {
+    // Helper to format address (if needed)
+    const formatAddress = (addr: string | undefined) => addr || 'כתובת לא זמינה';
+
     return (
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+            {/* Offer Details Card */}
+            {offerData && (
+                <div className="mb-6">
+                    <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                        <div className="flex items-start gap-4">
+                            {/* Map Preview */}
+                            <div className="flex-shrink-0">
+                                <DriverMap
+                                    apiKey={offerData.google_maps_api_key || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''}
+                                    pickupLat={offerData.pickupLat}
+                                    pickupLng={offerData.pickupLng}
+                                    destLat={offerData.destinationLat ?? offerData.destLat}
+                                    destLng={offerData.destinationLng ?? offerData.destLng}
+                                    showUserLocation={false}
+                                    className="h-24 w-24 rounded-md"
+                                />
+                            </div>
+                            <div className="flex-1 space-y-2">
+                                <div className="flex items-start gap-2">
+                                    <MapPin className="text-blue-500 w-5 h-5" />
+                                    <p className="text-slate-900 font-medium">{formatAddress(offerData.pickupAddress ?? offerData.pickup_address)}</p>
+                                </div>
+                                <div className="flex items-start gap-2">
+                                    <MapPin className="text-red-500 w-5 h-5" />
+                                    <p className="text-slate-900 font-medium">{formatAddress(offerData.destinationAddress ?? offerData.destination_address)}</p>
+                                </div>
+                            </div>
+                            <div className="flex-shrink-0 flex items-center space-x-2">
+                                <DollarSign className="text-gold-500 w-6 h-6" />
+                                <p className="text-slate-900 font-bold text-lg" dir="ltr">₪{offerData.price ?? 0}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             <h2 className="text-xl sm:text-2xl font-black text-slate-800 mb-2 text-center">אישור קבלת נסיעה</h2>
             <p className="text-gray-500 text-center mb-5 sm:mb-8 text-xs sm:text-sm">
                 אנא אשר את פרטי הזיהוי שלך כדי לקבל את הנסיעה.
@@ -129,13 +171,13 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
                 />
             </div>
 
+            {/* Primary Action Button */}
             <button
                 onClick={handleConfirmAndAccept}
                 disabled={!agreedToTerms || (identityType === 'phone' && phoneNumber.length < 9)}
-                className="w-full h-14 sm:h-20 bg-slate-900 text-white rounded-2xl font-bold text-base sm:text-xl shadow-xl shadow-slate-200 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
+                className="w-full h-11 sm:h-14 bg-gold-500 text-midnight-950 font-semibold rounded-md sm:text-lg flex items-center justify-center gap-2 hover:bg-gold-400 transition disabled:opacity-50"
             >
-                <ShieldCheck size={20} />
-                אשר וקח נסיעה
+                אשר נסיעה וקבלת פרטים
             </button>
         </div>
     );
