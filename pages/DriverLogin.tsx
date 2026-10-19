@@ -16,14 +16,25 @@ declare global {
 
 export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => {
   const dispatch = useDispatch();
-  const [phone, setPhone] = useState('');
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [phone, setPhone] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    const phoneFromLink = params.get('phone') || '';
+    const savedPhone = localStorage.getItem('driver_phone') || '';
+
+    for (const candidate of [phoneFromLink, savedPhone]) {
+      const normalized = normalizePhone(candidate);
+      if (normalized && isValidPhone(normalized)) return normalized;
+    }
+
+    return '';
+  });
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const navigate = useNavigate();
-  const location = useLocation();
   const navigateAfterLogin = () => {
     const from = (location.state as any)?.from;
     const destination = from?.pathname
@@ -177,8 +188,10 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
                   <Phone className="absolute left-3 top-3 text-slate-400 w-5 h-5" />
                   <input
                     type="tel"
+                    name="phone"
                     dir="ltr"
                     inputMode="tel"
+                    autoComplete="tel"
                     required
                     className="w-full h-11 pl-10 pr-3 text-left border border-white/10 rounded-md focus:ring-2 focus:ring-gold-500/20 focus:border-gold-500 outline-none transition-colors"
                     placeholder="050-1234567"
@@ -212,6 +225,8 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
               <label className="block text-sm font-medium text-slate-700 mb-1">קוד אימות (6 ספרות) שנשלח בוואטסאפ</label>
               <input
                 type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
                 required
                 maxLength={6}
                 className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition text-center text-2xl tracking-widest text-black"

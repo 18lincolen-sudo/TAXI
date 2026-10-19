@@ -814,11 +814,11 @@ export const AdminDashboard: React.FC = () => {
         </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <button onClick={handleRefresh} className="admin-button-secondary w-full rounded-[2rem] py-4 font-black text-sm">רענן עכשיו</button>
-        <button onClick={() => setActiveTab('drivers')} className="admin-button-secondary w-full rounded-[2rem] py-4 font-black text-sm">צי הנהגים</button>
-        <button onClick={handleDailyReport} className="admin-button-primary w-full rounded-[2rem] py-4 font-black text-sm">דוח יומי</button>
-        <button onClick={handleDailyMaintenance} className="admin-button-secondary w-full rounded-[2rem] py-4 font-black text-sm">תחזוקה יומית</button>
-        <div className="w-full rounded-[2rem] bg-white border border-slate-200 p-4 text-slate-700 shadow-sm">
+        <button onClick={handleRefresh} className="admin-button-secondary w-full rounded-lg py-4 font-black text-sm">רענן עכשיו</button>
+        <button onClick={() => setActiveTab('drivers')} className="admin-button-secondary w-full rounded-lg py-4 font-black text-sm">צי הנהגים</button>
+        <button onClick={handleDailyReport} className="admin-button-primary w-full rounded-lg py-4 font-black text-sm">דוח יומי</button>
+        <button onClick={handleDailyMaintenance} className="admin-button-secondary w-full rounded-lg py-4 font-black text-sm">תחזוקה יומית</button>
+        <div className="w-full rounded-lg bg-white border border-slate-200 p-4 text-slate-700 shadow-sm">
           <div className="text-[10px] uppercase tracking-[0.25em] font-bold mb-2 text-slate-400">עדכון אחרון</div>
           <div className="text-lg font-black">{lastRefreshTime ? lastRefreshTime.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : 'טרם רענן'}</div>
           <div className="text-xs text-slate-500 mt-1">עדכון זמן אמת פעיל (Firebase)</div>

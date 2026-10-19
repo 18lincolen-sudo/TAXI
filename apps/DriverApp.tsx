@@ -75,7 +75,7 @@ const DriverRouteView: React.FC<{
 export const DriverApp: React.FC = () => {
     const [isDarkTheme, setIsDarkTheme] = useState(() => {
         if (typeof window === 'undefined') return false;
-        return localStorage.getItem('driver-theme') === 'dark';
+        return localStorage.getItem('driver-theme') !== 'light';
     });
     const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem('taxi_driver_token'));
     const [firebaseSessionReady, setFirebaseSessionReady] = useState(() => !localStorage.getItem('taxi_driver_token'));

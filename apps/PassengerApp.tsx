@@ -307,7 +307,7 @@ const PassengerLanding: React.FC = () => {
             )}
 
             {(authStep === 'phone' || authStep === 'otp') && (
-                <div className="flex-1 flex flex-col relative z-10">
+                <div className="flex-1 flex flex-col relative z-10 w-full max-w-md mx-auto">
                     <button onClick={() => setAuthStep(authStep === 'otp' ? 'phone' : 'welcome')} className="w-11 h-11 bg-white border border-slate-200 text-slate-700 rounded-md flex items-center justify-center mb-8" aria-label="חזרה">
                         <ArrowLeft className="rotate-180" size={24} />
                     </button>

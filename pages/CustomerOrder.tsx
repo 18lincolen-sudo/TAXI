@@ -11,7 +11,7 @@ import { BiddingSlider } from '../components/BiddingSlider';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 
 const customerOrderSchema = z.object({
     customerName: z.string().min(2, 'שם מלא חייב להכיל לפחות 2 תווים'),
@@ -39,6 +39,7 @@ type CustomerOrderForm = z.infer<typeof customerOrderSchema>;
 export const CustomerOrder: React.FC = () => {
     const navigate = useNavigate();
     const debounceTimer = useRef<number | null>(null);
+    const shouldReduceMotion = useReducedMotion();
 
     const [isLoading, setIsLoading] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -325,15 +326,15 @@ export const CustomerOrder: React.FC = () => {
     };
 
     return (
-        <div className="bg-customer pt-8 pb-32 px-4 font-sans" dir="rtl">
-            <div className="max-w-xl mx-auto bg-white border border-slate-200 shadow-xl rounded-2xl overflow-hidden">
+        <div className="bg-customer pt-6 sm:pt-8 pb-20 sm:pb-24 px-4 font-sans" dir="rtl">
+            <div className={`mx-auto bg-white border border-slate-200 shadow-xl rounded-xl overflow-hidden transition-[max-width] duration-200 ${step === 3 ? 'max-w-5xl' : 'max-w-xl'}`}>
                 {/* Header & Progress Bar */}
-                <div className="pt-8 pb-10 px-8 text-slate-900 relative">
-                    <Link to="/" className="absolute right-6 top-6 text-slate-400 hover:text-slate-900 transition bg-slate-50 p-2.5 rounded-full">
+                <div className="pt-7 pb-8 px-5 sm:pt-8 sm:pb-8 sm:px-8 text-slate-900 relative">
+                    <Link to="/" className="absolute right-5 top-5 sm:right-6 sm:top-6 text-slate-400 hover:text-slate-900 transition bg-slate-50 p-2.5 rounded-full">
                         <ArrowRight size={22} />
                     </Link>
-                    <div className="text-center mt-4 mb-8">
-                        <h1 className="text-3xl font-black mb-2 tracking-tight">הזמנת מונית</h1>
+                    <div className="text-center mt-4 mb-7">
+                        <h1 className="text-2xl sm:text-3xl font-bold mb-2 tracking-tight">הזמנת מונית</h1>
                         <p className="text-slate-500 text-sm font-medium">נסיעה בטוחה ומהירה מחכה לך</p>
                     </div>
 
@@ -365,16 +366,16 @@ export const CustomerOrder: React.FC = () => {
                     </div>
                 </div>
 
-                <form onSubmit={handleSubmit(onSubmit)} className="p-6 sm:p-8 relative min-h-[450px] flex flex-col overflow-hidden">
+                <form onSubmit={handleSubmit(onSubmit)} className="p-4 sm:p-8 relative min-h-[450px] flex flex-col overflow-hidden">
                     <AnimatePresence mode="wait">
                         {/* STEP 1: WHERE */}
                         {step === 1 && (
                             <motion.div
                                 key="step1"
-                                initial={{ x: 50, opacity: 0 }}
+                                initial={{ x: shouldReduceMotion ? 0 : 16, opacity: 0 }}
                                 animate={{ x: 0, opacity: 1 }}
-                                exit={{ x: -50, opacity: 0 }}
-                                transition={{ duration: 0.4, ease: "easeOut" }}
+                                exit={{ x: shouldReduceMotion ? 0 : -16, opacity: 0 }}
+                                transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeOut" }}
                                 className="space-y-6 flex-1"
                             >
                                 <div className="space-y-4">
@@ -482,10 +483,10 @@ export const CustomerOrder: React.FC = () => {
                         {step === 2 && (
                             <motion.div
                                 key="step2"
-                                initial={{ x: 50, opacity: 0 }}
+                                initial={{ x: shouldReduceMotion ? 0 : 16, opacity: 0 }}
                                 animate={{ x: 0, opacity: 1 }}
-                                exit={{ x: -50, opacity: 0 }}
-                                transition={{ duration: 0.4, ease: "easeOut" }}
+                                exit={{ x: shouldReduceMotion ? 0 : -16, opacity: 0 }}
+                                transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeOut" }}
                                 className="space-y-8 flex-1"
                             >
                                 <div className="surface-card p-6 sm:p-7 rounded-xl border border-slate-100 shadow-sm">
@@ -534,71 +535,80 @@ export const CustomerOrder: React.FC = () => {
                         {step === 3 && (
                             <motion.div
                                 key="step3"
-                                initial={{ x: 50, opacity: 0 }}
+                                initial={{ x: shouldReduceMotion ? 0 : 16, opacity: 0 }}
                                 animate={{ x: 0, opacity: 1 }}
-                                exit={{ x: -50, opacity: 0 }}
-                                transition={{ duration: 0.4, ease: "easeOut" }}
-                                className="space-y-8 flex-1"
+                                exit={{ x: shouldReduceMotion ? 0 : -16, opacity: 0 }}
+                                transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeOut" }}
+                                className="space-y-6 flex-1"
                             >
-                                <div className="surface-card p-6 sm:p-7 rounded-xl border border-slate-100 shadow-sm space-y-6">
-                                    <h3 className="font-black text-2xl text-slate-800 mb-4">פרטים אחרונים</h3>
+                                <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)] items-start gap-5 lg:gap-6">
+                                <div className="surface-card p-5 sm:p-6 rounded-xl border border-slate-100 shadow-sm space-y-5">
+                                    <h3 className="font-semibold text-xl text-slate-800">פרטי הנוסע והנסיעה</h3>
 
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                                         <div>
-                                            <label className="block text-xs font-black text-slate-500 mb-2 uppercase tracking-widest">שם מלא</label>
-                                            <ShakeInput isInvalid={!!errors.customerName} {...register('customerName')} placeholder="שם הלקוח" className={`w-full p-4 bg-white border ${errors.customerName ? 'border-red-500' : 'border-slate-200'} rounded-2xl focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-bold text-slate-800 shadow-sm transition-all`} />
+                                            <label className="block text-xs font-semibold text-slate-600 mb-2">שם מלא</label>
+                                            <ShakeInput isInvalid={!!errors.customerName} {...register('customerName')} placeholder="שם הלקוח" className={`w-full p-3 bg-white border ${errors.customerName ? 'border-red-500' : 'border-slate-200'} rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-medium text-slate-800 transition-all`} />
                                             {errors.customerName && <p className="text-red-500 text-xs mt-2 font-bold">{errors.customerName.message}</p>}
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-black text-slate-500 mb-2 uppercase tracking-widest">טלפון נייד</label>
-                                            <ShakeInput isInvalid={!!errors.customerPhone} {...register('customerPhone')} type="tel" placeholder="050..." className={`w-full p-4 bg-white border ${errors.customerPhone ? 'border-red-500' : 'border-slate-200'} rounded-2xl focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-bold text-slate-800 shadow-sm text-center tracking-widest transition-all`} dir="ltr" />
+                                            <label className="block text-xs font-semibold text-slate-600 mb-2">טלפון נייד</label>
+                                            <ShakeInput isInvalid={!!errors.customerPhone} {...register('customerPhone')} type="tel" placeholder="050..." className={`w-full p-3 bg-white border ${errors.customerPhone ? 'border-red-500' : 'border-slate-200'} rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-medium text-slate-800 text-center tracking-widest transition-all`} dir="ltr" />
                                             {errors.customerPhone && <p className="text-red-500 text-xs mt-2 font-bold">{errors.customerPhone.message}</p>}
                                         </div>
                                     </div>
 
                                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
                                         <div className="col-span-1">
-                                            <label className="block text-xs font-black text-slate-500 mb-2 uppercase tracking-widest flex items-center gap-1"><Users size={12} /> נוסעים</label>
-                                            <select {...register('passengers')} className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-bold text-slate-800 shadow-sm">
+                                            <label className="block text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1"><Users size={12} /> נוסעים</label>
+                                            <select {...register('passengers')} className="w-full p-3 bg-white border border-slate-200 rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-medium text-slate-800">
                                                 {[1, 2, 3, 4, '5+'].map(num => <option key={num} value={num}>{num}</option>)}
                                             </select>
                                         </div>
                                         <div className="col-span-1">
-                                            <label className="block text-xs font-black text-slate-500 mb-2 uppercase tracking-widest flex items-center gap-1"><Briefcase size={12} /> מזוודות</label>
-                                            <select {...register('luggage')} className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-bold text-slate-800 shadow-sm">
+                                            <label className="block text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1"><Briefcase size={12} /> מזוודות</label>
+                                            <select {...register('luggage')} className="w-full p-3 bg-white border border-slate-200 rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-medium text-slate-800">
                                                 {[0, 1, 2, 3, 4, '5+'].map(num => <option key={num} value={num}>{num}</option>)}
                                             </select>
                                         </div>
                                         <div className="col-span-2">
-                                            <label className="block text-xs font-black text-slate-500 mb-2 uppercase tracking-widest flex items-center gap-1"><Plane size={12} /> טיסה (אופצ')</label>
-                                            <input {...register('flightNumber')} placeholder="LY001" className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-bold text-slate-800 shadow-sm" />
+                                            <label className="block text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1"><Plane size={12} /> טיסה (אופצ')</label>
+                                            <input {...register('flightNumber')} placeholder="LY001" className="w-full p-3 bg-white border border-slate-200 rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-medium text-slate-800" />
                                         </div>
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-black text-slate-500 mb-2 uppercase tracking-widest leading-none">הערות כלליות</label>
-                                        <textarea {...register('pickupNotes')} placeholder="הערות לנהג (השאר ריק אם אין)" className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-bold text-slate-800 h-24 shadow-sm transition-all" />
+                                        <label className="block text-xs font-semibold text-slate-600 mb-2">הערות כלליות</label>
+                                        <textarea {...register('pickupNotes')} placeholder="הערות לנהג (השאר ריק אם אין)" className="w-full p-3 bg-white border border-slate-200 rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-normal text-slate-800 h-24 transition-all" />
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-black text-slate-500 mb-2 uppercase tracking-widest flex items-center gap-1"><CreditCard size={12} /> אמצעי תשלום</label>
-                                        <select {...register('paymentMethod')} className="w-full p-4 bg-white border border-slate-200 rounded-2xl focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-bold text-slate-900 shadow-sm appearance-none bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23475569%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E')] bg-[length:1rem] bg-[right_1rem_center] bg-no-repeat">
+                                        <label className="block text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1"><CreditCard size={12} /> אמצעי תשלום</label>
+                                        <select {...register('paymentMethod')} className="w-full p-3 bg-white border border-slate-200 rounded-lg focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-medium text-slate-900 appearance-none bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23475569%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C/svg%3E')] bg-[length:1rem] bg-[right_1rem_center] bg-no-repeat">
                                             <option value="cash">מזומן לנהג</option>
                                             <option value="bit">ביט / פייבוקס</option>
                                             <option value="credit">כרטיס אשראי</option>
                                         </select>
+                                        <p className="mt-2 text-xs text-slate-500">התשלום מתבצע ישירות מול הנהג. האתר אינו גובה תשלום מהנוסע.</p>
                                     </div>
                                 </div>
                                     
                                     {/* Price Calculation Dashboard - Premium */}
                                     <motion.div
                                         layout
-                                        initial={{ scale: 0.95, opacity: 0 }}
+                                        initial={shouldReduceMotion ? false : { scale: 0.98, opacity: 0 }}
                                         animate={{ scale: 1, opacity: 1 }}
-                                        className="surface-card p-8 sm:p-10"
+                                        transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeOut" }}
+                                        className="surface-card p-5 sm:p-6"
                                     >
-                                        <div className="mb-6">
-                                            <BiddingSlider basePrice={Math.max(price, 0)} onBidChange={setTipAmount} />
+                                        <h3 className="font-semibold text-xl text-slate-800 mb-4">סיכום מחיר</h3>
+                                        <div className="mb-5">
+                                            <BiddingSlider
+                                                basePrice={Math.max(price, 0)}
+                                                onBidChange={setTipAmount}
+                                                showTotal={false}
+                                                reducedMotion={Boolean(shouldReduceMotion)}
+                                            />
                                         </div>
                                         {/* Show error when price calculation had an issue or still 0 after attempt */}
                                         {errorMessage && status === 'error' && price <= 0 && (
@@ -611,21 +621,37 @@ export const CustomerOrder: React.FC = () => {
                                         )}
                                         {price > 0 ? (
                                             <motion.div
-                                                initial={{ y: 10, opacity: 0 }}
+                                                initial={shouldReduceMotion ? false : { y: 8, opacity: 0 }}
                                                 animate={{ y: 0, opacity: 1 }}
-                                                className="text-center"
+                                                transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeOut" }}
+                                                className="border-t border-slate-200 pt-5"
                                             >
-                                                <p className="text-sm font-black uppercase tracking-widest text-amber-600 mb-3">סה״כ לתשלום משוער</p>
-                                                <p className="text-6xl font-black text-slate-900 tracking-tighter mb-5">₪{price + tipAmount}</p>
+                                                <div className="space-y-3 text-sm">
+                                                    <div className="flex items-center justify-between gap-3 text-slate-600">
+                                                        <span>מחיר הנסיעה</span>
+                                                        <span dir="ltr">₪{price}</span>
+                                                    </div>
+                                                    {tipAmount > 0 && (
+                                                        <div className="flex items-center justify-between gap-3 text-slate-600">
+                                                            <span>תמריץ לנהג</span>
+                                                            <span dir="ltr">+₪{tipAmount}</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                <div className="mt-4 flex items-end justify-between gap-3 border-t border-slate-200 pt-4">
+                                                    <p className="text-sm font-semibold text-slate-600">סה״כ לתשלום משוער</p>
+                                                    <p className="text-4xl font-bold text-slate-900 tracking-tight" dir="ltr">₪{price + tipAmount}</p>
+                                                </div>
                                                 {priceError && (
-                                                    <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">
+                                                    <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
                                                         {priceError}
                                                     </div>
                                                 )}
-                                                <div className="flex gap-4 text-sm font-bold text-amber-800/60 justify-center font-mono bg-white/50 py-3 px-6 rounded-full w-fit mx-auto">
-                                                    <span>{distanceText || '--'}</span> <span className="opacity-30">|</span> <span>{durationText || '--'}</span>
+                                                <div className="mt-4 flex flex-wrap gap-2 text-sm font-medium text-slate-600">
+                                                    <span className="rounded-lg bg-slate-100 px-3 py-2">{distanceText || '--'}</span>
+                                                    <span className="rounded-lg bg-slate-100 px-3 py-2">{durationText || '--'}</span>
                                                 </div>
-                                                <button type="button" onClick={() => handleManualCompute(false)} className="text-xs text-blue-600 font-bold hover:underline mt-8 flex items-center justify-center gap-1 mx-auto">
+                                                <button type="button" onClick={() => handleManualCompute(false)} className="text-sm text-blue-700 font-semibold hover:underline mt-5 flex items-center justify-center gap-2">
                                                     <Search size={14} /> עדכן מחיר (שינוי יעד)
                                                 </button>
                                             </motion.div>
@@ -640,23 +666,27 @@ export const CustomerOrder: React.FC = () => {
                                             </button>
                                         )}
                                     </motion.div>
-
+                                </div>
                                 {status === 'error' && (
-                                    <div className="bg-red-50 text-red-600 p-5 rounded-2xl text-sm text-center border border-red-100 font-bold flex items-center justify-center gap-2">
+                                    <div className="bg-red-50 text-red-600 p-4 rounded-lg text-sm text-center border border-red-100 font-semibold flex items-center justify-center gap-2">
                                         <XCircle size={18} /> {errorMessage || 'אירעה שגיאה, נסה שוב.'}
                                     </div>
                                 )}
 
-                                <div className="flex gap-4 mt-8">
-                                    <button type="button" onClick={prevStep} className="btn-outline w-1/4 rounded-xl py-3.5 text-sm font-semibold">
+                                <div className="grid grid-cols-[minmax(96px,0.75fr)_minmax(0,2.25fr)] gap-3 mt-6 sm:flex sm:gap-4 sm:mt-8">
+                                    <button type="button" onClick={prevStep} className="btn-outline min-h-14 rounded-lg py-3.5 text-sm font-semibold sm:w-1/4">
                                         חזור
                                     </button>
                                     <button
                                         type="submit"
-                                        disabled={isLoading || isCalculating || price <= 0}
-                                        className={`btn-premium w-3/4 text-xl ${isLoading || isCalculating || price <= 0 ? 'opacity-50 grayscale cursor-not-allowed' : 'shadow-[0_20px_40px_-10px_rgba(37,99,235,0.3)]'}`}
+                                        disabled={isLoading || isSubmitting || isCalculating || price <= 0}
+                                        className={`btn-premium min-h-14 w-full rounded-lg text-base sm:w-3/4 sm:text-lg ${isLoading || isSubmitting || isCalculating || price <= 0 ? 'opacity-60 cursor-not-allowed' : 'shadow-[0_12px_24px_-12px_rgba(37,99,235,0.3)]'}`}
                                     >
-                                        {isLoading ? 'שולח...' : price <= 0 ? 'נא לחשב מחיר' : <><CheckCircle size={28} /> הזמן מונית עכשיו</>}
+                                        {isLoading || isSubmitting
+                                            ? <><Loader2 className="animate-spin" size={20} /> שולח את ההזמנה...</>
+                                            : price <= 0
+                                                ? 'נא לחשב מחיר'
+                                                : <><CheckCircle size={20} /> הזמן מונית עכשיו</>}
                                     </button>
                                 </div>
                             </motion.div>

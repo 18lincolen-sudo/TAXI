@@ -57,6 +57,7 @@ export const PaymentPortal: React.FC = () => {
     interface PaymentInfoResponse {
         commission: number;
         paymentCompleted: boolean | string;
+        status?: string;
         paypalEmail?: string;
         paymentPhone?: string;
         createdAt?: string;
@@ -152,6 +153,13 @@ const statusRef = useRef(status);
                         return; // Stop loading active state
                     }
 
+                    const orderStatus = String(res.data.status || '').toLowerCase().replace(/[\s-]+/g, '_');
+                    const paymentStatus = String(res.data.paymentCompleted || '').toLowerCase().replace(/[\s-]+/g, '_');
+                    if (orderStatus === 'waiting_approval' || paymentStatus === 'waiting_approval') {
+                        setStatus('waiting_approval');
+                        return;
+                    }
+
                     // Only set active state if we are not already waiting/success
                     if (statusRef.current === 'loading') {
                         if (res.data.createdAt && res.data.serverTime) {
@@ -204,7 +212,7 @@ const statusRef = useRef(status);
         let timeoutId: NodeJS.Timeout;
 
         const schedulePoll = () => {
-            if (Date.now() - startTime > maxDuration) return; // Stop after 10m
+            if (Date.now() - startTime > maxDuration && statusRef.current !== 'waiting_approval') return;
 
             timeoutId = setTimeout(() => {
                 if (statusRef.current === 'waiting_approval' || statusRef.current === 'active') {
@@ -374,7 +382,7 @@ const statusRef = useRef(status);
                     description={<p>דיווח התשלום התקבל. התחנה בודקת אותו, והמסך יתעדכן אוטומטית מיד כשהתשלום יאושר.</p>}
                 >
                     <div className="driver-state-callout driver-state-callout-warning">
-                        <Loader2 size={18} className="animate-spin" /> בודקים את הסטטוס מול השרת כל 5 שניות
+                        <Loader2 size={18} className="animate-spin" /> בודקים את הסטטוס מול השרת באופן אוטומטי
                     </div>
                     {paymentData?.paymentPhone && (
                         <a

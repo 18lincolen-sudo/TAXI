@@ -56,6 +56,21 @@ const RideTimeline = ({ status }: { status: string }) => {
     );
 };
 
+const getPaymentMethodLabel = (method: unknown) => {
+    switch (String(method || '').trim().toLowerCase()) {
+        case 'cash':
+            return 'מזומן לנהג';
+        case 'bit':
+        case 'paybox':
+            return 'ביט / פייבוקס';
+        case 'credit':
+        case 'credit_card':
+            return 'כרטיס אשראי';
+        default:
+            return 'אמצעי תשלום לא צוין';
+    }
+};
+
 export const OrderStatus: React.FC = () => {
     const [searchParams, setSearchParams] = useSearchParams();
     const urlOrderId = searchParams.get('orderId');
@@ -316,7 +331,7 @@ export const OrderStatus: React.FC = () => {
                                         <p className="font-black text-slate-800 text-lg leading-tight">{data.destinationAddress}</p>
                                         {data.price && (
                                             <div className="inline-flex items-center px-3 py-1 bg-white/50 border border-white/30 rounded-full text-xs font-black text-slate-700 mt-2 shadow-sm">
-                                                ₪{data.price} <span className="opacity-30 mx-2">|</span> {data.paymentMethod === 'credit' ? 'אשראי' : 'מזומן'}
+                                                ₪{data.price} <span className="opacity-30 mx-2">|</span> {getPaymentMethodLabel(data.paymentMethod ?? data.payment_method)}
                                             </div>
                                         )}
                                     </div>

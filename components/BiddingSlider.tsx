@@ -6,12 +6,16 @@ interface BiddingSliderProps {
   basePrice: number;
   onBidChange: (extra: number) => void;
   className?: string;
+  showTotal?: boolean;
+  reducedMotion?: boolean;
 }
 
 export const BiddingSlider: React.FC<BiddingSliderProps> = ({
   basePrice,
   onBidChange,
-  className
+  className,
+  showTotal = true,
+  reducedMotion = false
 }) => {
   const steps = [0, 5, 10, 20];
   const [selectedStep, setSelectedStep] = useState(0);
@@ -22,16 +26,18 @@ export const BiddingSlider: React.FC<BiddingSliderProps> = ({
   };
 
   return (
-    <div className={cn("p-4 bg-slate-50 border border-slate-200 rounded-3xl", className)}>
-      <div className="flex justify-between items-end mb-6" dir="rtl">
+    <div className={cn("p-4 bg-slate-50 border border-slate-200 rounded-lg", className)}>
+      <div className="flex justify-between items-end mb-5" dir="rtl">
         <div>
-          <h3 className="font-bold text-slate-800 tracking-wide text-lg">תמריץ עידוד מיוחד</h3>
+          <h3 className="font-semibold text-slate-800 tracking-wide text-base">תמריץ עידוד מיוחד</h3>
           <p className="text-xs text-slate-500 font-medium">הקפץ את הנסיעה לראש התור</p>
         </div>
-        <div className="text-left" dir="ltr">
-          <span className="text-[10px] text-slate-400 font-bold block mb-[-4px]">סה״כ</span>
-          <span className="text-3xl font-black text-primary-600 block leading-none">₪{basePrice + selectedStep}</span>
-        </div>
+        {showTotal && (
+          <div className="text-left" dir="ltr">
+            <span className="text-[10px] text-slate-400 font-bold block mb-[-4px]">סה״כ</span>
+            <span className="text-3xl font-black text-primary-600 block leading-none">₪{basePrice + selectedStep}</span>
+          </div>
+        )}
       </div>
 
       <div className="relative flex justify-between items-center px-4 py-2" dir="rtl">
@@ -43,7 +49,7 @@ export const BiddingSlider: React.FC<BiddingSliderProps> = ({
           className="absolute right-4 h-3 bg-gradient-to-l from-primary-400 to-primary-600 rounded-full top-1/2 -translate-y-1/2 shadow-[0_0_10px_theme(colors.primary.400)] text-transparent"
           initial={false}
           animate={{ width: `calc(${(steps.indexOf(selectedStep) / (steps.length - 1)) * 100}% - 0%)` }}
-          transition={{ type: "spring", stiffness: 400, damping: 30 }}
+          transition={reducedMotion ? { duration: 0 } : { type: "spring", stiffness: 400, damping: 30 }}
         />
 
         {steps.map((val) => {
@@ -52,8 +58,10 @@ export const BiddingSlider: React.FC<BiddingSliderProps> = ({
           return (
             <button
               key={val}
+              type="button"
               onClick={() => handleSelect(val)}
-              className="relative z-10 flex flex-col items-center group touch-none outline-none focus:outline-none"
+              aria-pressed={isSelected}
+              className="relative z-10 flex flex-col items-center group touch-none outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 motion-reduce:transition-none"
             >
               <motion.div 
                 className={cn(
@@ -61,10 +69,10 @@ export const BiddingSlider: React.FC<BiddingSliderProps> = ({
                   isSelected ? "border-0 shadow-[0_4px_20px_theme(colors.primary.500)] bg-primary-50" : 
                   isActive ? "border-4 border-primary-500" : "border-4 border-slate-300 active:scale-95"
                 )}
-                animate={{ scale: isSelected ? 1.3 : 1 }}
-                transition={{ type: 'spring', stiffness: 500, damping: 25 }}
+                animate={{ scale: reducedMotion ? 1 : isSelected ? 1.3 : 1 }}
+                transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 25 }}
               >
-                {isSelected && <div className="absolute inset-0 bg-primary-500 opacity-20 rounded-full animate-ping"></div>}
+                {isSelected && !reducedMotion && <div className="absolute inset-0 bg-primary-500 opacity-20 rounded-full animate-ping"></div>}
                 <span className={cn(
                   "text-xs font-black relative z-20", 
                   isSelected ? "text-primary-700 text-sm" : isActive ? "text-primary-600" : "text-slate-400"

@@ -423,13 +423,13 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
   const { driver, stats, recentRides } = data;
 
   return (
-    <div className="driver-portal-shell bg-slate-50 text-slate-900 min-h-screen flex flex-col relative pb-32 md:pb-0 font-sans" dir="rtl">
+    <div className="driver-portal-shell min-h-screen flex flex-col relative pb-24 font-sans" dir="rtl">
       <DynamicIslandAlert 
         alerts={dynamicAlerts} 
         onDismiss={(id) => setDynamicAlerts(prev => prev.filter(a => a.id !== id))} 
       />
       {/* Connection Stability Bar */}
-      <div className="driver-status-bar dashboard-panel sticky top-0 z-[60] px-4 py-3 flex flex-col gap-3 sm:flex-row sm:items-center justify-between backdrop-blur-md bg-white/95 border-slate-200">
+      <div className="driver-status-bar dashboard-panel relative z-[60] mx-3 px-4 py-2 flex flex-col gap-2 sm:flex-row sm:items-center justify-between backdrop-blur-md bg-white/95 border-slate-200">
         <div className="flex flex-wrap gap-3">
             <StatusIndicator 
                 icon={Zap} 
@@ -461,7 +461,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
       )}
 
       {/* Modern Header for Driver */}
-      <header className="driver-topbar dashboard-panel border-slate-200 px-6 py-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sticky top-0 z-50 shadow-sm">
+      <header className="driver-topbar dashboard-panel border-slate-200 px-4 sm:px-6 py-3 sm:py-4 flex flex-row items-center justify-between gap-4 sticky top-0 z-50">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 w-full md:w-auto">
           <button
             onClick={() => setActiveTab('profile')}
@@ -479,15 +479,15 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
       </header>
 
       {/* Main Content Area */}
-      <main key={activeTab} aria-live="polite" className="driver-content driver-tab-transition flex-1 overflow-y-auto w-full max-w-2xl mx-auto">
+      <main key={activeTab} aria-live="polite" className="driver-content driver-tab-transition flex-1 w-full max-w-6xl mx-auto">
 
         {activeTab === 'home' && (
-          <div className="p-6 space-y-8 animate-in fade-in duration-500">
+          <div className="driver-home-layout p-4 sm:p-6 lg:p-8 animate-in fade-in duration-500">
             {activeRide && (
               <button
                 type="button"
                 onClick={() => navigate(`/complete-ride?orderId=${activeRide.orderId}&phone=${driver.phone}`)}
-                className="w-full text-right bg-midnight-800 p-5 rounded-lg border border-gold-500/30 flex flex-col sm:flex-row sm:items-center justify-between cursor-pointer transition-colors group overflow-hidden relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400"
+                className="driver-active-ride w-full text-right bg-midnight-800 p-5 rounded-lg border border-gold-500/30 flex flex-col sm:flex-row sm:items-center justify-between cursor-pointer transition-colors group overflow-hidden relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400"
                 aria-label={`ניהול נסיעה ${activeRide.orderId}`}
               >
                 <div className="flex items-center gap-5 relative z-10">
@@ -507,9 +507,9 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
               </button>
             )}
 
-            <div className={`p-5 rounded-2xl border transition-all duration-300 flex flex-col gap-4 ${isOnline ? 'bg-emerald-50/60 border-emerald-200 shadow-xs' : 'bg-slate-100 border-slate-200'}`}>
+            <div className={`driver-availability-card p-5 rounded-lg border transition-colors flex flex-col gap-4 ${isOnline ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-100 border-slate-200'}`}>
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                <div className={`w-14 h-14 rounded-xl flex items-center justify-center transition-all ${isOnline ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-600 text-white'}`}>
+                <div className={`w-12 h-12 rounded-lg flex items-center justify-center transition-colors ${isOnline ? 'bg-emerald-600 text-white' : 'bg-slate-600 text-white'}`}>
                   <Car size={28} strokeWidth={2.2} />
                 </div>
                 <div>
@@ -519,13 +519,13 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
               </div>
               <button
                 onClick={() => setIsOnline(!isOnline)}
-                className={`w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-sm transition-all shadow-xs ${isOnline ? 'bg-white text-slate-900 border border-slate-200 hover:bg-slate-50' : 'btn-accent'}`}
+                className={`w-full sm:w-auto min-h-11 px-5 py-2 rounded-md font-semibold text-sm transition-colors ${isOnline ? 'bg-white text-slate-900 border border-slate-200 hover:bg-slate-50' : 'btn-accent'}`}
               >
                 {isOnline ? 'צא ממצב מקוון' : 'התחבר עכשיו'}
               </button>
             </div>
 
-            <div className="relative rounded-2xl overflow-hidden shadow-sm h-64 border border-slate-200 bg-slate-100">
+            <div className="driver-map-card relative rounded-lg overflow-hidden h-64 lg:h-[360px] border border-slate-200 bg-slate-100">
                 <DriverMap 
                     pickupLat={location?.lat || 32.0853} 
                     pickupLng={location?.lng || 34.7818} 
@@ -534,7 +534,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                 <PredictiveHeatmap active={isOnline} points={pendingRides.map(r => ({ lat: r.pickupLat, lng: r.pickupLng }))} />
             </div>
 
-            <div className="space-y-3">
+            <div className="driver-home-actions space-y-3">
               <div className="flex items-center gap-2.5 px-1 py-1">
                 <div className="p-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200"><Briefcase size={15} /></div>
                 <span className="font-bold text-slate-900 text-sm tracking-wide">אפ בי ווב בע"מ</span>
@@ -543,7 +543,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                   ערוך
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
                 <DashboardTile icon={FileText} label={"הנפקת חשבונית"} onClick={() => {
                   setActiveTab('finance');
                   setToast({ message: 'עבור לטאב הכספים לצפייה בחשבוניות', type: 'success' });
@@ -576,12 +576,12 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
               </div>
             </div>
 
-            <div className="space-y-3">
+            <div className="driver-home-actions space-y-3">
               <div className="flex items-center gap-2.5 px-1 py-1">
                 <div className="p-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200"><UserCircle size={15} /></div>
                 <span className="font-bold text-slate-900 text-sm tracking-wide">{driver.driverName}</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <DashboardTile icon={Car} label="המונית שלי" onClick={() => setActiveTab('profile')} highlight />
                 <DashboardTile icon={Edit3} label={"עדכון חשבונית"} onClick={() => setActiveTab('profile')} />
                 <DashboardTile icon={Bell} label={"האפליקציות שלי"} onClick={() => setActiveTab('dashboard')} />
@@ -591,7 +591,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
         )}
 
         {activeTab === 'support' && (
-          <div className="p-6 space-y-6 animate-in slide-in-from-left duration-300">
+          <div className="p-4 sm:p-6 lg:p-8 space-y-6 animate-in slide-in-from-left duration-300">
             <div className="flex items-center gap-3 px-2 mb-2">
               <div className="p-2.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 shadow-xs"><Headset size={20} /></div>
               <h2 className="text-xl font-bold text-slate-900 tracking-tight">תמיכה</h2>
@@ -621,12 +621,12 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
         )}
 
         {activeTab === 'dashboard' && (
-          <div className="p-6 space-y-6 animate-in slide-in-from-left duration-300">
+          <div className="p-4 sm:p-6 lg:p-8 space-y-6 animate-in slide-in-from-left duration-300">
             <div className="flex items-center gap-3 px-2">
               <div className="p-2 rounded-xl bg-blue-50 text-blue-700 border border-blue-100"><BarChart size={20} /></div>
               <h2 className="text-xl font-bold text-slate-900 tracking-tight">הביצועים שלי</h2>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
               <StatCard icon={DollarSign} title="רווח מצטבר" value={`₪${(stats.totalEarnings || 0).toLocaleString()}`} highlight />
               <StatCard icon={List} title="נסיעות" value={stats.totalRides} />
               <StatCard icon={Check} title="אחוז אישור" value={`${stats.completionRate}%`} />
@@ -636,7 +636,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
         )}
 
         {activeTab === 'queue' && (
-          <div className="p-6 min-h-full animate-in slide-in-from-left duration-300">
+          <div className="p-4 sm:p-6 lg:p-8 min-h-full animate-in slide-in-from-left duration-300">
             <div className="flex items-center justify-between mb-6 px-2">
               <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-3">
                 <div className="p-2.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 shadow-xs"><Bell size={22} /></div> נסיעות בתור
@@ -663,7 +663,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
             ) : (
               <div className="grid grid-cols-1 gap-4">
                 {pendingRides.map(ride => (
-                  <div key={ride.orderId} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-card hover:border-gold-300 hover:shadow-xl hover:scale-[1.02] transition-all group relative overflow-hidden">
+                  <div key={ride.orderId} className="driver-ride-card bg-white p-4 sm:p-5 rounded-lg border border-slate-200 transition-colors group relative overflow-hidden">
                     <div className="flex justify-between items-center mb-4">
                       <div className="text-xs text-slate-500 font-bold uppercase tracking-wider">הזמנה #{ride.orderId}</div>
                       <OrderBadge status={ride.status} />
@@ -681,9 +681,9 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                     </div>
                     <div className="flex items-center justify-between pt-4 border-t border-slate-100">
                       <div className="text-3xl font-bold text-slate-900 tracking-tight">₪{ride.price}</div>
-                      <div className="w-52">
+                      <div className="w-full sm:w-52">
                         {acceptingId === ride.orderId ? (
-                          <div className="h-12 bg-slate-100 rounded-xl flex items-center justify-center border border-slate-200">
+                          <div className="h-12 bg-slate-100 rounded-md flex items-center justify-center border border-slate-200">
                             <Loader2 className="animate-spin text-blue-700" size={20} />
                           </div>
                         ) : (
@@ -706,14 +706,14 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
         )}
 
         {activeTab === 'rides' && (
-          <div className="p-6 animate-in slide-in-from-left duration-300">
+          <div className="p-4 sm:p-6 lg:p-8 animate-in slide-in-from-left duration-300">
             <div className="flex items-center gap-3 px-2 mb-6 uppercase tracking-wider text-slate-500 font-semibold text-xs">
               <Clock size={16} />
               <h2 className="text-slate-800 text-sm font-bold">היסטוריית נסיעות</h2>
             </div>
-            <div className="space-y-3">
+            <div className="space-y-4">
               {recentRides.map(ride => (
-                <div key={ride.orderId} onClick={() => navigate(`/complete-ride?orderId=${ride.orderId}&phone=${driver.phone}`)} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-blue-300 cursor-pointer transition-all active:scale-[0.99] group">
+                <div key={ride.orderId} onClick={() => navigate(`/complete-ride?orderId=${ride.orderId}&phone=${driver.phone}`)} className="driver-ride-card bg-white p-4 sm:p-5 rounded-lg border border-slate-200 cursor-pointer transition-colors group">
                   <div className="flex justify-between items-center mb-3">
                     <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">#{ride.orderId}</span>
                     <OrderBadge status={ride.status} />
@@ -732,7 +732,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
         )}
 
         {activeTab === 'finance' && (
-          <div className="p-6 space-y-6 animate-in slide-in-from-left duration-300">
+          <div className="p-4 sm:p-6 lg:p-8 space-y-6 animate-in slide-in-from-left duration-300">
             <div className="flex items-center gap-3 px-2 mb-2 uppercase tracking-wider text-slate-500 font-semibold text-xs">
               <TrendingUp size={16} />
               <h2 className="text-slate-800 text-sm font-bold">סיכום כספים</h2>
@@ -757,7 +757,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
         )}
 
         {activeTab === 'profile' && (
-          <div className="p-6 animate-in slide-in-from-left duration-300">
+          <div className="p-4 sm:p-6 lg:p-8 animate-in slide-in-from-left duration-300">
             <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-card mb-5">
               <h2 className="text-lg font-black mb-4">סיכום אישי מצטבר</h2>
               <div className="grid grid-cols-2 gap-4 text-center">
@@ -838,7 +838,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
       </main>
 
       {/* Driver navigation: rides, map, earnings, profile */}
-      <nav aria-label="ניווט נהג" className="driver-bottom-nav fixed bottom-0 w-full bg-midnight-900/95 backdrop-blur-xl border-t border-white/10 flex justify-around px-3 py-2 pb-safe z-50">
+      <nav aria-label="ניווט נהג" className="driver-bottom-nav fixed bottom-0 inset-x-0 mx-auto w-full max-w-2xl bg-midnight-900/95 backdrop-blur-xl border-t border-white/10 flex justify-around px-3 py-2 pb-safe z-50">
         <button onClick={() => setActiveTab('queue')} className={`flex flex-col items-center justify-center gap-1 transition-colors ${activeTab === 'queue' ? 'text-gold-300 font-semibold' : 'text-slate-400 hover:text-white'}`}>
           <div className="relative">
             <Bell size={24} strokeWidth={activeTab === 'queue' ? 2.5 : 2} />
@@ -869,22 +869,22 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
 const DashboardTile: React.FC<{ icon: React.ElementType, label: string, onClick?: () => void, highlight?: boolean }> = ({ icon: Icon, label, onClick, highlight }) => (
   <button
     onClick={onClick}
-    className={`driver-dashboard-tile flex flex-col items-center justify-center p-4 rounded-2xl transition-all active:scale-[0.98] text-center gap-2.5 h-32 group relative overflow-hidden border shadow-sm ${highlight ? 'bg-blue-700 text-white border-blue-800 shadow-md' : 'bg-white border-slate-200 hover:border-blue-400 hover:bg-slate-50 text-slate-800'}`}
+    className={`driver-dashboard-tile flex flex-col items-center justify-center p-3 rounded-lg transition-colors active:scale-[0.99] text-center gap-2 h-24 sm:h-28 group relative overflow-hidden border ${highlight ? 'bg-gold-500 text-midnight-950 border-gold-600' : 'bg-white border-slate-200 hover:border-gold-500 text-slate-800'}`}
   >
-    <div className={`${highlight ? 'text-white' : 'text-blue-700 group-hover:scale-105'} transition-all duration-300`}>
-      <Icon size={28} strokeWidth={highlight ? 2.5 : 2} />
+    <div className={`${highlight ? 'text-midnight-950' : 'text-gold-600'} transition-colors`}>
+      <Icon size={24} strokeWidth={highlight ? 2.3 : 2} />
     </div>
-    <span className={`text-xs font-bold leading-tight block px-1 ${highlight ? 'text-white' : 'text-slate-800'}`}>{label}</span>
+    <span className={`text-xs font-semibold leading-tight block px-1 ${highlight ? 'text-midnight-950' : 'text-slate-800'}`}>{label}</span>
   </button>
 );
 
 // Helper Components
 const StatCard: React.FC<{ icon: React.ElementType, title: string, value: string | number, highlight?: boolean }> = ({ icon: Icon, title, value, highlight }) => (
-  <div className={`driver-stat-card p-5 rounded-2xl flex flex-col items-center gap-2 text-center transition-all bg-white border border-slate-200 shadow-card ${highlight ? 'border-blue-300 ring-1 ring-blue-500/20' : ''}`}>
-    <div className={`p-3 rounded-xl ${highlight ? 'bg-blue-700 text-white shadow-sm' : 'bg-blue-50 text-blue-700 border border-blue-100'}`}><Icon size={22} /></div>
+  <div className={`driver-stat-card p-4 sm:p-5 rounded-lg flex flex-col items-center gap-2 text-center transition-colors bg-white border border-slate-200 ${highlight ? 'border-gold-500' : ''}`}>
+    <div className={`p-3 rounded-lg ${highlight ? 'bg-gold-500 text-midnight-950' : 'bg-slate-100 text-gold-700 border border-slate-200'}`}><Icon size={22} /></div>
     <div>
       <p className="text-xs font-semibold text-slate-500 uppercase mb-1 tracking-wider leading-none">{title}</p>
-      <p className={`text-2xl font-bold tracking-tight ${highlight ? 'text-blue-700' : 'text-slate-900'}`}>{value}</p>
+      <p className={`text-2xl font-bold tracking-tight ${highlight ? 'text-gold-600' : 'text-slate-900'}`}>{value}</p>
     </div>
   </div>
 );
