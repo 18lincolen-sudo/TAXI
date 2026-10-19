@@ -243,8 +243,6 @@ const StatsService = {
       const createdAt = colLetter('created_at');
       const assignedAt = colLetter('assigned_at');
       const arrivedAt = colLetter('arrived_at');
-      const today = Utilities.formatDate(new Date(), 'Asia/Jerusalem', 'yyyy-MM-dd');
-
       const rows = [
         ['label',             'value'],
         ['totalOrders',       `=COUNTA(${o}!${orderId}2:${orderId})-COUNTBLANK(${o}!${orderId}2:${orderId})`],
@@ -255,8 +253,8 @@ const StatsService = {
         ['waitingApproval',   `=COUNTIF(${o}!${status}2:${status},"waiting_approval")`],
         ['paid',              `=COUNTIF(${o}!${status}2:${status},"paid")`],
         ['totalRevenue',      `=SUMPRODUCT(IFERROR(VALUE(REGEXREPLACE(TO_TEXT(${o}!${price}2:${price}), "[^0-9.]", "")), 0) * ((${o}!${status}2:${status}="completed")+(${o}!${status}2:${status}="paid")))`],
-        ['ordersToday',       `=COUNTIFS(${o}!${status}2:${status},"<>cancelled",${o}!${createdAt}2:${createdAt},">="&DATEVALUE("${today}"))`],
-        ['revenueToday',      `=SUMPRODUCT(IFERROR(VALUE(REGEXREPLACE(TO_TEXT(${o}!${price}2:${price}), "[^0-9.]", "")), 0) * ((${o}!${status}2:${status}="completed")+(${o}!${status}2:${status}="paid")) * (${o}!${createdAt}2:${createdAt}>=DATEVALUE("${today}")))`],
+        ['ordersToday',       `=COUNTIFS(${o}!${orderId}2:${orderId},"<>",${o}!${status}2:${status},"<>cancelled",${o}!${createdAt}2:${createdAt},">="&TODAY(),${o}!${createdAt}2:${createdAt},"<"&TODAY()+1)`],
+        ['revenueToday',      `=SUMPRODUCT(IFERROR(VALUE(REGEXREPLACE(TO_TEXT(${o}!${price}2:${price}), "[^0-9.]", "")), 0) * ((${o}!${status}2:${status}="completed")+(${o}!${status}2:${status}="paid")) * (${o}!${createdAt}2:${createdAt}>=TODAY()) * (${o}!${createdAt}2:${createdAt}<TODAY()+1))`],
         ['averagePickupTime', `=IFERROR(AVERAGE(ARRAYFORMULA(IF((${o}!${arrivedAt}2:${arrivedAt}<>"")*(${o}!${assignedAt}2:${assignedAt}<>""), (${o}!${arrivedAt}2:${arrivedAt}-${o}!${assignedAt}2:${assignedAt})*24*60, ""))), 0)`],
       ];
 

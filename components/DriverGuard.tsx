@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useDriverAuth } from '../hooks/useDriverAuth';
 import { Loader2 } from 'lucide-react';
 import { DriverPendingPage } from './DriverPendingPage'; // MISSING-004 FIX
+import { DriverStatePanel } from './DriverStatePanel';
 
 interface DriverGuardProps {
     children: React.ReactNode;
@@ -27,8 +28,13 @@ export const DriverGuard: React.FC<DriverGuardProps> = ({ children, requireStron
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center min-h-screen bg-slate-50">
-                <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+            <div className="driver-state-page">
+                <DriverStatePanel
+                    icon={Loader2}
+                    title="בודקים את פרטי הנהג"
+                    tone="loading"
+                    description={<p>מאמתים את ההתחברות ומכינים את אזור הנהג.</p>}
+                />
             </div>
         );
     }

@@ -1,10 +1,10 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { sendToBackend, markPaymentCompleted, toCamelCase } from '../services/adminApi';
+import { driverApi } from '../services/driverApi';
 import { DRIVER_ROUTES } from '../config/routes';
 import { Toast } from '../components/Toast';
-import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
+import { DriverStatePanel } from '../components/DriverStatePanel';
 import { closeWindowOrFallback } from '../utils/closeWindow';
 import {
     CheckCircle,
@@ -22,8 +22,8 @@ import {
     Clock
 } from 'lucide-react';
 
-const AlertTriangle: React.FC<{ size?: number, className?: string }> = ({ size = 20, className = "" }) => (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+const AlertTriangle: React.FC<{ size?: string | number, className?: string, strokeWidth?: string | number }> = ({ size = 20, className = "", strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
         <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
         <line x1="12" y1="9" x2="12" y2="13" />
         <line x1="12" y1="17" x2="12.01" y2="17" />
@@ -63,7 +63,7 @@ export const PaymentPortal: React.FC = () => {
         serverTime?: number;
     }
 
-    const [status, setStatus] = useState<'loading' | 'active' | 'waiting_approval' | 'success' | 'error' | 'expired'>('loading');
+    const [status, setStatus] = useState<'loading' | 'active' | 'submitting' | 'waiting_approval' | 'success' | 'error' | 'expired'>('loading');
     const [errorMessage, setErrorMessage] = useState('');
     const [paymentData, setPaymentData] = useState<PaymentInfoResponse | null>(null);
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
@@ -71,6 +71,7 @@ export const PaymentPortal: React.FC = () => {
     const [targetEndTimestamp, setTargetEndTimestamp] = useState<number | null>(null);
 const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
 const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'bit' | 'paybox' | 'credit' | null>(null);
+const [loadAttempt, setLoadAttempt] = useState(0);
 const statusRef = useRef(status);
 
     useEffect(() => {
@@ -101,7 +102,7 @@ const statusRef = useRef(status);
     }, [timeLeft, status]);
 
     useEffect(() => {
-        const hasSession = !!(localStorage.getItem('taxi_driver_token') || localStorage.getItem('taxi_auth_token'));
+        const hasSession = !!localStorage.getItem('taxi_driver_token');
         if (orderId && !hasSession) {
             navigate(DRIVER_ROUTES.login, {
                 replace: true,
@@ -115,7 +116,7 @@ const statusRef = useRef(status);
             // Mark payment as completed in backend
             const markPayment = async () => {
                 try {
-                    const res = await markPaymentCompleted({ orderId: orderId!, phone: activePhone });
+                    const res = await driverApi.markPaymentCompleted(orderId!, activePhone);
                     if (res.ok) {
                         setStatus('success');
                     } else {
@@ -131,7 +132,7 @@ const statusRef = useRef(status);
             return;
         }
 
-        if (!orderId || !phone) {
+        if (!orderId || !activePhone) {
             setStatus('error');
             setErrorMessage('פרטי נסיעה או תשלום חסרים.');
             return;
@@ -140,7 +141,7 @@ const statusRef = useRef(status);
         const fetchPaymentInfo = async () => {
             try {
                 // Fetch order details from Sheets (Source of Truth)
-                const res = await sendToBackend<PaymentInfoResponse>('getPaymentInfo', { orderId, phone });
+                const res = await driverApi.getPaymentInfo(orderId, activePhone);
 
                 if (res.ok && res.data) {
                     setPaymentData(res.data);
@@ -221,7 +222,7 @@ const statusRef = useRef(status);
         return () => {
             clearTimeout(timeoutId);
         };
-    }, [orderId, phone, searchParams, activePhone, navigate]);
+    }, [orderId, phone, searchParams, activePhone, navigate, loadAttempt]);
 
     // Auto-redirect to complete-ride page after 2 seconds on success
     useEffect(() => {
@@ -296,105 +297,118 @@ const statusRef = useRef(status);
     };
 
     if (status === 'loading') {
-        if (isSubmittingPayment) {
-            return (
-                <TaxiLoadingScreen
-                    label="יופי! מעדכנים את התחנה על התשלום"
-                    detail="שולחים את הבקשה וממתינים לאישור המנהל..."
-                    theme="dark"
-                    vibrant
-                    dir="rtl"
-                />
-            );
-        }
         return (
-            <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4" dir="rtl">
-                <div className="w-16 h-16 border-4 border-slate-700 border-t-amber-400 rounded-full animate-spin mb-4"></div>
-                <p className="font-bold text-slate-400 animate-pulse">מכין את דף התשלום המאובטח...</p>
+            <div className="driver-state-page" dir="rtl">
+                <DriverStatePanel
+                    icon={ShieldCheck}
+                    title="מכינים את התשלום המאובטח"
+                    tone="loading"
+                    description={<p>בודקים את פרטי הנסיעה ומכינים אפשרויות תשלום מאובטחות. אם הבדיקה תתעכב, יוצג הסבר ואפשרות לנסות שוב.</p>}
+                >
+                    <div className="driver-state-progress"><Loader2 size={18} className="animate-spin" /> נא להמתין רגע</div>
+                </DriverStatePanel>
             </div>
         );
     }
 
     if (status === 'expired') {
         return (
-            <div className="min-h-screen bg-red-600 flex flex-col items-center justify-center p-6 font-sans text-center text-white" dir="rtl">
-                <XCircle className="text-white/80 mb-6 mx-auto" size={80} strokeWidth={1.5} />
-                <h2 className="text-3xl font-black mb-4">הזמן לתשלום עבר</h2>
-                <p className="text-red-100 mb-10 text-lg max-w-xs mx-auto">ההזמנה בוטלה וחזרה למאגר. נא לנסות לקחת הזמנה אחרת.</p>
+            <div className="driver-state-page" dir="rtl">
+                <DriverStatePanel
+                    icon={XCircle}
+                    title="חלון התשלום הסתיים"
+                    tone="warning"
+                    className="max-w-md"
+                    description={<p>הזמן להסדרת העמלה עבר. ההזמנה בוטלה וחזרה למאגר; אפשר לחזור לפורטל ולבחור נסיעה זמינה אחרת.</p>}
+                >
                 <button
                     onClick={() => closeWindowOrFallback(() => navigate(DRIVER_ROUTES.portal))}
-                    className="w-full max-w-xs py-5 bg-white text-red-700 rounded-2xl font-black text-xl hover:bg-red-50 transition shadow-xl"
+                    className="driver-state-primary-button"
                 >
-                    סגור חלון
+                    חזרה לפורטל הנהג
                 </button>
+                </DriverStatePanel>
             </div>
         );
     }
 
     if (status === 'error') {
         return (
-            <div className="min-h-screen bg-red-600 flex flex-col items-center justify-center p-6 font-sans text-center text-white" dir="rtl">
-                <AlertTriangle className="text-white/80 mb-6 mx-auto" size={80} />
-                <h2 className="text-3xl font-black mb-4">תקלה בתשלום</h2>
-                <p className="text-red-100 mb-10 text-lg max-w-xs mx-auto">{errorMessage || 'אירעה שגיאה. נסה שוב מאוחר יותר.'}</p>
-                <button
-                    onClick={() => navigate('/')}
-                    className="w-full max-w-xs py-5 bg-white text-red-700 rounded-2xl font-black text-xl hover:bg-red-50 transition shadow-xl flex items-center justify-center gap-2"
+            <div className="driver-state-page" dir="rtl">
+                <DriverStatePanel
+                    icon={AlertTriangle}
+                    title="לא הצלחנו לטעון את התשלום"
+                    tone="danger"
+                    className="max-w-md"
+                    description={<p>{errorMessage || 'אירעה שגיאה זמנית. אפשר לחזור לפורטל ולנסות שוב.'}</p>}
                 >
-                    <ArrowLeft size={18} /> חזרה לדף הבית
+                <button
+                    onClick={() => {
+                        setErrorMessage('');
+                        setStatus('loading');
+                        setLoadAttempt(attempt => attempt + 1);
+                    }}
+                    className="driver-state-primary-button"
+                >
+                    <Loader2 size={18} /> ניסיון נוסף
                 </button>
+                <button
+                    onClick={() => navigate(DRIVER_ROUTES.portal)}
+                    className="driver-state-primary-button"
+                >
+                    <ArrowLeft size={18} /> חזרה לפורטל הנהג
+                </button>
+                </DriverStatePanel>
             </div>
         );
     }
 
     if (status === 'waiting_approval') {
         return (
-            <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4 font-sans" dir="rtl">
-                <div className="bg-slate-800 text-white p-10 rounded-[2.5rem] shadow-2xl border border-slate-700 max-w-md w-full text-center animate-in fade-in duration-500">
-                    <div className="w-24 h-24 bg-amber-500/10 border border-amber-500/20 rounded-full flex items-center justify-center mx-auto mb-8 relative">
-                        <Loader2 className="text-amber-500 animate-spin" size={48} />
+            <div className="driver-state-page" dir="rtl">
+                <DriverStatePanel
+                    icon={Clock}
+                    title="התשלום נשלח לאישור"
+                    tone="warning"
+                    className="max-w-md"
+                    description={<p>דיווח התשלום התקבל. התחנה בודקת אותו, והמסך יתעדכן אוטומטית מיד כשהתשלום יאושר.</p>}
+                >
+                    <div className="driver-state-callout driver-state-callout-warning">
+                        <Loader2 size={18} className="animate-spin" /> בודקים את הסטטוס מול השרת כל 5 שניות
                     </div>
-                    <h2 className="text-2xl font-black text-white mb-4">ממתין לאישור התחנה...</h2>
-                    <p className="text-slate-400 mb-8 font-medium">דיווחת על ביצוע התשלום. המערכת ממתינה לאישור הסדרן.<br />המסך יתעדכן אוטומטית ברגע שהתשלום יאושר.</p>
-
-                    <div className="space-y-4">
-                        <div className="p-4 bg-amber-500/10 text-amber-500 rounded-xl border border-amber-500/20 text-xs text-slate-300">
-                            נבדק מול השרת כל 5 שניות...
-                        </div>
-
-                        {paymentData?.paymentPhone && (
-                            <a
-                                href={`https://wa.me/${paymentData.paymentPhone.replace(/\D/g, '')}?text=${encodeURIComponent('היי, שילמתי על הזמנה ' + orderId + ' ומחכה לאישור')}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="block w-full py-3 px-4 bg-green-50 text-green-700 rounded-xl font-bold text-sm border border-green-100 hover:bg-green-100 transition"
-                            >
-                                💬 שלח הודעה לסדרן
-                            </a>
-                        )}
-                    </div>
-                </div>
+                    {paymentData?.paymentPhone && (
+                        <a
+                            href={`https://wa.me/${paymentData.paymentPhone.replace(/\D/g, '')}?text=${encodeURIComponent('היי, שילמתי על הזמנה ' + orderId + ' ומחכה לאישור')}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="driver-state-secondary-button"
+                        >
+                            שליחת הודעה לסדרן
+                        </a>
+                    )}
+                </DriverStatePanel>
             </div>
         );
     }
 
     if (status === 'success') {
         return (
-            <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4 font-sans" dir="rtl">
-                <div className="bg-slate-800 text-white p-10 rounded-[3rem] shadow-2xl border border-emerald-500/30 max-w-md w-full text-center">
-                    <div className="w-24 h-24 bg-emerald-500/10 border border-emerald-500/20 rounded-full flex items-center justify-center mx-auto mb-8 animate-in zoom-in">
-                        <CheckCircle className="text-emerald-500" size={48} />
-                    </div>
-                    <h2 className="text-3xl font-black text-white mb-4">תשלום אושר! ✅</h2>
-                    <p className="text-slate-400 mb-8 leading-relaxed">מועבר לדף סיום הנסיעה...</p>
-                    <div className="w-16 h-16 border-4 border-slate-700 border-t-emerald-500 rounded-full animate-spin mx-auto"></div>
-                </div>
+            <div className="driver-state-page" dir="rtl">
+                <DriverStatePanel
+                    icon={CheckCircle}
+                    title="התשלום אושר"
+                    tone="success"
+                    className="max-w-md"
+                    description={<p>האישור התקבל. מעבירים אותך למסך סיום הנסיעה.</p>}
+                >
+                    <div className="driver-state-progress"><Loader2 size={18} className="animate-spin" /> המעבר מתבצע אוטומטית</div>
+                </DriverStatePanel>
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen bg-[#07111f] py-5 px-3 sm:py-10 sm:px-5 font-sans flex flex-col justify-center text-white" dir="rtl">
+        <div className="driver-payment-shell min-h-screen bg-[#07111f] py-5 px-3 sm:py-10 sm:px-5 font-sans flex flex-col justify-center text-white" dir="rtl">
              <div className="max-w-3xl mx-auto w-full rounded-[2rem] sm:rounded-[2.5rem] border border-white/10 bg-gradient-to-br from-slate-800 via-slate-900 to-[#0c1b2e] p-5 sm:p-8 shadow-2xl">
                  <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                      <h1 className="text-3xl font-black text-white mb-2">תשלום עמלה</h1>
@@ -511,12 +525,12 @@ const statusRef = useRef(status);
 
                   {/* Action Button */}
                  <button
-                      disabled={!selectedPaymentMethod}
+                      disabled={!selectedPaymentMethod || isSubmittingPayment}
                      onClick={async () => {
                          setIsSubmittingPayment(true);
-                         setStatus('loading');
+                         setStatus('submitting');
                          try {
-                             const res = await markPaymentCompleted({ orderId: orderId!, phone: activePhone });
+                             const res = await driverApi.markPaymentCompleted(orderId!, activePhone);
                              if (res.ok) {
                                  navigate(`/ride/${orderId}?phone=${activePhone}&paymentReported=true`);
                              } else {
@@ -532,7 +546,7 @@ const statusRef = useRef(status);
                      }}
                       className="w-full min-h-14 py-3 bg-amber-300 text-slate-950 rounded-2xl font-black hover:bg-amber-200 transition disabled:cursor-not-allowed disabled:opacity-40"
                  >
-                     דיווחתי על התשלום
+                     {isSubmittingPayment ? <><Loader2 size={18} className="inline animate-spin ml-2" /> מעדכנים את התחנה...</> : 'דיווחתי על התשלום'}
                  </button>
 
                  {/* PayPal Link (optional) */}

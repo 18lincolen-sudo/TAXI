@@ -1,11 +1,12 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { markPaymentCompleted, sendToBackend, getSystemSettings } from '../services/driverApi';
+import { driverApi, getSystemSettings } from '../services/driverApi';
 import { DRIVER_ROUTES } from '../config/routes';
 import { Check, CheckCircle, Loader2, XCircle, Clock, MapPin, DollarSign, Smartphone, CreditCard, ExternalLink, ShieldCheck, Info, Sparkles, Copy, Navigation, Phone } from 'lucide-react';
 import { Toast } from '../components/Toast';
 import { DriverMap } from '../components/DriverMap';
+import { DriverStatePanel } from '../components/DriverStatePanel';
 import { FinanceSummary } from '../components/complete-ride/FinanceSummary';
 import { PaymentMethodSelector } from '../components/complete-ride/PaymentMethodSelector';
 import { BitInstructions } from '../components/complete-ride/BitInstructions';
@@ -44,6 +45,7 @@ export const CompleteRide: React.FC = () => {
     const phone = searchParams.get('phone');
 
     const [status, setStatus] = useState<'confirming' | 'submitting' | 'success' | 'payment_required' | 'error' | 'waiting_approval'>('confirming');
+    const [submittingFrom, setSubmittingFrom] = useState<'confirming' | 'payment_required'>('confirming');
     const [errorMessage, setErrorMessage] = useState('');
     const [financeData, setFinanceData] = useState<any>(null);
     const [completionData, setCompletionData] = useState<any>(null);
@@ -54,6 +56,8 @@ export const CompleteRide: React.FC = () => {
 
     const [orderStatus, setOrderStatus] = useState<string>('');
     const [isLoadingStatus, setIsLoadingStatus] = useState(true);
+    const [statusLoadAttempt, setStatusLoadAttempt] = useState(0);
+    const [statusLoadError, setStatusLoadError] = useState(false);
     const isSubmitting = status === 'submitting';
     const statusRef = useRef(status);
 
@@ -169,18 +173,22 @@ export const CompleteRide: React.FC = () => {
             return;
         }
 
+        let isMounted = true;
+        setIsLoadingStatus(true);
+        setStatusLoadError(false);
+
         // Fetch Order Status on Mount
         const fetchStatus = async () => {
             try {
                 // Fetch Settings parallel with Status
                 getSystemSettings().then(res => {
-                    if (res.ok && res.data) setSystemSettings(res.data);
+                    if (isMounted && res.ok && res.data) setSystemSettings(res.data);
                 }).catch(e => {
                     console.warn('[CompleteRide] Failed to fetch system settings:', e);
                 });
 
-                // We use 'getOrderStatus' which aligns with backend
-                const res = await sendToBackend<any>('getOrderDetails', { orderId, phone });
+                const res = await driverApi.getOrderDetails(orderId, phone);
+                if (!isMounted) return;
                 if (res.ok && res.data) {
                     setRideDetails(res.data);
                     setOrderStatus(res.data.status?.toLowerCase() || '');
@@ -192,20 +200,30 @@ export const CompleteRide: React.FC = () => {
                         setFinanceData(getCompletionFinance(res.data));
                         setStatus('success');
                     }
+                } else {
+                    setStatusLoadError(true);
+                    setErrorMessage(res.error || 'לא הצלחנו לטעון את פרטי הנסיעה. אפשר לנסות שוב.');
+                    setStatus('error');
                 }
             } catch (e) {
-                console.error("Status fetch failed", e);
+                if (isMounted) {
+                    setStatusLoadError(true);
+                    setErrorMessage('השרת מתעכב בתגובה. בדוק את החיבור ונסה לטעון את פרטי הנסיעה שוב.');
+                    setStatus('error');
+                }
             } finally {
-                setIsLoadingStatus(false);
+                if (isMounted) setIsLoadingStatus(false);
             }
         };
-        fetchStatus();
-    }, [orderId, phone, navigate]);
+        void fetchStatus();
+        return () => { isMounted = false; };
+    }, [orderId, phone, navigate, statusLoadAttempt]);
 
     const handleStartRide = async () => {
+        setSubmittingFrom('confirming');
         setStatus('submitting');
         try {
-            const res = await sendToBackend<any>('updateOrder', {
+            const res = await driverApi.updateOrder({
                 orderId,
                 phone,
                 updates: { status: 'in_progress' }
@@ -215,7 +233,7 @@ export const CompleteRide: React.FC = () => {
                 setStatus('confirming'); // Go back to main screen but now status is on_route
                 void refreshRideDetails();
             } else {
-                setErrorMessage('שגיאה בעדכון סטטוס יציאה');
+                setErrorMessage(res.error || 'שגיאה בעדכון סטטוס יציאה');
                 setStatus('error');
             }
         } catch (e) {
@@ -226,9 +244,10 @@ export const CompleteRide: React.FC = () => {
 
     const handleArrived = async () => {
         if (!orderId || !phone) return;
+        setSubmittingFrom('confirming');
         setStatus('submitting');
         try {
-            const res = await sendToBackend<any>('updateOrder', { orderId, phone, updates: { status: 'arrived' } });
+            const res = await driverApi.updateOrder({ orderId, phone, updates: { status: 'arrived' } });
             if (res.ok) {
                 setOrderStatus('arrived');
                 setStatus('confirming');
@@ -246,7 +265,7 @@ export const CompleteRide: React.FC = () => {
     const refreshRideDetails = async () => {
         if (!orderId || !phone) return;
         try {
-            const latest = await sendToBackend<any>('getOrderDetails', { orderId, phone });
+            const latest = await driverApi.getOrderDetails(orderId, phone);
             if (latest.ok && latest.data) {
                 setRideDetails(latest.data);
                 setOrderStatus(String(latest.data.status || '').toLowerCase());
@@ -259,11 +278,12 @@ export const CompleteRide: React.FC = () => {
     const handleComplete = async () => {
         if (!orderId || !phone) return;
 
+        setSubmittingFrom('confirming');
         setStatus('submitting');
         const recoverCompletedRide = async () => {
-            for (let attempt = 0; attempt < 3; attempt += 1) {
+            for (let attempt = 0; attempt < 2; attempt += 1) {
                 if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 800 * attempt));
-                const latest = await sendToBackend<any>('getOrderDetails', { orderId, phone });
+                const latest = await driverApi.getOrderDetails(orderId, phone);
                 if (latest.ok && String(latest.data?.status || '').toLowerCase() === 'completed') {
                     setCompletionData(latest.data);
                     setFinanceData(getCompletionFinance(latest.data));
@@ -274,7 +294,7 @@ export const CompleteRide: React.FC = () => {
             return false;
         };
         try {
-            const res = await sendToBackend<any>('completeOrder', { orderId, phone });
+            const res = await driverApi.completeRide(orderId, phone);
 
             if (res.ok) {
                 setCompletionData(res.data || null);
@@ -339,9 +359,11 @@ export const CompleteRide: React.FC = () => {
                     } else if (updatedOrder.paymentCompleted || updatedOrder.status === 'paid') {
                         setOrderStatus('paid');
                         setStatus('confirming');
-                        void sendToBackend<any>('getOrderDetails', { orderId, phone }).then(details => {
-                            if (details.ok && details.data) setRideDetails(details.data);
-                        });
+                        if (phone) {
+                            void driverApi.getOrderDetails(orderId, phone).then(details => {
+                                if (details.ok && details.data) setRideDetails(details.data);
+                            });
+                        }
                     }
                 }
                 });
@@ -365,9 +387,16 @@ export const CompleteRide: React.FC = () => {
 
         let stopped = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
+        const timeout = setTimeout(() => {
+            if (!stopped) {
+                setErrorMessage('דיווח התשלום התקבל, אך אישור התחנה מתעכב. אפשר לבדוק שוב בלי לדווח מחדש.');
+                setStatusLoadError(true);
+                setStatus('error');
+            }
+        }, 120000);
         const checkCanonicalStatus = async () => {
             try {
-                const response = await sendToBackend<any>('getOrderDetails', { orderId, phone });
+                const response = await driverApi.getOrderDetails(orderId, phone);
                 if (!stopped && response.ok && response.data) {
                     const latest = response.data;
                     setRideDetails(latest);
@@ -401,6 +430,7 @@ export const CompleteRide: React.FC = () => {
         return () => {
             stopped = true;
             if (timer) clearTimeout(timer);
+            clearTimeout(timeout);
         };
     }, [status, orderId, phone]);
 
@@ -436,6 +466,7 @@ export const CompleteRide: React.FC = () => {
     };
 
     const handlePaymentReport = async () => {
+        setSubmittingFrom('payment_required');
         setStatus('submitting');
         try {
             const resolvedOrderId = orderId || '';
@@ -445,7 +476,7 @@ export const CompleteRide: React.FC = () => {
                 setStatus('error');
                 return;
             }
-            const res = await markPaymentCompleted({ orderId: resolvedOrderId, phone: resolvedPhone });
+            const res = await driverApi.markPaymentCompleted(resolvedOrderId, resolvedPhone);
 
             if (res.ok) {
                 setStatus('waiting_approval');
@@ -466,24 +497,31 @@ export const CompleteRide: React.FC = () => {
 
 
 
-    if (status === 'submitting' || isLoadingStatus) {
+    if (isLoadingStatus) {
         return (
-            <div className="min-h-screen bg-surface flex flex-col items-center justify-center p-4 text-slate-900" dir="rtl">
-                <Loader2 className="animate-spin mb-4 text-primary" size={48} />
-                <p className="font-bold text-lg text-slate-700">
-                    {isLoadingStatus ? 'טוען נתונים...' : 'מעדכן סטטוס נסיעה...'}
-                </p>
+            <div className="driver-state-page" dir="rtl">
+                <DriverStatePanel
+                    icon={Loader2}
+                    title={isLoadingStatus ? 'טוענים את פרטי הנסיעה' : 'מעדכנים את סטטוס הנסיעה'}
+                    tone="loading"
+                    description={<p>המערכת מסנכרנת את העדכון מול התחנה. המסך יתעדכן מיד עם קבלת תשובה.</p>}
+                />
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen bg-surface flex items-center justify-center p-4 font-sans text-slate-900" dir="rtl">
+        <div className="driver-complete-shell min-h-screen bg-surface flex items-center justify-center p-4 font-sans text-slate-900" dir="rtl">
             <div className="dashboard-panel p-4 sm:p-8 rounded-[2.5rem] w-full max-w-3xl shadow-2xl relative overflow-hidden">
                 <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-amber-400 via-orange-500 to-red-500"></div>
 
-                 {status === 'confirming' && (
+                 {(status === 'confirming' || (status === 'submitting' && submittingFrom === 'confirming')) && (
                      <div className="space-y-6">
+                         {isSubmitting && (
+                             <div className="driver-state-callout driver-state-callout-info" role="status" aria-live="polite">
+                                 <Loader2 size={18} className="animate-spin" /> מעדכנים את סטטוס הנסיעה...
+                             </div>
+                         )}
                          {/* Unified Ride Card */}
                          <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4">
                              {/* Order Number Badge (top-right) */}
@@ -566,7 +604,7 @@ export const CompleteRide: React.FC = () => {
                                  disabled={isSubmitting}
                                  className="flex-1 h-11 sm:h-14 bg-gold-500 text-midnight-950 font-semibold rounded-md sm:text-lg flex items-center justify-center gap-2 hover:bg-gold-400 transition disabled:opacity-50 transform hover:scale-[1.02] active:scale-[0.98]"
                              >
-                                 {getPrimaryActionLabel()}
+                                 {isSubmitting ? <><Loader2 size={18} className="animate-spin" /> מעדכנים...</> : getPrimaryActionLabel()}
                              </button>
                              {/* Secondary Action Button (if applicable) */}
                              {getSecondaryAction() && (
@@ -582,7 +620,7 @@ export const CompleteRide: React.FC = () => {
                  )}
 
                 {/* ... Rest of existing render (payment_required, success, error) ... */}
-                {status === 'payment_required' && (
+                {(status === 'payment_required' || (status === 'submitting' && submittingFrom === 'payment_required')) && (
                     <div className="animate-in fade-in slide-in-from-left-4 duration-500">
                          <div className="relative mb-8 overflow-hidden rounded-[2rem] bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 p-6 text-right text-white shadow-xl sm:p-8">
                              <div className="flex items-start gap-4">
@@ -651,19 +689,16 @@ export const CompleteRide: React.FC = () => {
                 )}
 
                 {status === 'waiting_approval' && (
-                    <div className="text-center animate-in zoom-in duration-300">
-                        <div className="w-20 h-20 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto mb-6 border border-amber-500/20">
-                            <Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
+                    <DriverStatePanel
+                        icon={Clock}
+                        title="ממתינים לאישור התחנה"
+                        tone="warning"
+                        description={<p>דיווח התשלום התקבל ונבדק מול המוקד. בדרך כלל האישור מתקבל בתוך כדקה.</p>}
+                    >
+                        <div className="driver-state-callout driver-state-callout-warning">
+                            <Loader2 size={18} className="animate-spin" /> המסך מתעדכן אוטומטית בזמן אמת
                         </div>
-                        <h2 className="text-2xl font-black text-white mb-2">ממתין לאישור מנהל...</h2>
-                        <p className="text-slate-400 mb-6 font-medium">
-                            התשלום דווח והוא בבדיקה מול המוקד. <br />
-                            אנא המתן, האישור מתקבל בדרך כלל תוך דקה.
-                        </p>
-                        <div className="p-4 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-xl text-sm font-bold animate-pulse">
-                            ממתין לעדכון בזמן אמת...
-                        </div>
-                    </div>
+                    </DriverStatePanel>
                 )}
 
                 {status === 'success' && (
@@ -677,19 +712,30 @@ export const CompleteRide: React.FC = () => {
                 )}
 
                 {status === 'error' && (
-                    <div className="text-center animate-in shake duration-300">
-                        <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                            <XCircle className="w-10 h-10 text-red-600" />
-                        </div>
-                        <h2 className="text-2xl font-black text-slate-900 mb-2">
-                            {(errorMessage.includes('תשלום') || errorMessage.includes('עמלת')) ? 'דרוש תשלום' : 'שגיאה'}
-                        </h2>
-                        <p className="text-gray-500 mb-8 font-medium">{errorMessage}</p>
-
+                    <DriverStatePanel
+                        icon={XCircle}
+                        title={(errorMessage.includes('תשלום') || errorMessage.includes('עמלת')) ? 'נדרש להסדיר תשלום' : 'לא הצלחנו לעדכן את הנסיעה'}
+                        tone="danger"
+                        description={<p>{errorMessage || 'אירעה שגיאה זמנית בעדכון הנסיעה.'}</p>}
+                    >
+                        {statusLoadError && (
+                            <button
+                                onClick={() => {
+                                    setErrorMessage('');
+                                    setStatusLoadError(false);
+                                    setIsLoadingStatus(true);
+                                    setStatus('confirming');
+                                    setStatusLoadAttempt(attempt => attempt + 1);
+                                }}
+                                className="driver-state-primary-button"
+                            >
+                                <Loader2 size={18} /> בדיקה מחדש
+                            </button>
+                        )}
                         {(errorMessage.includes('תשלום') || errorMessage.includes('עמלת')) && (
                             <button
                                 onClick={() => navigate(`/payment?orderId=${orderId}&phone=${phone}`)}
-                                className="w-full h-20 bg-yellow-400 text-slate-900 rounded-2xl font-bold text-xl hover:bg-yellow-500 transition shadow-lg shadow-yellow-200 flex items-center justify-center gap-2 mb-4"
+                                className="driver-state-primary-button"
                             >
                                 <DollarSign size={20} />
                                 מעבר לתשלום עמלה
@@ -698,11 +744,11 @@ export const CompleteRide: React.FC = () => {
 
                         <button
                              onClick={() => closeWindowOrFallback(() => navigate(DRIVER_ROUTES.portal))}
-                            className="w-full py-4 bg-gray-100 text-gray-700 rounded-2xl font-bold hover:bg-gray-200 transition"
+                            className="driver-state-secondary-button"
                         >
-                            סגור חלון
+                            חזרה לאזור הנהג
                         </button>
-                    </div>
+                    </DriverStatePanel>
                 )}
 
 

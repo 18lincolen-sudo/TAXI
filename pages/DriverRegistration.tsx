@@ -9,6 +9,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Checkbox } from '../components/ui/Checkbox';
 import { DRIVER_ROUTES } from '../config/routes';
+import { DriverStatePanel } from '../components/DriverStatePanel';
 
 const driverSchema = z.object({
   driverName: z.string().min(2, 'שם מלא חייב להכיל לפחות 2 תווים'),
@@ -176,49 +177,47 @@ export const DriverRegistration: React.FC = () => {
 
   if (status === 'checking') {
     return (
-      <div className="min-h-screen bg-[#0F172A] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-6">
-          <Loader2 className="animate-spin text-[#FACC15] w-14 h-14" />
-          <p className="text-slate-400 font-black uppercase tracking-[0.2em] text-sm animate-pulse">מזהה נהג במערכת...</p>
-        </div>
+      <div className="driver-state-page" dir="rtl">
+        <DriverStatePanel
+          icon={Loader2}
+          title="בודקים את פרטי הנהג"
+          tone="loading"
+          description={<p>רגע אחד, מאמתים את החשבון לפני המעבר למסך המתאים.</p>}
+        />
       </div>
     );
   }
 
   if (status === 'success') {
     return (
-      <div className="min-h-screen bg-[#0F172A] flex items-center justify-center p-6" dir="rtl">
-        <div className="bg-[#1E293B] p-12 rounded-[3.5rem] shadow-[0_40px_80px_rgba(0,0,0,0.5)] border border-white/5 max-w-md w-full text-center animate-in zoom-in duration-500">
-          <div className="w-24 h-24 bg-[#FACC15]/20 rounded-[2rem] flex items-center justify-center mx-auto mb-10 rotate-12 shadow-inner">
-            <CheckCircle className="text-[#FACC15] w-12 h-12" />
-          </div>
-          <h2 className="text-3xl font-black text-white mb-3 tracking-tight">
-            {orderId ? 'הנסיעה שוייכה!' : 'ההרשמה נקלטה!'}
-          </h2>
-          <p className="text-slate-500 mb-10 font-medium leading-relaxed">
-            {orderId
-              ? `הפרטים סונכרנו. מיד תועבר לצפייה בפרטי הלקוח המלאים.`
-              : 'הפרטים הועברו לאישור מנהל. כעת תוכל להתחיל לקבל הצעות.'}
-          </p>
-
+      <div className="driver-state-page" dir="rtl">
+        <DriverStatePanel
+          icon={CheckCircle}
+          title={orderId ? 'הנסיעה שויכה בהצלחה' : 'ההרשמה נקלטה'}
+          tone="success"
+          className="max-w-md"
+          description={
+            <p>{orderId
+              ? 'פרטי הנהג סונכרנו עם ההזמנה. אפשר להמשיך לאזור הנהג ולצפות בפרטי הנסיעה.'
+              : 'הפרטים הועברו לאישור מנהל. נעדכן אותך לאחר בדיקת הבקשה.'}</p>
+          }
+        >
           {orderId ? (
-            <button onClick={() => navigate(DRIVER_ROUTES.portal)} className="bg-slate-900 text-slate-200 px-8 py-4 rounded-[1.5rem] font-black hover:bg-slate-800 flex items-center justify-center gap-3 shadow-xl text-lg transition-all">
+            <button onClick={() => navigate(DRIVER_ROUTES.portal)} className="driver-state-primary-button">
               <ArrowRight size={22} /> המשך לאזור הנהג
             </button>
           ) : (
-            <div className="flex justify-center gap-5 flex-col">
-              <button onClick={handleClose} className="bg-slate-900 text-slate-200 px-8 py-4 rounded-[1.5rem] font-black hover:bg-slate-800 flex items-center justify-center gap-3 shadow-xl text-lg transition-all">
-                <ArrowRight size={22} /> סגור דף
-              </button>
-            </div>
+            <button onClick={handleClose} className="driver-state-secondary-button">
+              <ArrowRight size={22} /> סגור דף
+            </button>
           )}
-        </div>
+        </DriverStatePanel>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans" dir="rtl">
+    <div className="driver-registration-shell min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans" dir="rtl">
       <div className="bg-white rounded-[2rem] shadow-xl p-8 w-full max-w-lg border border-slate-100">
 
         <header className="flex justify-between items-center mb-8">
@@ -232,8 +231,8 @@ export const DriverRegistration: React.FC = () => {
           <div className="w-12"></div>
         </header>
 
-        <h1 className="text-4xl font-black text-white mb-2 tracking-tight">הצטרף לצי המוניות</h1>
-        <p className="text-slate-500 mb-4 font-medium text-lg leading-relaxed">סידור עבודה חכם - ללא דמי מנוי קבועים.</p>
+        <h1 className="driver-registration-title text-3xl sm:text-4xl font-black text-slate-900 mb-2 tracking-tight">הצטרף לצי המוניות</h1>
+        <p className="driver-registration-subtitle text-slate-600 mb-4 font-medium text-lg leading-relaxed">סידור עבודה חכם - ללא דמי מנוי קבועים.</p>
         <div className="inline-flex items-center gap-2 text-[10px] text-[#FACC15] font-black mb-10 bg-[#FACC15]/5 px-4 py-2 rounded-full border border-[#FACC15]/10 uppercase tracking-widest">
           <Zap size={14} className="fill-current" /> שלם רק על נסיעה שבוצעה • גמישות מלאה
         </div>
@@ -256,7 +255,7 @@ export const DriverRegistration: React.FC = () => {
                 {...register('driverName')}
                 placeholder="ישראל ישראלי"
                 aria-invalid={!!errors.driverName}
-                className={`w-full pr-12 pl-4 py-4 bg-slate-900 border ${errors.driverName ? 'border-red-500' : 'border-white/10'} rounded-2xl outline-none focus:ring-4 focus:ring-[#FACC15]/20 focus:border-[#FACC15]/50 font-black text-white text-lg transition-all placeholder:font-normal placeholder:text-slate-700`}
+                className={`driver-registration-input w-full pr-12 pl-4 py-4 border ${errors.driverName ? 'border-red-500' : 'border-slate-200'} rounded-2xl outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 font-bold text-slate-900 text-lg transition-all placeholder:font-normal placeholder:text-slate-400`}
               />
             </div>
             {errors.driverName && <p role="alert" className="text-red-500 text-xs mt-2 font-bold">{errors.driverName.message}</p>}
@@ -280,7 +279,7 @@ export const DriverRegistration: React.FC = () => {
                 type="tel"
                 placeholder="050-0000000"
                 aria-invalid={!!errors.phone}
-                className={`w-full pr-12 pl-4 py-4 border ${errors.phone ? 'border-red-500' : 'border-white/10'} rounded-2xl focus:ring-4 focus:ring-[#FACC15]/20 focus:border-[#FACC15]/50 outline-none bg-slate-900 text-white font-black text-lg tracking-widest`}
+                className={`driver-registration-input w-full pr-12 pl-4 py-4 border ${errors.phone ? 'border-red-500' : 'border-slate-200'} rounded-2xl focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 outline-none bg-white text-slate-900 font-bold text-lg tracking-widest`}
                 readOnly={isPhoneSystemSource}
                 dir="ltr"
               />
@@ -316,7 +315,7 @@ export const DriverRegistration: React.FC = () => {
                 {...register('licenseNumber')}
                 type="text"
                 aria-invalid={!!errors.licenseNumber}
-                className={`w-full p-4 border ${errors.licenseNumber ? 'border-red-500' : 'border-white/10'} rounded-2xl focus:ring-4 focus:ring-[#FACC15]/20 focus:border-[#FACC15]/50 outline-none bg-slate-900 text-white font-black text-lg transition-all`}
+                className={`driver-registration-input w-full p-4 border ${errors.licenseNumber ? 'border-red-500' : 'border-slate-200'} rounded-2xl focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 outline-none bg-white text-slate-900 font-bold text-lg transition-all`}
                 placeholder="1234567"
               />
               {errors.licenseNumber && <p role="alert" className="text-red-500 text-xs mt-2 font-bold">{errors.licenseNumber.message}</p>}
@@ -328,7 +327,7 @@ export const DriverRegistration: React.FC = () => {
                 {...register('taxiPlateNumber')}
                 type="text"
                 aria-invalid={!!errors.taxiPlateNumber}
-                className={`w-full p-4 border ${errors.taxiPlateNumber ? 'border-red-500' : 'border-white/10'} rounded-2xl focus:ring-4 focus:ring-[#FACC15]/20 focus:border-[#FACC15]/50 outline-none bg-slate-900 text-white font-black text-lg transition-all`}
+                className={`driver-registration-input w-full p-4 border ${errors.taxiPlateNumber ? 'border-red-500' : 'border-slate-200'} rounded-2xl focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 outline-none bg-white text-slate-900 font-bold text-lg transition-all`}
                 placeholder="00-000-00"
               />
               {errors.taxiPlateNumber && <p role="alert" className="text-red-500 text-xs mt-2 font-bold">{errors.taxiPlateNumber.message}</p>}
@@ -351,7 +350,7 @@ export const DriverRegistration: React.FC = () => {
                 <input
                   {...register('telegramId')}
                   type="text"
-                  className="w-full pr-12 pl-4 py-4 bg-slate-800 border border-white/5 rounded-2xl focus:ring-4 focus:ring-[#FACC15]/20 outline-none text-slate-300 font-black text-lg"
+                  className="driver-registration-input w-full pr-12 pl-4 py-4 bg-white border border-slate-200 rounded-2xl focus:ring-4 focus:ring-blue-500/15 outline-none text-slate-900 font-bold text-lg"
                   readOnly={isTelegramSystemSource}
                   placeholder="מספר מזהה"
                 />
@@ -386,8 +385,8 @@ export const DriverRegistration: React.FC = () => {
             </div>
           )}
 
-          <button type="submit" disabled={isSubmitting} className="w-full bg-yellow-400 text-slate-900 font-bold py-4 rounded-xl hover:bg-yellow-500 transition mt-6 shadow-md text-lg disabled:opacity-50">
-            {isSubmitting ? 'מעבד נתונים...' : 'הרשם וקבל נסיעה'}
+          <button type="submit" disabled={isSubmitting} className="driver-state-primary-button mt-6 disabled:opacity-60">
+            {isSubmitting ? <><Loader2 className="animate-spin" size={20} /> שולח בקשה מאובטחת...</> : orderId ? 'הרשם ושייך את הנסיעה' : 'שלח בקשת הצטרפות'}
           </button>
         </form>
       </div>

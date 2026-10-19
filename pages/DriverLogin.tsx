@@ -169,7 +169,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
         </div>
 
         {step === 'phone' ? (
-          <div className="space-y-6">
+          <div key="phone-step" className="driver-login-step space-y-6">
             <form onSubmit={handleSendCode} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">טלפון נייד</label>
@@ -207,7 +207,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
             <div id="googleBtn" className="w-full flex justify-center"></div>
           </div>
         ) : (
-          <form onSubmit={handleVerifyCode} className="space-y-5">
+          <form key="otp-step" onSubmit={handleVerifyCode} className="driver-login-step space-y-5">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">קוד אימות (6 ספרות) שנשלח בוואטסאפ</label>
               <input

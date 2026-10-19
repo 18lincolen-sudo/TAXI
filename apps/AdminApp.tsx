@@ -18,6 +18,11 @@ const AdminPublisher = lazy(() => import('../pages/AdminPublisher').then(m => ({
 
 const LoadingSpinner = () => <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF \u05D0\u05EA \u05DE\u05E2\u05E8\u05DB\u05EA \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC...'} theme="dark" dir="rtl" />;
 
+const ProtectedRoutes: React.FC<{ isAuthenticated: boolean; onLogout: () => void }> = ({ isAuthenticated, onLogout }) => {
+    if (!isAuthenticated) return <Navigate to="/" replace />;
+    return <AdminLayout onLogout={onLogout}><Outlet /></AdminLayout>;
+};
+
 export const AdminApp: React.FC = () => {
     const hasStoredSession = () => {
         const token = localStorage.getItem('taxi_auth_token');
@@ -25,7 +30,6 @@ export const AdminApp: React.FC = () => {
         return !!token && (!expires || Number(expires) > Date.now());
     };
     const [isAuthenticated, setIsAuthenticated] = useState(hasStoredSession);
-    const [firebaseBootstrapVersion, setFirebaseBootstrapVersion] = useState(0);
 
     // Fetch the dashboard bundle while the administrator enters credentials.
     // This removes the lazy-import waterfall after a successful login.
@@ -48,7 +52,6 @@ export const AdminApp: React.FC = () => {
             .catch(error => console.warn('[AdminApp] Firebase session bootstrap failed:', error))
             .finally(() => {
                 if (!cancelled) {
-                    setFirebaseBootstrapVersion(version => version + 1);
                     window.dispatchEvent(new Event('admin-firebase-bootstrap-complete'));
                 }
             });
@@ -83,11 +86,6 @@ export const AdminApp: React.FC = () => {
         setIsAuthenticated(false);
     };
 
-    const ProtectedRoutes = () => {
-        if (!isAuthenticated) return <Navigate to="/" replace />;
-        return <AdminLayout onLogout={handleLogout}><Outlet /></AdminLayout>;
-    };
-
     return (
         <div className="app-shell-admin relative" dir="rtl">
             <ErrorBoundary>
@@ -105,11 +103,11 @@ export const AdminApp: React.FC = () => {
                             />
                             <Route element={
                                 <ErrorBoundary key="admin-boundary">
-                                    <ProtectedRoutes />
+                                    <ProtectedRoutes isAuthenticated={isAuthenticated} onLogout={handleLogout} />
                                 </ErrorBoundary>
                             }>
                                 <Route path={ADMIN_ROUTES.dashboardLegacy} element={<Navigate to={ADMIN_ROUTES.dashboard} replace />} />
-                                <Route path={ADMIN_ROUTES.dashboard} element={<AdminDashboard key={firebaseBootstrapVersion} />} />
+                                <Route path={ADMIN_ROUTES.dashboard} element={<AdminDashboard />} />
                                 <Route path={ADMIN_ROUTES.analytics} element={<AdminAnalytics />} />
                                 <Route path={ADMIN_ROUTES.settings} element={<Settings />} />
                                 <Route path={ADMIN_ROUTES.manualAddDriver} element={<ManualDriverAdd />} />

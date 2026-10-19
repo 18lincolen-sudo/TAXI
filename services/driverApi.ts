@@ -3,6 +3,18 @@ import { sendToBackend, initializeApiUrl, compareIds } from './api';
 
 export { initializeApiUrl, sendToBackend, compareIds };
 
+const sendDriverRequest = <T>(action: string, payload: Record<string, unknown>) => {
+  const token = getDriverToken(false);
+  if (!token) {
+    return Promise.resolve<ApiResponse<T>>({
+      ok: false,
+      error: 'נדרשת התחברות לחשבון הנהג כדי לבצע פעולה זו.',
+      error_code: 'MISSING_DRIVER_SESSION',
+    });
+  }
+  return sendToBackend<T>(action, payload, { token, timeoutMs: 20000 });
+};
+
 /**
  * Driver-specific API service
  */
@@ -91,9 +103,20 @@ export const driverApi = {
    * Mark a ride as explicitly completed or reported paid
    */
   completeRide: (orderId: string, phone: string): Promise<ApiResponse<any>> => {
-    const token = getDriverToken();
-    return sendToBackend('completeOrder', { orderId, phone }, { token });
+    return sendDriverRequest('completeOrder', { orderId, phone });
   },
+
+  getPaymentInfo: (orderId: string, phone: string): Promise<ApiResponse<any>> =>
+    sendDriverRequest('getPaymentInfo', { orderId, phone }),
+
+  getOrderDetails: (orderId: string, phone: string): Promise<ApiResponse<any>> =>
+    sendDriverRequest('getOrderDetails', { orderId, phone }),
+
+  updateOrder: (payload: Record<string, unknown>): Promise<ApiResponse<any>> =>
+    sendDriverRequest('updateOrder', payload),
+
+  markPaymentCompleted: (orderId: string, phone: string): Promise<ApiResponse<any>> =>
+    sendDriverRequest('markPaymentCompleted', { orderId, phone }),
 
   /**
    * Get monthly earnings report

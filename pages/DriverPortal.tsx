@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getDriverPortalData, getAvailableRides, sendToBackend, acceptRideByPhone, updateDriverProfile, driverApi } from '../services/driverApi';
 import { Toast } from '../components/Toast';
 import { DriverPortalData, Order, Driver } from '../types';
+import { DriverStatePanel } from '../components/DriverStatePanel';
 import { DynamicIslandAlert, AlertData } from '../components/DynamicIslandAlert';
 import { PredictiveHeatmap } from '../components/PredictiveHeatmap';
 import { DriverMap } from '../components/DriverMap';
@@ -646,18 +647,19 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
             </div>
 
             {pendingRides.length === 0 ? (
-                <div className="text-center p-12 bg-white rounded-2xl border border-dashed border-slate-200 shadow-xs mt-4">
-                    {queueFetchFailed && (
-                        <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-bold">
-                            ⚠️ לא ניתן כרגע לטעון נסיעות זמינות. ננסה שוב בקרוב.
-                        </div>
-                    )}
-                    <div className="w-16 h-16 rounded-full bg-slate-50 flex items-center justify-center mx-auto mb-4 border border-slate-100">
-                        <Clock size={32} className="text-slate-400" />
+                <DriverStatePanel
+                    icon={queueFetchFailed ? AlertCircle : Clock}
+                    title={queueFetchFailed ? 'לא הצלחנו לטעון נסיעות' : 'אין נסיעות זמינות כרגע'}
+                    tone={queueFetchFailed ? 'warning' : 'info'}
+                    className="mt-4 border-dashed shadow-none"
+                    description={<p>{queueFetchFailed
+                      ? 'בדוק את החיבור לרשת. ננסה לטעון שוב בקרוב.'
+                      : 'נסיעות חדשות יופיעו כאן אוטומטית כשיהיו זמינות באזור שלך.'}</p>}
+                >
+                    <div className="driver-state-callout driver-state-callout-info">
+                        <Zap size={17} /> אפשר להישאר במצב מקוון; נעדכן את הרשימה כשיגיעו הצעות.
                     </div>
-                    <p className="font-bold text-base text-slate-800">אין נסיעות ממתינות</p>
-                    <p className="text-xs mt-1 text-slate-500 font-medium">נסיעות חדשות יופיעו כאן אוטומטית</p>
-                </div>
+                </DriverStatePanel>
             ) : (
               <div className="grid grid-cols-1 gap-4">
                 {pendingRides.map(ride => (

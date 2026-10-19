@@ -173,6 +173,7 @@ export interface SendOptions {
   raw?: boolean;
   token?: string;
   isRetry?: boolean;
+  timeoutMs?: number;
 }
 
 const IDEMPOTENT_ACTIONS = new Set([
@@ -231,12 +232,19 @@ export const sendToBackend = async <T>(
     if (!url) return { ok: false, error: 'כתובת השרת לא הוגדרה.' };
 
     const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
-      Promise.race([
-        promise,
-        new Promise<T>((_, reject) =>
-          setTimeout(() => reject(new Error('TIMEOUT')), ms)
-        ) as Promise<T>,
-      ]);
+      new Promise<T>((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('TIMEOUT')), ms);
+        promise.then(
+          value => {
+            clearTimeout(timeout);
+            resolve(value);
+          },
+          error => {
+            clearTimeout(timeout);
+            reject(error);
+          }
+        );
+      });
 
     const requestPayload = { ...payload };
     const idempotencyKey = ensureIdempotencyKey(action, payload);
@@ -256,7 +264,7 @@ export const sendToBackend = async <T>(
           authToken: token,
         }),
       }),
-      45000
+      typeof options === 'object' && options.timeoutMs ? options.timeoutMs : 45000
     );
 
     if (!response.ok) {
@@ -271,7 +279,9 @@ export const sendToBackend = async <T>(
       const result = isRaw ? data : normalizeResponseKeys(data);
 
       const isRetry = typeof options === 'object' && !!options.isRetry;
-      if (!result.ok && result.error && String(result.error).toLowerCase().includes('unauthorized') && !isRetry) {
+      const adminToken = localStorage.getItem('taxi_auth_token');
+      const canRefreshAdminToken = !providedToken || providedToken === adminToken;
+      if (!result.ok && result.error && String(result.error).toLowerCase().includes('unauthorized') && !isRetry && canRefreshAdminToken) {
         if (_refreshPromise) {
           const newToken = await _refreshPromise;
           if (newToken) {
@@ -279,7 +289,6 @@ export const sendToBackend = async <T>(
             return sendToBackend<T>(action, payload, nextOpts);
           }
         } else {
-          const adminToken = localStorage.getItem('taxi_auth_token');
           if (adminToken) {
             _refreshPromise = (async () => {
               try {
