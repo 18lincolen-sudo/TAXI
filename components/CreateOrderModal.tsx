@@ -112,7 +112,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
             });
 
             if (res.ok && res.data && res.data.price) {
-                setValue('price', res.data.price);
+                setValue('price', res.data.price, { shouldDirty: true, shouldValidate: true });
                 setToast({
                     message: res.data.fallbackWarning || `המחיר המחושב הוא ₪${res.data.price}`,
                     type: res.data.fallbackWarning ? 'warning' : 'success'
@@ -349,6 +349,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                             <div className="flex items-center gap-3">
                                 <input
                                     {...register('price', { valueAsNumber: true })}
+                                    value={watch('price') || ''}
                                     type="number"
                                     min="0"
                                     className="flex-1 min-w-0 bg-white border border-indigo-200 rounded-xl px-4 py-3 text-slate-900 font-black text-2xl outline-none focus:ring-2 focus:ring-indigo-400/40 focus:border-indigo-400 transition-all placeholder:text-slate-300 disabled:opacity-60"

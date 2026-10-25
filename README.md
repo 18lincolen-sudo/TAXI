@@ -342,7 +342,7 @@ npm run dev
 
 המאגר מפיק שלושה תוצרי release נפרדים תחת `dist/passenger`, `dist/driver` ו־`dist/admin`. כל תיקייה היא אתר עצמאי עם `index.html` ו־`assets`, ומיועדת להעלאה ידנית נפרדת ל־Netlify. `npm run build:all` מוחק לפני הבנייה רק את `dist` המיוצר, בונה את שלושת היעדים, ומכשיל את התהליך אם נשאר קובץ בשורש התוצרים.
 
-לפריסת Netlify אוטומטית, `npm run build:netlify` בוחר יעד יחיד דרך `NETLIFY_APP_TARGET` ומפיק את האתר הנבחר ישירות ל־`dist`. יש להגדיר בכל אתר Netlify יעד קבוע: `passenger`, `driver` או `admin`; אין להעלות את שורש המאגר או תיקיית `dist` המעורבת.
+לפריסת Netlify אוטומטית, `npm run build:netlify` בוחר יעד דרך `NETLIFY_APP_TARGET` (`passenger`, `driver` או `admin`). אתר הניהול כולל גם את פורטל הנהג בכתובת `/driver.html`; פורטל הנהג נבנה בנפרד כדי לשמור על עיצובו ועל נתיבי הנכסים שלו. אין להעלות את שורש המאגר או תיקיית `dist` המעורבת.
 
 `netlify.toml` מפרסם את תיקיית `dist`, מגדיר fallback של SPA ל־`index.html`, ומונע החזרת HTML עבור קבצי `/assets/*` חסרים. הכותרות מגבילות מטמון של HTML ושל קובצי שירות, בעוד נכסים חתומים מקבלים מטמון ארוך.
 

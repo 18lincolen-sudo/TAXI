@@ -34,7 +34,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout }) 
       to={to}
       onClick={() => setIsMobileMenuOpen(false)}
       className={({ isActive }) =>
-        `flex min-h-11 items-center gap-3 px-4 py-2 rounded-md transition-colors font-medium text-sm ${isActive
+        `admin-nav-link flex min-h-11 items-center gap-3 px-4 py-2 rounded-md transition-colors font-medium text-sm ${isActive
           ? 'bg-gold-500/10 text-gold-300 border border-gold-500/45'
           : 'text-text-secondary hover:bg-midnight-800 hover:text-text-primary'
         }`
@@ -47,7 +47,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout }) 
 
   const SidebarContent = ({ mobile = false }: { mobile?: boolean }) => (
     <>
-      <div className="p-5 border-b border-white/10">
+      <div className="admin-brand p-5 border-b border-white/10">
         <Link
           to="/dashboard"
           className="flex items-center gap-3"
@@ -110,7 +110,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout }) 
 
       {/* Mobile Header */}
       <div className="md:hidden fixed top-0 w-full z-50 safe-top">
-        <div className="bg-midnight-900/95 backdrop-blur-xl border-b border-white/10 flex items-center justify-between px-4 py-3">
+        <div className="admin-mobile-header bg-midnight-900/95 backdrop-blur-xl border-b border-white/10 flex items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 bg-gold-500 rounded-md flex items-center justify-center text-midnight-950 font-semibold text-sm">
               TX
@@ -152,11 +152,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout }) 
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto min-h-screen pt-16 md:pt-0 safe-bottom">
-        <header className="hidden md:flex h-16 sticky top-0 z-30 items-center justify-between px-6 lg:px-8 border-b border-white/10 bg-midnight-950/95 backdrop-blur">
-          <h1 className="text-base font-semibold text-text-primary">{pageTitle}</h1>
-          <span className="text-sm text-text-muted">מנהל מערכת</span>
+        <header className="admin-top-header hidden md:flex h-16 sticky top-0 z-30 items-center justify-between px-6 lg:px-8 border-b border-white/10 bg-midnight-950/95 backdrop-blur">
+          <div>
+            <p className="text-xs font-medium text-slate-500">TAXIPRO / מערכת ניהול</p>
+            <h1 className="text-base font-bold text-text-primary">{pageTitle}</h1>
+          </div>
+          <span className="admin-user-chip inline-flex items-center gap-2 text-sm text-text-muted">
+            <span className="admin-user-avatar">מ</span>
+            מנהל מערכת
+          </span>
         </header>
-        <div className="container-responsive py-6 md:py-8">
+        <div className="admin-content container-responsive py-6 md:py-8">
           {children}
         </div>
       </main>

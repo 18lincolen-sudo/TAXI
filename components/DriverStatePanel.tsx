@@ -31,6 +31,7 @@ export const DriverStatePanel: React.FC<DriverStatePanelProps> = ({
             transition={{ duration: reduceMotion ? 0 : 0.22, ease: 'easeOut' }}
             role={tone === 'danger' ? 'alert' : 'status'}
             aria-live={tone === 'danger' ? 'assertive' : 'polite'}
+            aria-busy={tone === 'loading'}
         >
             <motion.span
                 className="driver-state-icon-wrap"

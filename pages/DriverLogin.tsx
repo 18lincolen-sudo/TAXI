@@ -159,18 +159,37 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
   };
 
   return (
-    <div className="driver-auth-shell min-h-screen flex items-center justify-center bg-slate-100 p-4 font-heebo">
-      <div className="driver-auth-card bg-white w-full max-w-md p-8 rounded-2xl shadow-xl border border-slate-200 relative">
-        <Link to="/" className="absolute top-6 left-6 text-gray-400 hover:text-slate-900 transition">
-          <ArrowRight />
+    <div className="driver-auth-shell min-h-screen flex items-center justify-center bg-slate-100 p-4 sm:p-6 font-heebo">
+      <div className="driver-auth-card bg-white w-full max-w-5xl rounded-2xl shadow-xl border border-slate-200 relative overflow-hidden">
+        <div className="driver-auth-brand-panel hidden md:flex flex-col justify-between p-10 lg:p-12">
+          <div className="flex items-center gap-3">
+            <div className="driver-brand-mark w-12 h-12 rounded-2xl flex items-center justify-center">
+              <Car className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="font-black tracking-[0.16em]">TAXIPRO</p>
+              <p className="text-xs opacity-70">פורטל נהגים</p>
+            </div>
+          </div>
+          <div>
+            <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] opacity-70">הדרך שלך מתחילה כאן</p>
+            <h1 className="max-w-sm text-4xl font-black leading-tight lg:text-5xl">כל הנסיעות.<br />במקום אחד.</h1>
+            <p className="mt-5 max-w-sm text-sm leading-7 opacity-75">התחבר כדי לנהל נסיעות, לבדוק הכנסות ולהישאר מעודכן בזמן אמת.</p>
+          </div>
+          <p className="text-xs opacity-60">מערכת נהגים מאובטחת · TAXIPRO</p>
+        </div>
+
+        <div className="driver-auth-form-panel p-6 sm:p-10 lg:p-12">
+        <Link to="/" className="driver-auth-back absolute top-6 left-6 text-gray-400 hover:text-slate-900 transition" aria-label="חזרה">
+          <ArrowRight size={20} />
         </Link>
 
-        <div className="text-center mb-8">
-           <div className="driver-brand-mark w-14 h-14 bg-gold-500/10 rounded-lg flex items-center justify-center mx-auto mb-4">
+        <div className="text-center mb-8 md:text-right">
+           <div className="driver-brand-mark w-14 h-14 bg-gold-500/10 rounded-2xl flex items-center justify-center mx-auto mb-4 md:hidden">
             <Car className="text-gold-300 w-7 h-7" />
           </div>
-          <h1 className="text-3xl font-bold text-slate-900">פורטל נהגים</h1>
-          <p className="text-slate-500 mt-2 text-sm">הזדהות מאובטחת באמצעות וואטסאפ או גוגל</p>
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900">ברוכים השבים</h1>
+          <p className="text-slate-500 mt-2 text-sm">התחברות מאובטחת לפורטל הנהגים</p>
           {!isApiReady && isApiReady !== null && (
             <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-amber-800 text-xs text-right">
               <AlertCircle size={16} className="shrink-0" />
@@ -185,7 +204,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">טלפון נייד</label>
                 <div className="relative">
-                  <Phone className="absolute left-3 top-3 text-slate-400 w-5 h-5" />
+                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
                   <input
                     type="tel"
                     name="phone"
@@ -193,7 +212,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
                     inputMode="tel"
                     autoComplete="tel"
                     required
-                    className="w-full h-11 pl-10 pr-3 text-left border border-white/10 rounded-md focus:ring-2 focus:ring-gold-500/20 focus:border-gold-500 outline-none transition-colors"
+                    className="w-full h-12 pl-11 pr-4 text-left border border-slate-200 rounded-xl bg-white focus:ring-4 focus:ring-gold-500/15 focus:border-gold-500 outline-none transition-colors"
                     placeholder="050-1234567"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
@@ -206,7 +225,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
               <button
                 type="submit"
                 disabled={isLoading || !phone}
-                className="w-full min-h-11 bg-gold-500 text-midnight-950 font-semibold py-2.5 rounded-md hover:bg-gold-400 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full min-h-12 bg-gold-500 text-midnight-950 font-bold py-3 rounded-xl hover:bg-gold-400 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {isLoading ? <Loader2 className="animate-spin" /> : 'שלח קוד אימות בוואטסאפ'}
               </button>
@@ -229,7 +248,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
                 autoComplete="one-time-code"
                 required
                 maxLength={6}
-                className="w-full px-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition text-center text-2xl tracking-widest text-black"
+                className="w-full px-3 py-3 border border-slate-200 bg-white rounded-xl focus:ring-4 focus:ring-gold-500/15 focus:border-gold-500 outline-none transition text-center text-2xl tracking-widest text-slate-900"
                 placeholder="123456"
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
@@ -241,7 +260,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
             <button
               type="submit"
               disabled={isLoading || otp.length !== 6}
-              className="w-full bg-brand-yellow text-slate-900 font-bold py-3 rounded-lg hover:bg-yellow-500 transition shadow-md flex items-center justify-center gap-2 disabled:bg-slate-400"
+              className="w-full bg-gold-500 text-slate-950 font-bold py-3 rounded-xl hover:bg-gold-400 transition flex items-center justify-center gap-2 disabled:bg-slate-400"
             >
               {isLoading ? <Loader2 className="animate-spin" /> : 'אמת והתחבר'}
             </button>
@@ -256,7 +275,8 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
         )}
 
         <div className="mt-8 text-center text-xs">
-          <p className="text-gray-400">לא רשום? <Link to="/register-driver" className="font-bold text-blue-600 hover:underline">לחץ כאן להרשמה מהירה</Link></p>
+          <p className="text-gray-400">לא רשום? <Link to="/register-driver" className="font-bold text-amber-700 hover:underline">לחץ כאן להרשמה מהירה</Link></p>
+        </div>
         </div>
       </div>
     </div>

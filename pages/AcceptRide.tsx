@@ -10,21 +10,7 @@ import { DriverIdentityForm } from '../components/accept-ride/DriverIdentityForm
 import { AcceptRideSuccess } from '../components/accept-ride/AcceptRideSuccess';
 import { AcceptRideError } from '../components/accept-ride/AcceptRideError';
 import { AcceptRideNotRegistered } from '../components/accept-ride/AcceptRideNotRegistered';
-
-const OfferSkeleton = () => (
-  <div className="space-y-4">
-    <div className="h-36 sm:h-40 rounded-xl bg-slate-600 animate-pulse" />
-    <div className="flex items-start gap-4">
-      <div className="flex-1 space-y-2">
-        <div className="h-4 w-1/2 bg-slate-600 animate-pulse mb-1" />
-        <div className="h-4 w-3/4 bg-slate-600 animate-pulse" />
-      </div>
-      <div className="flex-shrink-0">
-        <div className="h-6 w-1/3 bg-slate-600 animate-pulse" />
-      </div>
-    </div>
-  </div>
-);
+import { DriverStatePanel } from '../components/DriverStatePanel';
 
 export const AcceptRide: React.FC = () => {
     const [searchParams] = useSearchParams();
@@ -301,22 +287,30 @@ export const AcceptRide: React.FC = () => {
 
     if (status === 'identifying') {
         return (
-            <div className="min-h-screen bg-surface flex flex-col items-center justify-center p-4 text-slate-900" dir="rtl">
-                <OfferSkeleton />
-                <p className="font-bold text-lg text-slate-700 animate-pulse">
-                    מזהה משתמש...
-                </p>
+            <div className="driver-state-page" dir="rtl">
+                <DriverStatePanel
+                    icon={ShieldCheck}
+                    title="מכינים את הצעת הנסיעה"
+                    tone="loading"
+                    description={<p>מזהים את הנהג וטוענים את פרטי ההזמנה באופן מאובטח.</p>}
+                >
+                    <p className="driver-state-progress"><Loader2 size={18} /> מאמתים את פרטי הנהג…</p>
+                </DriverStatePanel>
             </div>
         );
     }
 
     if (status === 'submitting') {
         return (
-            <div className="min-h-screen bg-surface flex flex-col items-center justify-center p-4 text-slate-900" dir="rtl">
-                <OfferSkeleton />
-                <p className="font-bold text-lg text-slate-700 animate-pulse">
-                    מאשר נסיעה מול המערכת...
-                </p>
+            <div className="driver-state-page" dir="rtl">
+                <DriverStatePanel
+                    icon={Loader2}
+                    title="מאשרים את הנסיעה"
+                    tone="loading"
+                    description={<p>השיוך נרשם מול התחנה. נשמור אותך במסך הזה עד שנקבל תשובה סופית.</p>}
+                >
+                    <p className="driver-state-progress"><Loader2 size={18} /> מסנכרנים את ההזמנה…</p>
+                </DriverStatePanel>
             </div>
         );
     }
@@ -324,18 +318,22 @@ export const AcceptRide: React.FC = () => {
     if (status === 'consent_required') {
         if (offerLoadState === 'loading') {
             return (
-                <div className="min-h-screen bg-surface flex flex-col items-center justify-center p-4 text-slate-900" dir="rtl">
-                    <OfferSkeleton />
-                    <p className="font-bold text-lg text-slate-700 animate-pulse">
-                        טוען פרטי הנסיעה...
-                    </p>
+                <div className="driver-state-page" dir="rtl">
+                    <DriverStatePanel
+                        icon={ShieldCheck}
+                        title="טוענים את פרטי הנסיעה"
+                        tone="loading"
+                        description={<p>עוד רגע, אנחנו מביאים את המסלול וההנחיות לפני האישור.</p>}
+                    >
+                        <p className="driver-state-progress"><Loader2 size={18} /> טוענים נתונים…</p>
+                    </DriverStatePanel>
                 </div>
             );
         }
     }
 
     return (
-        <div className="min-h-screen bg-surface flex items-start sm:items-center justify-center p-2 sm:p-4 font-sans text-slate-900" dir="rtl">
+        <div className="driver-accept-shell min-h-screen bg-surface flex items-start sm:items-center justify-center p-2 sm:p-4 font-sans text-slate-900" dir="rtl">
             <div className="dashboard-panel p-4 sm:p-8 rounded-2xl sm:rounded-3xl w-full max-w-md shadow-2xl relative overflow-hidden border border-slate-100 mt-2 sm:mt-0">
 
                 {/* Header / Brand */}

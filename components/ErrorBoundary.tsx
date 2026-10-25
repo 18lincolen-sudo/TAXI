@@ -34,9 +34,9 @@ export class ErrorBoundary extends Component<Props, State> {
     public render() {
         if (this.state.hasError) {
             return this.props.fallback || (
-                <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-                    <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 text-center border border-red-100">
-                        <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                <div className="driver-error-shell min-h-screen bg-gray-50 flex items-center justify-center p-4" dir="rtl">
+                    <div className="driver-error-card max-w-md w-full bg-white rounded-2xl shadow-xl p-8 text-center border border-red-100">
+                        <div className="driver-error-icon w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6">
                             <AlertTriangle className="w-10 h-10 text-red-600" />
                         </div>
 

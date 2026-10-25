@@ -96,12 +96,12 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
   };
 
   return (
-    <div className="admin-login min-h-screen flex items-center justify-center bg-midnight-950 p-4 relative overflow-hidden font-sans" dir="rtl">
+    <div className="admin-login min-h-screen flex items-center justify-center bg-midnight-950 p-4 sm:p-6 relative overflow-hidden font-sans" dir="rtl">
       {/* Background Decorative Elements */}
       <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-indigo-500/5 blur-[120px] rounded-full -translate-y-1/2 translate-x-1/2"></div>
       <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-amber-500/5 blur-[120px] rounded-full translate-y-1/2 -translate-x-1/2"></div>
 
-      <div className="bg-midnight-800 w-full max-w-md p-6 sm:p-8 rounded-xl border border-white/10 relative z-10">
+      <div className="admin-login-card bg-midnight-800 w-full max-w-md p-6 sm:p-8 rounded-xl border border-white/10 relative z-10">
         <Link to="/" className="absolute top-6 left-6 min-h-11 min-w-11 flex items-center justify-center text-text-muted hover:text-text-primary transition-colors bg-white/5 rounded-md border border-white/10" aria-label="חזרה">
           <ArrowRight size={20} />
         </Link>
@@ -117,8 +117,8 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
           <Settings size={20} />
         </button>
 
-        <div className="text-center mb-10 pt-4">
-          <div className="w-14 h-14 bg-gold-500/10 border border-gold-500/30 rounded-lg flex items-center justify-center mx-auto mb-5">
+        <div className="admin-login-brand text-center mb-8 pt-5">
+          <div className="w-14 h-14 bg-gold-500/10 border border-gold-500/30 rounded-2xl flex items-center justify-center mx-auto mb-5">
             <Lock className="text-gold-300 w-7 h-7" />
           </div>
           <h1 className="text-[28px] sm:text-[32px] font-bold text-white tracking-tight mb-2">TAXIPRO</h1>
@@ -164,13 +164,14 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
           <div className="space-y-2">
             <label className="text-[13px] font-medium text-slate-300 px-1">מזהה משתמש</label>
             <div className="relative group/input">
-              <Mail className="absolute right-3 top-3 text-slate-500 group-focus-within/input:text-gold-300 transition-colors w-5 h-5" />
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within/input:text-gold-300 transition-colors w-5 h-5 pointer-events-none" />
               <ShakeInput
                 isInvalid={!!error && error.includes('אימייל')}
                 type="email"
                 required
                 autoComplete="email"
-                className="w-full h-11 pr-10 pl-3 bg-midnight-900 border border-white/10 rounded-md text-white text-sm font-medium outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 transition-colors placeholder:text-slate-500"
+                dir="ltr"
+                className="w-full h-12 pl-11 pr-4 bg-midnight-900 border border-white/10 rounded-xl text-white text-left text-sm font-medium outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 transition-colors placeholder:text-slate-500"
                 placeholder="name@taxi-pro.ai"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -181,13 +182,14 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
           <div className="space-y-2">
             <label className="text-[13px] font-medium text-slate-300 px-1">סיסמת אבטחה</label>
             <div className="relative group/input">
-              <Lock className="absolute right-3 top-3 text-slate-500 group-focus-within/input:text-gold-300 transition-colors w-5 h-5" />
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within/input:text-gold-300 transition-colors w-5 h-5 pointer-events-none" />
               <ShakeInput
                 isInvalid={!!error && error.includes('סיסמה')}
                 type="password"
                 required
                 autoComplete="current-password"
-                className="w-full h-11 pr-10 pl-3 bg-midnight-900 border border-white/10 rounded-md text-white text-sm font-medium outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 transition-colors placeholder:text-slate-500 font-mono"
+                dir="ltr"
+                className="w-full h-12 pl-11 pr-4 bg-midnight-900 border border-white/10 rounded-xl text-white text-left text-sm font-medium outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 transition-colors placeholder:text-slate-500 font-mono"
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

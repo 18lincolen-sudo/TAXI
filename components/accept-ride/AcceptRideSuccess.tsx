@@ -22,22 +22,21 @@ export const AcceptRideSuccess: React.FC<AcceptRideSuccessProps> = ({
     const navigate = useNavigate();
     const targetPhone = confirmedPhone || phoneNumber || (tgUser?.phone_number) || '';
 
+    const paymentPath = orderId
+        ? `${DRIVER_ROUTES.payment}?${new URLSearchParams({
+            orderId,
+            ...(targetPhone ? { phone: targetPhone } : {})
+        }).toString()}`
+        : DRIVER_ROUTES.payment;
+
     useEffect(() => {
         if (!orderId) return;
         const timer = window.setTimeout(() => {
             if (targetPhone) localStorage.setItem('driver_phone', targetPhone);
-            const search = `?phone=${encodeURIComponent(targetPhone)}`;
-            if (!localStorage.getItem('taxi_driver_token')) {
-                navigate(DRIVER_ROUTES.login, {
-                    replace: true,
-                    state: { from: { pathname: `/ride/${orderId}`, search } }
-                });
-                return;
-            }
-            navigate(`/ride/${orderId}${search}`, { replace: true });
-        }, 1400);
+            navigate(paymentPath, { replace: true });
+        }, 900);
         return () => window.clearTimeout(timer);
-    }, [navigate, orderId, targetPhone]);
+    }, [navigate, orderId, paymentPath, targetPhone]);
 
     return (
         <DriverStatePanel
@@ -60,7 +59,7 @@ export const AcceptRideSuccess: React.FC<AcceptRideSuccessProps> = ({
 
             <p className="driver-state-progress">
                 <Loader2 size={16} className="animate-spin" />
-                עוברים עכשיו למסך פרטי הנסיעה…
+                עוברים עכשיו למסך התשלום…
             </p>
 
             <button
@@ -68,18 +67,12 @@ export const AcceptRideSuccess: React.FC<AcceptRideSuccessProps> = ({
                     if (targetPhone) {
                         localStorage.setItem('driver_phone', targetPhone);
                     }
-                    if (!localStorage.getItem('taxi_driver_token')) {
-                        navigate(DRIVER_ROUTES.login, {
-                            state: { from: { pathname: `/ride/${orderId}`, search: `?phone=${encodeURIComponent(targetPhone)}` } }
-                        });
-                        return;
-                    }
-                    navigate(`/ride/${orderId}?phone=${encodeURIComponent(targetPhone)}`);
+                    navigate(paymentPath, { replace: true });
                 }}
                 className="driver-state-primary-button"
             >
                 <DollarSign size={20} />
-                תשלום עמלה (לחץ כאן)
+                המשך לתשלום עמלה
             </button>
 
             <button

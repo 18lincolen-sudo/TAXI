@@ -18,7 +18,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
-      VitePWA({
+      ...(process.env.TAXI_DISABLE_PWA === 'true' ? [] : [VitePWA({
         registerType: 'autoUpdate',
         injectRegister: 'auto',
         workbox: {
@@ -67,10 +67,10 @@ export default defineConfig(({ mode }) => {
             }
           ]
         }
-      }),
+      })]),
       {
         name: 'rename-html',
-        enforce: 'post',
+        enforce: 'post' as const,
         generateBundle(_, bundle) {
           const htmlFileName = modeToHtml[mode] || 'index.html';
           if (bundle[htmlFileName]) {

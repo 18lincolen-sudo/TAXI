@@ -175,6 +175,14 @@ export const DriverRegistration: React.FC = () => {
     }
   };
 
+  const goToPayment = () => {
+    if (!orderId) return;
+    const driverPhone = localStorage.getItem('driver_phone') || searchParams.get('phone') || '';
+    const query = new URLSearchParams({ orderId });
+    if (driverPhone) query.set('phone', driverPhone);
+    navigate(`${DRIVER_ROUTES.payment}?${query.toString()}`, { replace: true });
+  };
+
   if (status === 'checking') {
     return (
       <div className="driver-state-page" dir="rtl">
@@ -198,13 +206,13 @@ export const DriverRegistration: React.FC = () => {
           className="max-w-md"
           description={
             <p>{orderId
-              ? 'פרטי הנהג סונכרנו עם ההזמנה. אפשר להמשיך לאזור הנהג ולצפות בפרטי הנסיעה.'
+              ? 'פרטי הנהג סונכרנו עם ההזמנה. אפשר להמשיך עכשיו למסך התשלום ולקבל את פרטי הנסיעה.'
               : 'הפרטים הועברו לאישור מנהל. נעדכן אותך לאחר בדיקת הבקשה.'}</p>
           }
         >
           {orderId ? (
-            <button onClick={() => navigate(DRIVER_ROUTES.portal)} className="driver-state-primary-button">
-              <ArrowRight size={22} /> המשך לאזור הנהג
+            <button onClick={goToPayment} className="driver-state-primary-button">
+              <ArrowRight size={22} /> המשך לתשלום עמלה
             </button>
           ) : (
             <button onClick={handleClose} className="driver-state-secondary-button">
@@ -217,8 +225,8 @@ export const DriverRegistration: React.FC = () => {
   }
 
   return (
-    <div className="driver-registration-shell min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans" dir="rtl">
-      <div className="bg-white rounded-[2rem] shadow-xl p-8 w-full max-w-lg border border-slate-100">
+    <div className="driver-registration-shell min-h-screen flex items-center justify-center p-4 sm:p-6 font-sans" dir="rtl">
+      <div className="driver-registration-card bg-white rounded-[2rem] shadow-xl p-5 sm:p-8 w-full max-w-lg border border-slate-100">
 
         <header className="flex justify-between items-center mb-8">
           <button onClick={closeWebApp} className="p-3 hover:bg-slate-100 rounded-xl transition text-slate-400">
@@ -297,7 +305,7 @@ export const DriverRegistration: React.FC = () => {
                 id="serviceArea"
                 {...register('serviceArea')}
                 aria-invalid={!!errors.serviceArea}
-                className={`w-full pr-12 pl-4 py-4 border ${errors.serviceArea ? 'border-red-500' : 'border-white/10'} rounded-2xl focus:ring-4 focus:ring-[#FACC15]/20 focus:border-[#FACC15]/50 outline-none bg-slate-900 text-white font-black text-lg appearance-none transition-all`}
+                className={`driver-registration-input w-full pr-12 pl-4 py-4 border ${errors.serviceArea ? 'border-red-500' : 'border-slate-200'} rounded-2xl focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 outline-none bg-white text-slate-900 font-bold text-lg appearance-none transition-all`}
               >
                 <option value="" disabled>בחר אזור...</option>
                 {ISRAEL_DISTRICTS.map(d => <option key={d} value={d}>{d}</option>)}
@@ -307,7 +315,7 @@ export const DriverRegistration: React.FC = () => {
           </div>
 
           {/* License & Plate */}
-          <div className="grid grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div className="space-y-2">
               <label htmlFor="licenseNumber" className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mr-1">מס׳ רישיון</label>
               <input
@@ -385,7 +393,7 @@ export const DriverRegistration: React.FC = () => {
             </div>
           )}
 
-          <button type="submit" disabled={isSubmitting} className="driver-state-primary-button mt-6 disabled:opacity-60">
+          <button type="submit" disabled={isSubmitting} className="driver-registration-submit driver-state-primary-button mt-6 disabled:opacity-60">
             {isSubmitting ? <><Loader2 className="animate-spin" size={20} /> שולח בקשה מאובטחת...</> : orderId ? 'הרשם ושייך את הנסיעה' : 'שלח בקשת הצטרפות'}
           </button>
         </form>

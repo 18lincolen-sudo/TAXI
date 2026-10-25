@@ -678,7 +678,7 @@ export const AdminDashboard: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 relative font-sans selection:bg-indigo-500 selection:text-slate-900" dir="rtl">
+    <div className="admin-dashboard-page min-h-screen bg-slate-50 relative font-sans selection:bg-indigo-500 selection:text-slate-900" dir="rtl">
       <div className="mx-auto w-full max-w-[1580px] px-4 sm:px-6 lg:px-8 py-4">
         {/* Firebase Initialization System Error Alert */}
         {firebaseError && (

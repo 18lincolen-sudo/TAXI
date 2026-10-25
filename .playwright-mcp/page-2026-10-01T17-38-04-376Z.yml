@@ -1,5 +1,0 @@
-- generic [active] [ref=f5e1]:
-  - generic:
-    - generic:
-      - button "מעבר למצב כהה" [ref=f5e3] [cursor=pointer]
-      - paragraph [ref=f5e9]: טוען מערכת ניהול...
