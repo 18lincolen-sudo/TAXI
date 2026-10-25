@@ -5,8 +5,7 @@
   "main": "multi-bot.js",
   "scripts": {
     "start": "node multi-bot.js",
-    "dev": "node --watch multi-bot.js",
-    "legacy": "node server.js"
+    "dev": "node --watch multi-bot.js"
   },
   "engines": {
     "node": ">=20"
@@ -24,5 +23,4 @@
     "qrcode-terminal": "^0.12.0"
   }
 }
-
 

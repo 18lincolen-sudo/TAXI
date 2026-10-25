@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,6 +13,14 @@ for (const target of targets) {
   }
   if (!existsSync(resolve(folder, 'assets'))) {
     throw new Error(`Missing release assets: dist/${target}/assets`);
+  }
+  const redirectsFile = resolve(folder, '_redirects');
+  if (!existsSync(redirectsFile) || !/^\s*\/\*\s+\/index\.html\s+200\s*$/m.test(readFileSync(redirectsFile, 'utf8'))) {
+    throw new Error(`Missing Netlify SPA fallback: dist/${target}/_redirects`);
+  }
+  const headersFile = resolve(folder, '_headers');
+  if (!existsSync(headersFile) || !/^\s*\/assets\/\*\s*[\r\n]+\s*Cache-Control:\s*public,\s*max-age=31536000,\s*immutable\s*$/m.test(readFileSync(headersFile, 'utf8'))) {
+    throw new Error(`Missing Netlify asset caching rules: dist/${target}/_headers`);
   }
 }
 

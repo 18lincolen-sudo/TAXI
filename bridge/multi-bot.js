@@ -7,6 +7,7 @@ const {
 const { MongoClient } = require('mongodb');
 const { useMongoDBAuthState } = require('./mongo-auth-state');
 const { clearSessionAuthState } = require('./session-storage');
+const { parseCorsOrigins } = require('./cors-config');
 
 const express = require('express');
 const cors = require('cors');
@@ -53,7 +54,7 @@ const CONFIG = {
     MONGO_URI: MONGO_URI,
     GAS_SCRIPT_URL: process.env.GAS_SCRIPT_URL || '',
     RENDER_URL: process.env.RENDER_URL || '', // URL used for self-pings
-    CORS_ORIGINS: (process.env.CORS_ORIGINS || '*').split(',').map(s => s.trim()),
+    CORS_ORIGINS: parseCorsOrigins(process.env.CORS_ORIGINS),
     MAX_TEXT_LENGTH: 4096,
     RETRY: { ATTEMPTS: 3, BASE_DELAY: 1500 },
     CONCURRENCY_LIMIT: 3

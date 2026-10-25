@@ -19,7 +19,7 @@
     "build:admin": "vite build --mode admin",
     "preview": "vite preview",
     "audit:integration": "node scripts/integration-audit.cjs",
-    "bot": "cd bridge && node bot.js",
+    "bot": "node bridge/multi-bot.js",
     "bridge:multi": "node bridge/multi-bot.js"
   },
   "dependencies": {
