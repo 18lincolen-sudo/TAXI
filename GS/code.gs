@@ -459,6 +459,29 @@ function doOptions(e) {
 
 // Actions defined in GS/Config.gs
 
+function getBridgeProxyHostname(url) {
+  const value = String(url || '').trim();
+  const urlMatch = /^(https?):\/\/([^/?#]+)(?:[/?#]|$)/i.exec(value);
+  if (!urlMatch || urlMatch[2].indexOf('@') !== -1) return '';
+
+  const authorityMatch = /^([a-z0-9.-]+)(?::([0-9]{1,5}))?$/i.exec(urlMatch[2]);
+  if (!authorityMatch) return '';
+  if (authorityMatch[2] && (Number(authorityMatch[2]) < 1 || Number(authorityMatch[2]) > 65535)) return '';
+
+  const hostname = authorityMatch[1].toLowerCase().replace(/\.$/, '');
+  const labels = hostname.split('.');
+  if (hostname.length > 253 || labels.some(label =>
+    !label || label.length > 63 || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label)
+  )) return '';
+
+  return hostname;
+}
+
+function isAllowedBridgeProxyHostname(hostname) {
+  const allowedDomains = ['render.com', 'onrender.com', 'ngrok.io', 'trycloudflare.com', 'localhost'];
+  return allowedDomains.some(domain => hostname === domain || hostname.endsWith('.' + domain));
+}
+
 const ActionHandlers = {
   // Auth
   'loginAdmin': (p, s) => AuthService.loginAdmin(p, SettingsService.getMap(true)),
@@ -496,19 +519,14 @@ const ActionHandlers = {
       const key = Utils.getSecret('BRIDGE_API_KEY') || s['BRIDGE_API_KEY'];
       if (!url) return Utils.json({ ok: false, error: 'No Bridge URL provided' });
       
-      // [FIX A-03] SSRF Protection: Only allow trusted domains
-      try {
-        const parsedUrl = new URL(url);
-        const domain = parsedUrl.hostname.toLowerCase();
-        const ALLOWED_DOMAINS = ['render.com', 'onrender.com', 'ngrok.io', 'trycloudflare.com', 'localhost'];
-        const isAllowed = ALLOWED_DOMAINS.some(d => domain === d || domain.endsWith('.' + d));
-        
-        if (!isAllowed) {
-          Utils.log("SECURITY", "Blocked unauthorized bridge status proxy attempt", { url, domain });
-          return Utils.json({ ok: false, error: 'Domain not authorized for proxy' });
-        }
-      } catch (e) {
+      // Google Apps Script does not provide the standard URL constructor.
+      const domain = getBridgeProxyHostname(url);
+      if (!domain) {
         return Utils.json({ ok: false, error: 'Invalid URL format' });
+      }
+      if (!isAllowedBridgeProxyHostname(domain)) {
+        Utils.log("SECURITY", "Blocked unauthorized bridge status proxy attempt", { url, domain });
+        return Utils.json({ ok: false, error: 'Domain not authorized for proxy' });
       }
 
       const resp = UrlFetchApp.fetch(`${url}/status`, {
@@ -534,10 +552,9 @@ const ActionHandlers = {
       const role = String(p.role || '').trim().toLowerCase();
       const key = Utils.getSecret('BRIDGE_API_KEY') || s['BRIDGE_API_KEY'];
       if (!url || !['dispatcher', 'driver', 'passenger'].includes(role)) return Utils.error('Bridge URL and valid role are required', 400);
-      const parsed = new URL(url);
-      const domain = parsed.hostname.toLowerCase();
-      const allowed = ['render.com', 'onrender.com', 'ngrok.io', 'trycloudflare.com', 'localhost'].some(d => domain === d || domain.endsWith('.' + d));
-      if (!allowed) return Utils.error('Domain not authorized for proxy', 403);
+      const domain = getBridgeProxyHostname(url);
+      if (!domain) return Utils.error('Invalid URL format', 400);
+      if (!isAllowedBridgeProxyHostname(domain)) return Utils.error('Domain not authorized for proxy', 403);
       const resp = UrlFetchApp.fetch(`${url}/reset-session`, {
         method: 'post', contentType: 'application/json', payload: JSON.stringify({ role }),
         headers: { 'x-api-key': key }, muteHttpExceptions: true, timeout: 10000
@@ -1793,4 +1810,3 @@ function debugGoogleMapsKey() {
         service: settingsValue || 'NOT FOUND'
     };
 }
-

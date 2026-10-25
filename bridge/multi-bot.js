@@ -6,6 +6,7 @@ const {
 } = require('@whiskeysockets/baileys');
 const { MongoClient } = require('mongodb');
 const { useMongoDBAuthState } = require('./mongo-auth-state');
+const { clearSessionAuthState } = require('./session-storage');
 
 const express = require('express');
 const cors = require('cors');
@@ -67,6 +68,7 @@ const ROLES = {
 
 const sessions = {};
 const sessionStates = {};
+const resettingRoles = new Set();
 const logger = PINO({ level: 'silent' });
 
 let mongoClient = null;
@@ -149,7 +151,10 @@ async function initializeSession(role) {
         keepAliveIntervalMs: 25_000
     });
 
-    sock.ev.on('creds.update', saveCreds);
+    sessions[role] = sock;
+    sock.ev.on('creds.update', () => {
+        if (sessions[role] === sock) return saveCreds();
+    });
 
     // ============================================
     // INCOMING MESSAGES → Forward to GAS
@@ -220,6 +225,7 @@ async function initializeSession(role) {
 
 
     sock.ev.on('connection.update', async (update) => {
+        if (sessions[role] !== sock) return;
         const { connection, lastDisconnect, qr } = update;
 
         if (qr) {
@@ -257,20 +263,25 @@ async function initializeSession(role) {
 
             if (shouldReconnect) {
                 console.log(`🔄 [${role}] Reconnecting in 5s...`);
-                setTimeout(() => initializeSession(role), 5000);
+                setTimeout(() => {
+                    if (sessions[role] === sock) initializeSession(role);
+                }, 5000);
             } else {
                 // Logged out — מחיקת session פגום ואתחול מחדש עם QR
                 console.log(`💣 [${role}] Logged out. Clearing session and restarting for re-scan...`);
-                const authPath = getAuthDir(role);
                 try {
-                    if (fs.existsSync(authPath)) {
-                        fs.rmSync(authPath, { recursive: true, force: true });
-                        console.log(`🧹 [${role}] Session cleared from ${authPath}`);
-                    }
+                    const db = CONFIG.MONGO_URI ? await getMongoDb() : null;
+                    const result = await clearSessionAuthState(role, SESSION_DIR, db);
+                    console.log(`[${role}] Session auth cleared from ${result.storage}`);
                 } catch (e) {
-                    console.error(`[${role}] Failed to clear session:`, e.message);
+                    console.error(`[${role}] Failed to clear session auth:`, e.message);
+                    return;
                 }
-                setTimeout(() => initializeSession(role), 2000);
+                if (sessions[role] === sock) {
+                    setTimeout(() => {
+                        if (sessions[role] === sock) initializeSession(role);
+                    }, 2000);
+                }
             }
         } else if (connection === 'open') {
             sessionStates[role].connected = true;
@@ -281,7 +292,6 @@ async function initializeSession(role) {
         }
     });
 
-    sessions[role] = sock;
 }
 
 // ==============================================
@@ -510,21 +520,37 @@ app.get('/status', authMiddleware, (req, res) => {
 
 // Reset session — מחיקת session ספציפי לסריקה מחדש
 // POST /reset-session { "role": "driver" }
-app.post('/reset-session', authMiddleware, (req, res) => {
+app.post('/reset-session', authMiddleware, async (req, res) => {
     const { role } = req.body || {};
     if (!role || !Object.values(ROLES).includes(role)) {
         return res.status(400).json({ success: false, error: `Invalid role. Use: ${Object.values(ROLES).join(', ')}` });
     }
+    if (resettingRoles.has(role)) {
+        return res.status(409).json({ success: false, error: `Session reset already in progress for [${role}]` });
+    }
 
-    const authPath = getAuthDir(role);
+    resettingRoles.add(role);
     try {
-        if (fs.existsSync(authPath)) {
-            fs.rmSync(authPath, { recursive: true, force: true });
+        const oldSocket = sessions[role];
+        sessions[role] = null;
+        if (oldSocket) oldSocket.end(new Error('Session reset requested'));
+        if (sessionStates[role]) {
+            sessionStates[role].connected = false;
+            sessionStates[role].qr = null;
+            sessionStates[role].qrDataUrl = null;
         }
-        // אתחל מחדש
-        setTimeout(() => initializeSession(role), 500);
-        res.json({ success: true, message: `Session for [${role}] cleared. Reconnecting...` });
+        const db = CONFIG.MONGO_URI ? await getMongoDb() : null;
+        const result = await clearSessionAuthState(role, SESSION_DIR, db);
+        console.log(`[${role}] Session auth cleared from ${result.storage}`);
+        setTimeout(() => {
+            initializeSession(role)
+                .catch(err => console.error(`[${role}] Session restart failed:`, err.message))
+                .finally(() => resettingRoles.delete(role));
+        }, 500);
+        res.json({ success: true, message: `Session for [${role}] cleared. Reconnecting...`, storage: result.storage });
     } catch (e) {
+        resettingRoles.delete(role);
+        console.error(`[${role}] Session reset failed:`, e.message);
         res.status(500).json({ success: false, error: e.message });
     }
 });

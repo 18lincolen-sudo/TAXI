@@ -167,6 +167,10 @@ POST /api/reset-session
 }
 ```
 
+The reset clears the selected role's saved auth state from the configured
+storage (MongoDB or the local session directory), closes its current socket,
+and starts a fresh session that can provide a new QR code.
+
 **Logout Session:**
 ```bash
 POST /api/logout
