@@ -41,6 +41,17 @@ test('Apps Script bridge URL validation works without the URL global', () => {
   assert.doesNotMatch(gasSource, /new URL\s*\(/);
 });
 
+test('Apps Script only confirms resets acknowledged by the current bridge version', () => {
+  const sandbox = {};
+  vm.runInNewContext(`${extractFunction(gasSource, 'getBridgeSessionResetError')};`, sandbox);
+  const getResetError = vm.runInNewContext('getBridgeSessionResetError', sandbox);
+
+  assert.equal(getResetError({ success: true, storage: 'mongodb' }), '');
+  assert.equal(getResetError({ success: true, storage: 'filesystem' }), '');
+  assert.match(getResetError({ success: true }), /outdated/);
+  assert.equal(getResetError({ success: false, error: 'Mongo unavailable' }), 'Mongo unavailable');
+});
+
 test('bridge reset clears filesystem auth and initializes a QR-ready session', async () => {
   const sessionDir = await mkdtemp(path.join(os.tmpdir(), 'taxi-bridge-reset-'));
   try {

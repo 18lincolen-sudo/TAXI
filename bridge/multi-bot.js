@@ -111,6 +111,7 @@ async function initializeSession(role) {
         connected: false,
         qr: null,
         qrDataUrl: null,
+        error: null,
         queue: [],
         isProcessing: false
     };
@@ -235,8 +236,14 @@ async function initializeSession(role) {
             // Generate data-url for dashboard
             try {
                 const dataUrl = await qrcode.toDataURL(qr);
-                if (sessionStates[role]) sessionStates[role].qrDataUrl = dataUrl;
-            } catch { /* ignore */ }
+                if (sessionStates[role] && sessions[role] === sock) {
+                    sessionStates[role].qrDataUrl = dataUrl;
+                    sessionStates[role].error = null;
+                }
+            } catch (err) {
+                if (sessionStates[role]) sessionStates[role].error = `QR generation failed: ${err.message}`;
+                console.error(`[${role}] QR generation failed:`, err.message);
+            }
 
             const hebrewNames = {
                 [ROLES.DISPATCHER]: 'ניהול',
@@ -258,6 +265,7 @@ async function initializeSession(role) {
             sessionStates[role].connected = false;
             sessionStates[role].qr = null;
             sessionStates[role].qrDataUrl = null;
+            sessionStates[role].error = null;
 
             console.log(`🔴 [${role}] Connection closed. Status: ${statusCode} | Reconnect: ${shouldReconnect}`);
 
@@ -287,6 +295,7 @@ async function initializeSession(role) {
             sessionStates[role].connected = true;
             sessionStates[role].qr = null;
             sessionStates[role].qrDataUrl = null;
+            sessionStates[role].error = null;
             console.log(`🟢 [${role}] WhatsApp Connected! User: ${sock.user?.id || 'unknown'}`);
             processQueue(role);
         }
@@ -485,6 +494,7 @@ app.get('/status', authMiddleware, (req, res) => {
             connected,
             queueDepth: st.queue?.length || 0,
             waitingForQr: !!st.qr,
+            error: st.error || null,
             qr: st.qrDataUrl || null,
             qrDataUrl: st.qrDataUrl || null,
             hebrewName: hebrewNames[r] || r,
@@ -544,7 +554,10 @@ app.post('/reset-session', authMiddleware, async (req, res) => {
         console.log(`[${role}] Session auth cleared from ${result.storage}`);
         setTimeout(() => {
             initializeSession(role)
-                .catch(err => console.error(`[${role}] Session restart failed:`, err.message))
+                .catch(err => {
+                    if (sessionStates[role]) sessionStates[role].error = `Session restart failed: ${err.message}`;
+                    console.error(`[${role}] Session restart failed:`, err.message);
+                })
                 .finally(() => resettingRoles.delete(role));
         }, 500);
         res.json({ success: true, message: `Session for [${role}] cleared. Reconnecting...`, storage: result.storage });

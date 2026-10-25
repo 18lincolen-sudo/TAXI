@@ -482,6 +482,16 @@ function isAllowedBridgeProxyHostname(hostname) {
   return allowedDomains.some(domain => hostname === domain || hostname.endsWith('.' + domain));
 }
 
+function getBridgeSessionResetError(body) {
+  if (!body || body.success !== true) {
+    return body && body.error ? String(body.error) : 'Bridge did not confirm the session reset';
+  }
+  if (body.storage !== 'mongodb' && body.storage !== 'filesystem') {
+    return 'Bridge server is outdated. Deploy the latest bridge version to enable session reset.';
+  }
+  return '';
+}
+
 const ActionHandlers = {
   // Auth
   'loginAdmin': (p, s) => AuthService.loginAdmin(p, SettingsService.getMap(true)),
@@ -560,7 +570,13 @@ const ActionHandlers = {
         headers: { 'x-api-key': key }, muteHttpExceptions: true, timeout: 10000
       });
       const body = JSON.parse(resp.getContentText() || '{}');
-      return Utils.json({ ok: resp.getResponseCode() >= 200 && resp.getResponseCode() < 300, data: body, status_code: resp.getResponseCode() });
+      const statusCode = resp.getResponseCode();
+      if (statusCode < 200 || statusCode >= 300) {
+        return Utils.error(body.error || `Bridge reset failed (HTTP ${statusCode})`, 502);
+      }
+      const resetError = getBridgeSessionResetError(body);
+      if (resetError) return Utils.error(resetError, 502);
+      return Utils.json({ ok: true, data: body, status_code: statusCode });
     } catch (e) { return Utils.error('Bridge session reset failed: ' + e.toString(), 502); }
   },
 

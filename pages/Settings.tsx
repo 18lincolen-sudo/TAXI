@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { getSystemSettings, saveSettings, getSystemHealth, sendToBackend, setTelegramWebhook, deleteTelegramWebhook, resetBridgeSession } from '../services/adminApi';
+import { getSystemSettings, saveSettings, getSystemHealth, sendToBackend, setTelegramWebhook, deleteTelegramWebhook, resetBridgeSession, getBridgeStatus } from '../services/adminApi';
 import { initializeApiUrl, getBothBridgeStatuses, DEFAULT_RENDER_URL } from '../services/api';
 import { Toast } from '../components/Toast';
 import { Save, ArrowLeft, Loader2, CheckCircle, Plus, Trash2, Zap, AlertTriangle, Power, Send, Check } from 'lucide-react';
@@ -19,6 +19,7 @@ export const Settings: React.FC = () => {
   const [localStatus, setLocalStatus] = useState<BridgeStatus | null>(null);
   const [renderStatus, setRenderStatus] = useState<BridgeStatus | null>(null);
   const [isCheckingBridge, setIsCheckingBridge] = useState(false);
+  const [resettingRole, setResettingRole] = useState<'dispatcher' | 'driver' | 'passenger' | null>(null);
 
 
   // New Setting State
@@ -224,21 +225,85 @@ export const Settings: React.FC = () => {
   };
 
   const handleResetWhatsAppSession = async (role: 'dispatcher' | 'driver' | 'passenger') => {
-    const bridgeUrl = settings['BRIDGE_MODE'] === 'LOCAL'
-      ? (settings['WHATSAPP_BRIDGE_URL'] || settings['WHATSAPP_RENDER_URL'])
-      : (settings['WHATSAPP_RENDER_URL'] || settings['WHATSAPP_BRIDGE_URL']);
+    const mode = settings['BRIDGE_MODE'] || 'AUTO';
+    const localUrl = settings['WHATSAPP_BRIDGE_URL'];
+    const renderUrl = settings['WHATSAPP_RENDER_URL'];
+    const bridgeUrl = mode === 'LOCAL'
+      ? (localUrl || renderUrl)
+      : (renderUrl || localUrl);
+    const targetIsRender = mode === 'LOCAL' ? !localUrl && !!renderUrl : !!renderUrl;
     if (!bridgeUrl) {
       setToast({ message: 'לא הוגדר URL לגשר WhatsApp', type: 'error' });
       return;
     }
     setToast({ message: `מכין QR חדש עבור ${role === 'dispatcher' ? 'מערכת' : role === 'driver' ? 'נהג' : 'נוסע'}...`, type: 'info' });
-    const res = await resetBridgeSession(bridgeUrl, role);
-    if (!res.ok) {
-      setToast({ message: res.error || 'איפוס החשבון נכשל', type: 'error' });
-      return;
+    setResettingRole(role);
+    try {
+      const res = await resetBridgeSession(bridgeUrl, role);
+      if (!res.ok) {
+        setToast({ message: res.error || 'איפוס החשבון נכשל', type: 'error' });
+        return;
+      }
+
+      setToast({ message: 'האיפוס אושר. ממתין ל־QR מה־bridge...', type: 'info' });
+      const deadline = Date.now() + 60_000;
+      let lastError = '';
+      while (Date.now() < deadline) {
+        const statusPromise = getBridgeStatus(bridgeUrl);
+        let statusTimeoutId: number | undefined;
+        const statusTimeout = new Promise<never>((_, reject) => {
+          statusTimeoutId = window.setTimeout(() => reject(new Error('Bridge status check timed out')), 8000);
+        });
+        let statusResult;
+        try {
+          statusResult = await Promise.race([statusPromise, statusTimeout]);
+        } catch (error: any) {
+          lastError = error?.message || 'Bridge status check failed';
+          await new Promise(resolve => window.setTimeout(resolve, 2000));
+          continue;
+        } finally {
+          if (statusTimeoutId !== undefined) window.clearTimeout(statusTimeoutId);
+        }
+
+        if (!statusResult.ok || !statusResult.data) {
+          lastError = statusResult.error || 'Bridge status is unavailable';
+          await new Promise(resolve => window.setTimeout(resolve, 2000));
+          continue;
+        }
+
+        const data = statusResult.data;
+        const sessions = data.userData?.roles || data.user_data?.roles || {};
+        const roleStatus = sessions[role];
+        const nextStatus = {
+          connected: !!data.connected,
+          qr: undefined,
+          sessions
+        };
+        if (targetIsRender) setRenderStatus(nextStatus);
+        else setLocalStatus(nextStatus);
+
+        if (roleStatus?.connected) {
+          setToast({ message: 'החשבון התחבר בהצלחה. אין צורך לסרוק QR.', type: 'success' });
+          return;
+        }
+        if (roleStatus?.qrDataUrl || roleStatus?.qr) {
+          setToast({ message: 'ה־QR מוכן. סרקו אותו כעת מהטלפון.', type: 'success' });
+          return;
+        }
+        lastError = roleStatus?.error || '';
+        await new Promise(resolve => window.setTimeout(resolve, 2000));
+      }
+
+      setToast({
+        message: lastError
+          ? `ה־bridge לא הצליח להכין QR: ${lastError}`
+          : 'השרת אישר את האיפוס אך לא יצר QR בתוך 60 שניות. בדוק את לוגי ה־bridge ופריסת השרת.',
+        type: 'error'
+      });
+    } finally {
+      setResettingRole(null);
+      checkBridgeConnection(undefined, true);
     }
-    setToast({ message: 'החשבון אופס. ה־QR יופיע לאחר שהשרת ייצור אותו.', type: 'success' });
-    window.setTimeout(() => checkBridgeConnection(undefined, true), 1500);
   };
 
 
@@ -450,7 +515,13 @@ export const Settings: React.FC = () => {
                   ['driver', 'נהג'],
                   ['passenger', 'נוסע']
                 ] as const).map(([role, label]) => {
-                  const session = renderStatus?.sessions?.[role] || localStatus?.sessions?.[role];
+                  const mode = settings['BRIDGE_MODE'] || 'AUTO';
+                  const useRenderSession = mode === 'LOCAL'
+                    ? !settings['WHATSAPP_BRIDGE_URL'] && !!settings['WHATSAPP_RENDER_URL']
+                    : !!settings['WHATSAPP_RENDER_URL'];
+                  const session = useRenderSession
+                    ? renderStatus?.sessions?.[role] || localStatus?.sessions?.[role]
+                    : localStatus?.sessions?.[role] || renderStatus?.sessions?.[role];
                   const qr = session?.qrDataUrl || session?.qr;
                   return (
                     <div key={role} className={`rounded-2xl border p-3 ${session?.connected ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
@@ -459,8 +530,8 @@ export const Settings: React.FC = () => {
                         <span className={`text-[10px] font-bold ${session?.connected ? 'text-green-700' : 'text-red-700'}`}>{session?.connected ? 'מחובר' : 'מנותק'}</span>
                       </div>
                       {!session?.connected && qr && <img src={qr} className="w-28 h-28 mx-auto bg-white rounded-xl p-1" alt={`QR ${label}`} />}
-                      {!session?.connected && !qr && <div className="h-28 flex items-center justify-center text-[10px] text-red-600 text-center">ממתין ל־QR מהשרת</div>}
-                      <button onClick={() => handleResetWhatsAppSession(role)} className="w-full mt-2 px-2 py-1.5 rounded-xl bg-white border border-slate-200 text-[10px] font-black text-slate-700 hover:bg-slate-100">{session?.connected ? 'החלף חשבון' : 'צור QR חדש'}</button>
+                      {!session?.connected && !qr && <div className="h-28 flex flex-col items-center justify-center gap-1 text-[10px] text-red-600 text-center">{resettingRole === role ? <><Loader2 size={14} className="animate-spin" />ממתין ל־QR מהשרת...</> : session?.error || 'ממתין ל־QR מהשרת'}</div>}
+                      <button disabled={resettingRole !== null} onClick={() => handleResetWhatsAppSession(role)} className="w-full mt-2 px-2 py-1.5 rounded-xl bg-white border border-slate-200 text-[10px] font-black text-slate-700 hover:bg-slate-100 disabled:opacity-50">{resettingRole === role ? 'מכין QR...' : session?.connected ? 'החלף חשבון' : 'צור QR חדש'}</button>
                     </div>
                   );
                 })}
