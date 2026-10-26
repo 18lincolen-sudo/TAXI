@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { clearSessionAuthState } = require('../bridge/session-storage.js');
 const { parseCorsOrigins } = require('../bridge/cors-config.js');
-const gasSource = await readFile(new URL('../GS/code.gs', import.meta.url), 'utf8');
+const gasSource = await readFile(new URL('../GS/integrations/BridgeActionHelpers.gs', import.meta.url), 'utf8');
 const bridgeSource = await readFile(new URL('../bridge/multi-bot.js', import.meta.url), 'utf8');
 
 test('bridge CORS configuration handles wildcard and explicit origins', () => {

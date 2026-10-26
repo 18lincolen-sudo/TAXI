@@ -14,16 +14,16 @@ interface CheckboxProps {
 
 const colorClasses = {
   emerald: {
-    bg: 'bg-emerald-500',
-    border: 'border-emerald-500',
-    unchecked: 'border-emerald-300',
-    checked: 'bg-emerald-500 border-emerald-500 shadow-md shadow-emerald-200'
+    bg: 'bg-emerald-600',
+    border: 'border-emerald-600',
+    unchecked: 'border-slate-500',
+    checked: 'bg-emerald-600 border-emerald-600 shadow-md shadow-emerald-200'
   },
   indigo: {
-    bg: 'bg-indigo-500',
-    border: 'border-indigo-500',
-    unchecked: 'border-indigo-300',
-    checked: 'bg-indigo-500 border-indigo-500 shadow-md shadow-indigo-200'
+    bg: 'bg-indigo-600',
+    border: 'border-indigo-600',
+    unchecked: 'border-slate-500',
+    checked: 'bg-indigo-600 border-indigo-600 shadow-md shadow-indigo-200'
   },
   blue: {
     bg: 'bg-blue-500',
@@ -109,7 +109,7 @@ export const Checkbox: React.FC<CheckboxProps> = ({
         ${checkboxSize}
         ${checked 
           ? colors.checked
-          : `${colors.unchecked} bg-white border-slate-300 hover:border-slate-400`
+          : `${colors.unchecked} bg-white hover:border-slate-700`
         }
       `}>
         {checked && (

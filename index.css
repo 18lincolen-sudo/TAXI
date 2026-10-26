@@ -316,6 +316,26 @@ a {
   font-family: "Heebo", "Inter", system-ui, sans-serif;
 }
 
+.app-shell-passenger,
+.app-shell,
+.app-shell-driver.driver-theme-light {
+  --tp-interactive-icon-bg: rgba(15, 23, 42, 0.08);
+}
+
+.app-shell-admin,
+.app-shell-driver:not(.driver-theme-light) {
+  --tp-interactive-icon-bg: rgba(0, 0, 0, 0.18);
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-admin, .app-shell-driver)
+  :is(button, [role="button"], [role="tab"], a[href]) svg {
+  box-sizing: content-box;
+  padding: 3px;
+  border-radius: 7px;
+  background-color: var(--tp-interactive-icon-bg);
+  transition: background-color var(--tp-duration-fast) ease-out;
+}
+
 .app-shell-driver :is(h1, h2, h3, h4, button, input, select, textarea) {
   font-family: inherit;
 }
@@ -355,6 +375,38 @@ a {
 .btn-primary:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--tp-gold-500) 50%, transparent);
   outline-offset: 3px;
+}
+
+/* Accent actions must keep an opaque surface and readable label in every shell. */
+.btn-accent {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tp-space-2);
+  padding: 0 20px;
+  border: 1px solid #2563eb;
+  border-radius: var(--tp-radius-md);
+  background: #2563eb;
+  color: #fff;
+  font-size: var(--tp-text-md);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--tp-duration-fast) ease-out,
+    border-color var(--tp-duration-fast) ease-out,
+    transform var(--tp-duration-fast) ease-out;
+}
+
+.btn-accent:hover:not(:disabled) {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+}
+
+.btn-accent:disabled {
+  border-color: #64748b;
+  background: #64748b;
+  color: #fff;
+  cursor: not-allowed;
 }
 
 /* Secondary — dark surface + border */

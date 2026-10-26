@@ -51,6 +51,24 @@ export const getHeatmapData = () =>
 export const getSystemHealth = () =>
   sendToBackend<any>('getSystemHealth');
 
+export const getManagedTriggerStatus = () =>
+  sendToBackend<any>('getManagedTriggerStatus');
+
+export const setupManagedTriggers = () =>
+  sendToBackend<any>('setupManagedTriggers');
+
+export const deleteManagedTriggers = () =>
+  sendToBackend<any>('deleteManagedTriggers');
+
+export const getFirebaseSyncQueueStatus = () =>
+  sendToBackend<any>('getFirebaseSyncQueueStatus');
+
+export const retryFirebaseSyncQueue = () =>
+  sendToBackend<any>('retryFirebaseSyncQueue');
+
+export const forceFirebaseSync = () =>
+  sendToBackend<any>('forceSync');
+
 export const getNotificationQueueStatus = () =>
   sendToBackend<any>('getNotificationQueueStatus');
 

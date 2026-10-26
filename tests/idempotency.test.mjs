@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const source = await (await import('node:fs/promises')).readFile(new URL('../GS/Order.gs', import.meta.url), 'utf8');
+const fs = await import('node:fs/promises');
+const orderFiles = ['OrderCreation.gs', 'OrderAssignmentCore.gs', 'OrderDetailQueries.gs'];
+const source = (await Promise.all(
+  orderFiles.map((file) => fs.readFile(new URL(`../GS/domain/orders/${file}`, import.meta.url), 'utf8'))
+)).join('\n');
 const apiSource = await (await import('node:fs/promises')).readFile(new URL('../services/api.ts', import.meta.url), 'utf8');
-const gasIdempotencySource = await (await import('node:fs/promises')).readFile(new URL('../GS/IdempotencyService.gs', import.meta.url), 'utf8');
-const authSource = await (await import('node:fs/promises')).readFile(new URL('../GS/Auth.gs', import.meta.url), 'utf8');
-const statsSource = await (await import('node:fs/promises')).readFile(new URL('../GS/StatsService.gs', import.meta.url), 'utf8');
+const gasIdempotencySource = await fs.readFile(new URL('../GS/core/IdempotencyService.gs', import.meta.url), 'utf8');
+const authSource = await fs.readFile(new URL('../GS/security/AuthOtpRequest.gs', import.meta.url), 'utf8');
+const statsSource = await fs.readFile(new URL('../GS/reporting/StatsService.gs', import.meta.url), 'utf8');
 const adminAppSource = await (await import('node:fs/promises')).readFile(new URL('../apps/AdminApp.tsx', import.meta.url), 'utf8');
 
 test('order idempotency accepts the client key', () => {
@@ -26,6 +30,22 @@ test('client-key replay returns the original order instead of a duplicate error'
 test('driver registration with assignment is protected from repeated requests', () => {
   assert.match(apiSource, /'registerDriverAndAssignOrder'/);
   assert.match(gasIdempotencySource, /registerDriverAndAssignOrder: true/);
+});
+
+test('driver ride assignment invalidates the order cache before payment lookup', () => {
+  const assignmentStart = source.indexOf('assignDriverToOrder:');
+  const paymentLookupStart = source.indexOf('getPaymentInfo:');
+  assert.ok(assignmentStart >= 0 && paymentLookupStart >= 0);
+  const assignmentSource = source.slice(assignmentStart, source.indexOf('unassignDriver:', assignmentStart));
+  const paymentLookupSource = source.slice(paymentLookupStart, source.indexOf('incrementRides:', paymentLookupStart));
+
+  assert.match(assignmentSource, /SpreadsheetApp\.flush\(\)[\s\S]{0,100}Utils\.clearCache\('Orders'\)/);
+  assert.match(assignmentSource, /if \(Utils\.compareIds\(currentDriverId, driver\.driver_id\)\) \{\s+NotificationService\.clearDriverInviteToken\(orderId\);\s+Utils\.clearCache\('Orders'\);/);
+  assert.match(assignmentSource, /if \(Utils\.compareIds\(preDriverId, driver\.driver_id\)\) \{\s+NotificationService\.clearDriverInviteToken\(orderId\);\s+Utils\.clearCache\('Orders'\);/);
+  assert.match(paymentLookupSource, /Utils\.getData\(Schema\.Sheets\.ORDERS,\s*true\)/);
+  assert.doesNotMatch(paymentLookupSource, /Utils\.getDataMap\(['"]Orders['"],\s*['"]order_id['"]\)/);
+  assert.match(paymentLookupSource, /Utils\.checkAuth\(token, 'driver', authSettings\)\s*&&\s*Utils\.compareIds/);
+  assert.match(paymentLookupSource, /if \(!isAdmin && !isAssignedDriver && !isOwningPassenger\)/);
 });
 
 test('OTP logs contain only a fingerprint and never the plaintext code', () => {

@@ -1,0 +1,60 @@
+- generic [ref=f1e4]:
+  - generic [ref=f1e6]:
+    - heading "השוואת תחנת מוניות בישראל 2026" [level=1] [ref=f1e7]
+    - paragraph [ref=f1e8]: השוק הישראלי גדוש באפליקציות תחבורה (Gett, Yango וכו') ובתחנות מוניות מסורתיות. לקחנו את המדדים החשובים ביותר – מהירות, מחיר וטכנולוגיה – והכנסנו למבחן אובייקטיבי.
+  - generic [ref=f1e9]:
+    - table [ref=f1e12]:
+      - rowgroup [ref=f1e13]:
+        - row [ref=f1e14]:
+          - columnheader "קריטריון" [ref=f1e15]
+          - columnheader "המערכת שלנו TAXIPRO" [ref=f1e16]:
+            - generic [ref=f1e17]: המערכת שלנו
+            - text: TAXIPRO
+          - columnheader "אפליקציות מתחרות" [ref=f1e18]
+          - columnheader "תחנה טלפונית מסורתית" [ref=f1e19]
+      - rowgroup [ref=f1e20]:
+        - row [ref=f1e21]:
+          - cell "מהירות איסוף (ממוצע)" [ref=f1e22]
+          - cell "4.5 דקות" [ref=f1e23]
+          - cell "7-10 דקות (Gett)" [ref=f1e24]
+          - cell "15-25 דקות" [ref=f1e25]
+        - row [ref=f1e26]:
+          - cell "שקיפות מחיר (Fix Price)" [ref=f1e27]
+          - cell "כן מוחלט, לפני הזמנה" [ref=f1e28]
+          - cell "לרוב מונה בלבד" [ref=f1e33]
+          - cell "לא, מונה" [ref=f1e34]
+        - row [ref=f1e35]:
+          - cell "תמריץ קידום קריאה (Bidding)" [ref=f1e36]
+          - cell "קיים (סליידר דינמי)" [ref=f1e37]
+          - cell "לא" [ref=f1e42]
+          - cell "לא" [ref=f1e43]
+        - row [ref=f1e49]:
+          - cell "תשלום למזוודות" [ref=f1e50]
+          - cell "ללא תוספת מפתיעה" [ref=f1e51]
+          - cell "תוספת על פי חוק" [ref=f1e56]
+          - cell "תוספת מזומן לפריט" [ref=f1e57]
+        - row [ref=f1e58]:
+          - cell "ממשק לנהג" [ref=f1e59]
+          - cell "Liquid Swipe נגד טעויות" [ref=f1e60]
+          - cell "כפתור סטנדרטי" [ref=f1e65]
+          - cell "מכשיר קשר דיבורי" [ref=f1e66]
+        - row [ref=f1e67]:
+          - cell "אבטחה ופרטי הרכב" [ref=f1e68]
+          - cell "אימות מיקום SMS בלייב" [ref=f1e69]
+          - cell "קיים" [ref=f1e70]
+          - cell "לא מנותר כלל" [ref=f1e71]
+    - generic [ref=f1e77]:
+      - generic [ref=f1e78]:
+        - heading "מהירות היא שם המשחק" [level=3] [ref=f1e81]
+        - paragraph [ref=f1e82]: האלגוריתם של TAXIPRO פונה באופן בלעדי לנהגים בקרדיוס של עד 3 ק"מ ממוקד ההזמנה. ללא Dispatch (ניתוב) אנושי מעכב, הקריאה מזנקת אל הנהג בתוך סליידר קבלה, מחלקת את זמן ההגעה הפנומנלי של 4 דקות.
+      - generic [ref=f1e83]:
+        - heading "שקיפות מחירים מול מונה" [level=3] [ref=f1e86]
+        - paragraph [ref=f1e87]: בניגוד לתחנות מסורתיות בהן המחיר נתון לחסדי הפקק, גישת עמק הסיליקון מחשבת זמן-מרחק לפני שהנהג הגיע. הנוסע סוגר חוזה מחיר אחיד ויכול אפילו להציע תמריץ כספי באצבעו כדי לעודד נסיעות קצרות.
+      - generic [ref=f1e88]:
+        - heading "מנגנוני אבטחה של 2026" [level=3] [ref=f1e92]
+        - paragraph [ref=f1e93]: בידוד ותיעוד. הכל מתועד בקופסאות השחורות של מסד הנתונים בענן. זהות הנהג מקושרת לרישיון ולמוניטין - ככל שהנהג מקבל ביקורות שליליות, המערכת תסנן אותו החוצה.
+    - generic [ref=f1e94]:
+      - generic [ref=f1e96]:
+        - heading "מוכנים לחוות את הדור הבא?" [level=2] [ref=f1e97]
+        - paragraph [ref=f1e98]: מונית בדרך אליכם תוך מספר דקות - במחיר שאתם קובעים.
+      - button "הזמן מונית עכשיו" [ref=f1e99] [cursor=pointer]

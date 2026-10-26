@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 .env
+GS-package/
+/GS/
+/GS.rar
+
 
 # Editor directories and files
 .vscode/*

@@ -91,17 +91,43 @@ export const CompareTaxis: React.FC = () => {
 
       <div className="max-w-6xl mx-auto px-4 mt-8 md:-mt-10 relative z-10">
         <div className="bg-white rounded-3xl shadow-xl overflow-hidden border border-slate-100">
-          
-          <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse min-w-[800px]">
+          <div className="divide-y divide-slate-100 lg:hidden">
+            {comparisonData.map((row) => (
+              <section key={row.feature} className="p-4">
+                <h2 className="mb-3 font-bold text-slate-900">{row.feature}</h2>
+                <dl className="grid grid-cols-2 gap-3 text-sm">
+                  <div className="rounded-lg bg-yellow-50 p-3">
+                    <dt className="mb-1 text-xs font-bold text-yellow-800">TAXIPRO</dt>
+                    <dd className="font-semibold text-slate-900">{row.taxipro}</dd>
+                  </div>
+                  <div className="rounded-lg bg-slate-50 p-3">
+                    <dt className="mb-1 text-xs font-bold text-slate-500">Gett</dt>
+                    <dd className="text-slate-700">{row.competitorA}</dd>
+                  </div>
+                  <div className="rounded-lg bg-slate-50 p-3">
+                    <dt className="mb-1 text-xs font-bold text-slate-500">Yango</dt>
+                    <dd className="text-slate-700">{row.competitorB}</dd>
+                  </div>
+                  <div className="rounded-lg bg-slate-50 p-3">
+                    <dt className="mb-1 text-xs font-bold text-slate-500">תחנה מסורתית</dt>
+                    <dd className="text-slate-700">{row.traditional}</dd>
+                  </div>
+                </dl>
+              </section>
+            ))}
+          </div>
+
+          <div className="hidden overflow-x-auto lg:block">
+            <table className="w-full min-w-[1000px] border-collapse text-right">
               <thead>
                 <tr className="bg-slate-50 border-b-2 border-slate-200">
-                  <th className="p-5 text-slate-600 font-bold w-1/4">קריטריון</th>
-                  <th className="p-5 text-center bg-yellow-50 text-slate-900 border-x-4 border-yellow-400 font-black w-1/4">
+                  <th className="p-5 text-slate-600 font-bold">קריטריון</th>
+                  <th className="p-5 text-center bg-yellow-50 text-slate-900 border-x-4 border-yellow-400 font-black">
                     <span className="bg-yellow-400 text-slate-900 px-3 py-1 rounded-full text-xs font-bold mb-2 inline-block">המערכת שלנו</span>
                     <br />TAXIPRO
                   </th>
-                  <th className="p-5 text-center text-slate-500 font-semibold w-1/4">אפליקציות מתחרות</th>
+                  <th className="p-5 text-center text-slate-500 font-semibold">Gett</th>
+                  <th className="p-5 text-center text-slate-500 font-semibold">Yango</th>
                   <th className="p-5 text-center text-slate-500 font-semibold w-1/4">תחנה טלפונית מסורתית</th>
                 </tr>
               </thead>
@@ -125,6 +151,9 @@ export const CompareTaxis: React.FC = () => {
                     {/* Competitors Col */}
                     <td className="p-5 text-center text-slate-600">
                       {row.competitorA}
+                    </td>
+                    <td className="p-5 text-center text-slate-600">
+                      {row.competitorB}
                     </td>
 
                     {/* Traditional Col */}

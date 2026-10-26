@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { getSystemSettings, saveSettings, getSystemHealth, sendToBackend, setTelegramWebhook, deleteTelegramWebhook, resetBridgeSession, getBridgeStatus } from '../services/adminApi';
+import {
+  getSystemSettings, saveSettings, getSystemHealth, sendToBackend, setTelegramWebhook,
+  deleteTelegramWebhook, resetBridgeSession, getBridgeStatus, getManagedTriggerStatus,
+  setupManagedTriggers, deleteManagedTriggers, getFirebaseSyncQueueStatus,
+  retryFirebaseSyncQueue, forceFirebaseSync
+} from '../services/adminApi';
 import { initializeApiUrl, getBothBridgeStatuses, DEFAULT_RENDER_URL } from '../services/api';
 import { Toast } from '../components/Toast';
 import { Save, ArrowLeft, Loader2, CheckCircle, Plus, Trash2, Zap, AlertTriangle, Power, Send, Check } from 'lucide-react';
@@ -34,10 +39,14 @@ export const Settings: React.FC = () => {
   const [lastChecked, setLastChecked] = useState<Date | null>(null);
   const [isWakingUp, setIsWakingUp] = useState(false);
   const [isSettingWebhook, setIsSettingWebhook] = useState(false);
+  const [isRunningSystemAction, setIsRunningSystemAction] = useState(false);
+  const [triggerStatus, setTriggerStatus] = useState<any>(null);
+  const [syncQueueStatus, setSyncQueueStatus] = useState<any>(null);
   const pollIntervalRef = useRef<number | null>(null);
 
   useEffect(() => {
     fetchSettings();
+    refreshOperationalStatus();
   }, []);
 
   useEffect(() => {
@@ -128,6 +137,97 @@ export const Settings: React.FC = () => {
       setToast({ message: 'Telegram Webhook הוסר', type: 'info' });
     } finally {
       setIsSettingWebhook(false);
+    }
+  };
+
+  const refreshOperationalStatus = async () => {
+    setIsRunningSystemAction(true);
+    try {
+      const [triggers, queue] = await Promise.all([
+        getManagedTriggerStatus(),
+        getFirebaseSyncQueueStatus()
+      ]);
+      if (triggers.ok) setTriggerStatus(triggers.data);
+      if (queue.ok) setSyncQueueStatus(queue.data);
+      const errors = [triggers, queue].filter(result => !result.ok).map(result => result.error || 'שגיאה לא ידועה');
+      if (errors.length) setToast({ message: `שגיאה בטעינת סטטוס תפעולי: ${errors.join('; ')}`, type: 'error' });
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : 'שגיאה בטעינת סטטוס תפעולי', type: 'error' });
+    } finally {
+      setIsRunningSystemAction(false);
+    }
+  };
+
+  const handleInstallManagedTriggers = async () => {
+    setIsRunningSystemAction(true);
+    try {
+      const result = await setupManagedTriggers();
+      if (!result.ok) {
+        setToast({ message: `התקנת הטריגרים נכשלה: ${result.error || 'בדוק את פרטי הסטטוס'}`, type: 'error' });
+      } else {
+        setToast({ message: 'טריגרי TAXI SYSTEM הותקנו ונבדקו', type: 'success' });
+      }
+      await refreshOperationalStatus();
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : 'שגיאה בהתקנת הטריגרים', type: 'error' });
+    } finally {
+      setIsRunningSystemAction(false);
+    }
+  };
+
+  const handleDeleteManagedTriggers = async () => {
+    if (!confirm('להסיר רק את טריגרי TAXI SYSTEM? טריגרים אחרים בפרויקט יישארו.')) return;
+    setIsRunningSystemAction(true);
+    try {
+      const result = await deleteManagedTriggers();
+      if (result.ok) setToast({ message: `הוסרו ${result.data?.deleted ?? 0} טריגרים מנוהלים`, type: 'success' });
+      else setToast({ message: `הסרת טריגרים חלקית: ${result.error || 'בדוק את סטטוס הטריגרים'}`, type: 'error' });
+      await refreshOperationalStatus();
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : 'שגיאה בהסרת הטריגרים', type: 'error' });
+    } finally {
+      setIsRunningSystemAction(false);
+    }
+  };
+
+  const handleRetryFirebaseQueue = async () => {
+    setIsRunningSystemAction(true);
+    try {
+      const result = await retryFirebaseSyncQueue();
+      if (result.ok) {
+        const processed = result.data?.processed ?? 0;
+        const requeued = result.data?.requeued ?? 0;
+        setToast({ message: `ניסיון הסנכרון הסתיים: ${requeued} כשלונות הוחזרו לתור, ${processed} רשומות עובדו`, type: 'success' });
+      } else {
+        const details = (result.data?.failures || []).map((failure: any) => `${failure.entityType} ${failure.entityId}: ${failure.error}`).join('; ');
+        setToast({ message: `ניסיון הסנכרון נכשל: ${details || result.error || 'בדוק את תור הסנכרון'}`, type: 'error' });
+      }
+      await refreshOperationalStatus();
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : 'שגיאה בניסיון חוזר לסנכרון', type: 'error' });
+    } finally {
+      setIsRunningSystemAction(false);
+    }
+  };
+
+  const handleForceFirebaseSync = async () => {
+    if (!confirm('הסנכרון המלא יעדכן את snapshot ההזמנות הפעילות, הנהגים ונתוני הניהול ב-Firebase. להמשיך?')) return;
+    setIsRunningSystemAction(true);
+    try {
+      const result = await forceFirebaseSync();
+      if (result.ok) {
+        const orders = result.data?.data?.orders ?? 0;
+        const drivers = result.data?.data?.drivers ?? 0;
+        setToast({ message: `הסנכרון המלא הסתיים: ${orders} הזמנות ו-${drivers} נהגים`, type: 'success' });
+      } else {
+        const details = (result.data?.failures || []).map((failure: any) => `${failure.step}: ${failure.error}`).join('; ');
+        setToast({ message: `הסנכרון נכשל או הושלם חלקית: ${details || result.error || 'בדוק את הלוגים'}`, type: 'error' });
+      }
+      await refreshOperationalStatus();
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : 'שגיאה בסנכרון המלא', type: 'error' });
+    } finally {
+      setIsRunningSystemAction(false);
     }
   };
 
@@ -381,12 +481,18 @@ export const Settings: React.FC = () => {
               רענן
             </button>
             <button onClick={async () => {
-              if (confirm('זה יבנה מחדש הגדרות חסרות וגיליונות חסרים. להמשיך?')) {
+              if (confirm('הפעולה תשלים גיליונות, כותרות והגדרות חסרים בלי למחוק נתונים קיימים. היא לא תשנה טריגרים. להמשיך?')) {
                 setStatus('saving');
                 const res = await sendToBackend<any>('setupSystem', {});
                 setStatus('idle');
                 if (res.ok) {
-                  setToast({ message: 'המערכת הותקנה/עודכנה בהצלחה!', type: 'success' });
+                  const warnings = res.data?.warnings || [];
+                  setToast({
+                    message: warnings.length
+                      ? `הגיליונות וההגדרות נבדקו; נדרשת השלמת תצורה: ${warnings[0]}`
+                      : 'הגיליונות והגדרות המערכת נבדקו. התקנה/הסרה של טריגרים נעשית בנפרד.',
+                    type: warnings.length ? 'info' : 'success'
+                  });
                   fetchSettings();
                 } else {
                   setToast({ message: 'שגיאה בהתקנה: ' + res.error, type: 'error' });
@@ -405,6 +511,93 @@ export const Settings: React.FC = () => {
         </header>
 
         <div className="p-8 space-y-8">
+
+          <section className="rounded-3xl border border-indigo-100 bg-indigo-50/50 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-black text-slate-900">תפעול מערכת וסנכרון</h2>
+                <p className="text-xs text-slate-600 mt-1">ניהול טריגרים של המערכת ומעקב אחר סנכרון Firebase. טריגרים אחרים בפרויקט אינם מושפעים.</p>
+              </div>
+              <button
+                onClick={refreshOperationalStatus}
+                disabled={isRunningSystemAction}
+                className="inline-flex items-center gap-2 rounded-xl bg-white border border-slate-300 px-3 py-2 text-sm font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+              >
+                <Loader2 size={16} className={isRunningSystemAction ? 'animate-spin' : ''} />
+                רענן סטטוס
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-black text-slate-900">טריגרים אוטומטיים</h3>
+                  <span className={`text-xs font-black ${triggerStatus?.ok ? 'text-green-700' : 'text-amber-700'}`}>
+                    {triggerStatus
+                      ? `${triggerStatus.configuredCount}/${triggerStatus.expectedCount} פעילים`
+                      : 'לא נטען'}
+                  </span>
+                </div>
+                {triggerStatus?.missing?.length > 0 && (
+                  <p className="text-xs text-amber-800">חסרים: {triggerStatus.missing.join(', ')}</p>
+                )}
+                {triggerStatus?.duplicates?.length > 0 && (
+                  <p className="text-xs text-red-700">כפולים: {triggerStatus.duplicates.join(', ')}</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={handleInstallManagedTriggers}
+                    disabled={isRunningSystemAction}
+                    className="rounded-xl bg-indigo-700 px-3 py-2 text-xs font-black text-white hover:bg-indigo-800 disabled:opacity-50"
+                  >
+                    התקן / תקן טריגרים
+                  </button>
+                  <button
+                    onClick={handleDeleteManagedTriggers}
+                    disabled={isRunningSystemAction}
+                    className="rounded-xl bg-red-700 px-3 py-2 text-xs font-black text-white hover:bg-red-800 disabled:opacity-50"
+                  >
+                    הסר טריגרים מנוהלים
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-black text-slate-900">תור סנכרון Firebase</h3>
+                  <span className={`text-xs font-black ${(syncQueueStatus?.failed || 0) > 0 ? 'text-amber-700' : 'text-green-700'}`}>
+                    {syncQueueStatus
+                      ? `${syncQueueStatus.pending} ממתינים · ${syncQueueStatus.failed} נכשלו`
+                      : 'לא נטען'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600">
+                  מוכנים לניסיון: {syncQueueStatus?.due ?? '—'} · הושלמו: {syncQueueStatus?.done ?? '—'}
+                </p>
+                {syncQueueStatus?.failures?.length > 0 && (
+                  <p className="text-xs text-red-700">
+                    כשל אחרון: {syncQueueStatus.failures[0].entityType} {syncQueueStatus.failures[0].entityId} — {syncQueueStatus.failures[0].lastError}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={handleRetryFirebaseQueue}
+                    disabled={isRunningSystemAction}
+                    className="rounded-xl bg-emerald-700 px-3 py-2 text-xs font-black text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    נסה שוב רשומות שנכשלו
+                  </button>
+                  <button
+                    onClick={handleForceFirebaseSync}
+                    disabled={isRunningSystemAction}
+                    className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-black text-white hover:bg-slate-900 disabled:opacity-50"
+                  >
+                    סנכרון מלא עכשיו
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
 
           {/* Script URL Setup Hint */}
           <div className="p-4 rounded-xl border border-blue-200 bg-blue-50 flex gap-3">

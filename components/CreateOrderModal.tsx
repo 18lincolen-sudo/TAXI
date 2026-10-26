@@ -156,7 +156,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
     };
     return (
         <div className="fixed inset-0 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center z-[100] p-2 sm:p-4 animate-in fade-in" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-            <div ref={focusTrapRef} className="bg-white rounded-t-3xl sm:rounded-[2rem] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[94dvh] sm:max-h-[95vh]">
+            <div ref={focusTrapRef} className="bg-white text-slate-900 rounded-t-3xl sm:rounded-[2rem] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[94dvh] sm:max-h-[95vh]">
                 <header className="p-8 bg-gradient-to-l from-primary-800 via-primary-700 to-slate-900 text-white border-b border-primary-900/30 flex justify-between items-center relative overflow-hidden">
                     <div className="relative z-10">
                         <h2 id="modal-title" className="text-3xl font-black text-white tracking-tight">הזמנה חדשה</h2>
@@ -169,18 +169,18 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                     <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 blur-[100px] -z-0"></div>
                 </header>
 
-                <form onSubmit={handleSubmit(onSubmit)} className="p-8 overflow-y-auto space-y-10 bg-surface">
+                <form onSubmit={handleSubmit(onSubmit)} className="p-8 overflow-y-auto space-y-10 bg-white">
                     {/* Customer Info Section */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                         <div className="space-y-3">
                             <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest px-1">שם הלקוח</label>
-                            <input {...register('customerName')} className="w-full bg-[#0F172A] border border-white/5 rounded-2xl p-4 text-white font-bold outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all placeholder:text-slate-600" placeholder="ישראל ישראלי" />
-                            {errors.customerName && <p className="text-rose-400 text-[10px] font-black uppercase tracking-wider px-1">{errors.customerName.message}</p>}
+                            <input {...register('customerName')} className="w-full bg-white border border-slate-200 rounded-2xl p-4 text-slate-900 font-bold outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all placeholder:text-slate-500" placeholder="ישראל ישראלי" />
+                            {errors.customerName && <p className="text-rose-600 text-[10px] font-black uppercase tracking-wider px-1">{errors.customerName.message}</p>}
                         </div>
                         <div className="space-y-3">
                             <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest px-1">טלפון ליצירת קשר</label>
-                            <input {...register('customerPhone')} className="w-full bg-[#0F172A] border border-white/5 rounded-2xl p-4 text-white font-mono font-bold outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all placeholder:text-slate-600" type="tel" placeholder="050-000-0000" />
-                            {errors.customerPhone && <p className="text-rose-400 text-[10px] font-black uppercase tracking-wider px-1">{errors.customerPhone.message}</p>}
+                            <input {...register('customerPhone')} className="w-full bg-white border border-slate-200 rounded-2xl p-4 text-slate-900 font-mono font-bold outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all placeholder:text-slate-500" type="tel" placeholder="050-000-0000" />
+                            {errors.customerPhone && <p className="text-rose-600 text-[10px] font-black uppercase tracking-wider px-1">{errors.customerPhone.message}</p>}
                         </div>
                     </div>
 
@@ -352,7 +352,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                     value={watch('price') || ''}
                                     type="number"
                                     min="0"
-                                    className="flex-1 min-w-0 bg-white border border-indigo-200 rounded-xl px-4 py-3 text-slate-900 font-black text-2xl outline-none focus:ring-2 focus:ring-indigo-400/40 focus:border-indigo-400 transition-all placeholder:text-slate-300 disabled:opacity-60"
+                                    className="flex-1 min-w-0 bg-white border border-indigo-200 rounded-xl px-4 py-3 text-slate-900 font-black text-2xl outline-none focus:ring-2 focus:ring-indigo-400/40 focus:border-indigo-400 transition-all placeholder:text-slate-500 disabled:opacity-60"
                                     placeholder="0"
                                     disabled={isCalculating}
                                     style={{ backgroundColor: '#ffffff', color: '#1e293b' }}

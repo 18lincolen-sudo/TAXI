@@ -13,6 +13,7 @@
     "verify:release": "node scripts/verify-release.mjs",
     "test": "node --test tests/*.test.mjs",
     "lint": "tsc --noEmit",
+    "gas:package": "node scripts/package-gas.mjs",
     "build:netlify": "node scripts/netlify-build.mjs",
     "build:passenger": "vite build --mode passenger",
     "build:driver": "vite build --mode driver",

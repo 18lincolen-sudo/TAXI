@@ -20,6 +20,7 @@ node_modules/
 # Docs
 *.md
 docs/
+modules.json
 
 # Tests
 test/
