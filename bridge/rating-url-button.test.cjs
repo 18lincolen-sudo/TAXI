@@ -103,3 +103,19 @@ test('sends legacy string messages through the unchanged text path', async () =>
         payload: { text: 'existing text message' }
     }]);
 });
+
+test('libsignal still generates identity keys and serializes protocol messages', () => {
+    const libsignal = require('libsignal');
+    const protocol = require('libsignal/src/WhisperTextProtocol').textsecure;
+    const identityKeyPair = libsignal.keyhelper.generateIdentityKeyPair();
+    assert.equal(identityKeyPair.pubKey.length, 33);
+    assert.equal(identityKeyPair.privKey.length, 32);
+
+    const message = protocol.WhisperMessage.create({
+        ephemeralKey: Buffer.from([1, 2]),
+        ciphertext: Buffer.from([3, 4])
+    });
+    const decoded = protocol.WhisperMessage.decode(protocol.WhisperMessage.encode(message).finish());
+    assert.deepEqual(Buffer.from(decoded.ephemeralKey), Buffer.from([1, 2]));
+    assert.deepEqual(Buffer.from(decoded.ciphertext), Buffer.from([3, 4]));
+});
