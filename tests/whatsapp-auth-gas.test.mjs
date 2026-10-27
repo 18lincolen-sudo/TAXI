@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const gas = path.join(root, 'GS', 'security');
+
+function makeUtils() {
+  return {
+    error: (error, code) => ({ ok: false, error, code }),
+    json: (body) => body,
+    getWhatsAppUrls: () => ['https://bridge.example'],
+    getSecret: () => 'server-only-bridge-key',
+    normalizePhone: (value) => String(value || '').replace(/\D/g, '').replace(/^972/, '0'),
+    generateSalt: () => 'passenger-session-secret',
+    getData: () => [],
+    log: () => {}
+  };
+}
+
+test('legacy passenger and driver OTP login endpoints are disabled', async () => {
+  const requestSource = await fs.readFile(path.join(gas, 'AuthOtpRequest.gs'), 'utf8');
+  const verifySource = await fs.readFile(path.join(gas, 'AuthOtpVerification.gs'), 'utf8');
+  const utils = makeUtils();
+  const request = new Function('Utils', `${requestSource}; return _getAuthOtpRequestMembers();`)(utils);
+  const verify = new Function('Utils', `${verifySource}; return _getAuthOtpVerificationMembers();`)(utils);
+
+  assert.equal(request.requestOTP({ phone: '0501234567', type: 'passenger' }, {}, '').code, 410);
+  assert.equal(request.requestOTP({ phone: '0501234567', type: 'driver' }, {}, '').code, 410);
+  assert.equal(verify.verifyOTP({ phone: '0501234567', otp: '123456', type: 'passenger' }, {}, '').code, 410);
+  assert.equal(verify.verifyOTP({ phone: '0501234567', otp: '123456', type: 'driver' }, {}, '').code, 410);
+});
+
+test('GAS issues driver login only for the bridge-verified WhatsApp role and phone', async () => {
+  const source = await fs.readFile(path.join(gas, 'AuthWhatsAppLogin.gs'), 'utf8');
+  const utils = makeUtils();
+  const calls = [];
+  const service = new Function(
+    'Utils',
+    'UrlFetchApp',
+    'authRateLimitPass',
+    'DriverService',
+    'CustomerService',
+    `${source}; return _getAuthWhatsAppLoginMembers();`
+  )(
+    utils,
+    {
+      fetch: (url, options) => {
+        calls.push({ url, options });
+        return {
+          getResponseCode: () => 200,
+          getContentText: () => JSON.stringify({
+            success: true,
+            phone: '0501234567',
+            role: 'driver'
+          })
+        };
+      }
+    },
+    () => true,
+    { login: (phone) => ({ ok: true, data: { phone, token: 'driver-session' } }) },
+    { updateProfile: () => { throw new Error('Passenger profile must not be modified'); } }
+  );
+  const sessionId = 'a'.repeat(43);
+  const result = service.completeWhatsAppLogin({ sessionId, role: 'driver' }, { BRIDGE_API_KEY: 'key' });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.data.token, 'driver-session');
+  assert.equal(result.data.phone, '0501234567');
+  assert.equal(calls[0].url, 'https://bridge.example/whatsapp-auth/claim');
+  assert.equal(calls[0].options.headers['x-api-key'], 'server-only-bridge-key');
+  assert.deepEqual(JSON.parse(calls[0].options.payload), { sessionId });
+});
+
+test('GAS does not issue credentials when the client role differs from the verified role', async () => {
+  const source = await fs.readFile(path.join(gas, 'AuthWhatsAppLogin.gs'), 'utf8');
+  const utils = makeUtils();
+  let loginIssued = false;
+  const service = new Function(
+    'Utils',
+    'UrlFetchApp',
+    'authRateLimitPass',
+    'DriverService',
+    'CustomerService',
+    `${source}; return _getAuthWhatsAppLoginMembers();`
+  )(
+    utils,
+    {
+      fetch: () => ({
+        getResponseCode: () => 200,
+        getContentText: () => JSON.stringify({ success: true, phone: '0501234567', role: 'passenger' })
+      })
+    },
+    () => true,
+    { login: () => { loginIssued = true; return { ok: true }; } },
+    { updateProfile: () => { loginIssued = true; } }
+  );
+  const result = service.completeWhatsAppLogin({ sessionId: 'b'.repeat(43), role: 'driver' }, {});
+
+  assert.equal(result.ok, false);
+  assert.equal(loginIssued, false);
+});
+
+test('GAS returns the passenger session only after its secret is confirmed persisted', async () => {
+  const source = await fs.readFile(path.join(gas, 'AuthWhatsAppLogin.gs'), 'utf8');
+  const utils = makeUtils();
+  utils.getData = () => [{
+    customer_phone: '0501234567',
+    session_secret: 'passenger-session-secret'
+  }];
+  const service = new Function(
+    'Utils',
+    'UrlFetchApp',
+    'authRateLimitPass',
+    'DriverService',
+    'CustomerService',
+    `${source}; return _getAuthWhatsAppLoginMembers();`
+  )(
+    utils,
+    {
+      fetch: () => ({
+        getResponseCode: () => 200,
+        getContentText: () => JSON.stringify({ success: true, phone: '0501234567', role: 'passenger' })
+      })
+    },
+    () => true,
+    { login: () => { throw new Error('Driver login must not be used'); } },
+    { updateProfile: () => {} }
+  );
+  const result = service.completeWhatsAppLogin({ sessionId: 'c'.repeat(43), role: 'passenger' }, {});
+
+  assert.equal(result.ok, true);
+  assert.equal(result.data.phone, '0501234567');
+  assert.equal(result.data.token, 'pas_0501234567_passenger-session-secret');
+});
+
+test('GAS does not issue a passenger token if the profile session secret was not persisted', async () => {
+  const source = await fs.readFile(path.join(gas, 'AuthWhatsAppLogin.gs'), 'utf8');
+  const utils = makeUtils();
+  const service = new Function(
+    'Utils',
+    'UrlFetchApp',
+    'authRateLimitPass',
+    'DriverService',
+    'CustomerService',
+    `${source}; return _getAuthWhatsAppLoginMembers();`
+  )(
+    utils,
+    {
+      fetch: () => ({
+        getResponseCode: () => 200,
+        getContentText: () => JSON.stringify({ success: true, phone: '0501234567', role: 'passenger' })
+      })
+    },
+    () => true,
+    { login: () => { throw new Error('Driver login must not be used'); } },
+    { updateProfile: () => {} }
+  );
+  const result = service.completeWhatsAppLogin({ sessionId: 'd'.repeat(43), role: 'passenger' }, {});
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'שגיאה בשמירת ההתחברות המאובטחת');
+});

@@ -2,7 +2,8 @@ import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Helmet, HelmetProvider } from 'react-helmet-async';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { requestOTP, verifyOTP, sendToBackend } from '../services/passengerApi';
+import { sendToBackend } from '../services/passengerApi';
+import { completeWhatsAppLogin, startWhatsAppLogin, waitForWhatsAppLogin, WhatsAppLoginSession } from '../services/whatsappLogin';
 import { normalizePhone, isValidPhone } from '../utils/phone';
 import { PASSENGER_ROUTES } from '../config/routes';
 import { PassengerI18nProvider, usePassengerI18n } from '../config/passengerI18n';
@@ -119,27 +120,20 @@ const PassengerLanding: React.FC = () => {
     const navigate = useNavigate();
     const { t, direction } = usePassengerI18n();
     const [isLoggedIn, setIsLoggedIn] = useState(false);
-    const [authStep, setAuthStep] = useState<'welcome' | 'phone' | 'otp'>('welcome');
+    const [authStep, setAuthStep] = useState<'welcome' | 'phone' | 'whatsapp'>('welcome');
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
     const [phone, setPhone] = useState('');
     const [name, setName] = useState('');
-    const [otp, setOtp] = useState('');
+    const [authSession, setAuthSession] = useState<WhatsAppLoginSession | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
-    const [resendCooldown, setResendCooldown] = useState(0);
 
     useEffect(() => {
         const stored = localStorage.getItem('taxi_passenger_phone');
         if (stored) setIsLoggedIn(true);
     }, []);
 
-    useEffect(() => {
-        if (resendCooldown <= 0) return;
-        const timer = setTimeout(() => setResendCooldown(c => c - 1), 1000);
-        return () => clearTimeout(timer);
-    }, [resendCooldown]);
-
-    const handleSendCode = async () => {
+    const handleStartWhatsAppLogin = async () => {
         if (authMode === 'register' && (!name || name.length < 2)) {
             setError(t('נא להזין שם מלא'));
             return;
@@ -148,54 +142,66 @@ const PassengerLanding: React.FC = () => {
             setError(t('מספר טלפון לא תקין'));
             return;
         }
-        setIsLoading(true);
-        setError('');
-        try {
-            const resp = await requestOTP(normalizePhone(phone));
-            if (resp.ok) {
-                setAuthStep('otp');
-                setResendCooldown(60);
-            } else {
-                setError(resp.error || t('שגיאה בשליחת הקוד'));
-            }
-        } catch {
-            setError(t('שגיאה בתקשורת לשליחת קוד'));
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    const handleVerifyCode = async () => {
-        if (otp.length !== 6) {
-            setError(t('נא להזין קוד בן 6 ספרות'));
+        const whatsappWindow = window.open('about:blank', '_blank');
+        if (!whatsappWindow) {
+            setError(t('יש לאפשר פתיחת חלונות כדי להמשיך לוואטסאפ'));
             return;
         }
         setIsLoading(true);
         setError('');
         try {
-            const resp = await verifyOTP(normalizePhone(phone), otp, authMode === 'register' ? name : undefined);
-            if (resp.ok) {
-                const localPhone = normalizePhone(phone);
-                localStorage.setItem('taxi_passenger_phone', localPhone);
-                if (resp.data?.token) {
-                    localStorage.setItem('taxi_passenger_token', resp.data.token);
-                }
-                if (authMode === 'register') {
-                    localStorage.setItem('taxi_passenger_profile', JSON.stringify({
-                        name, phone: localPhone, totalRides: 0, memberSince: new Date().toISOString()
-                    }));
-                }
-                setIsLoggedIn(true);
-                navigate(PASSENGER_ROUTES.order);
-            } else {
-                setError(resp.error || t('קוד שגוי'));
-            }
-        } catch {
-            setError(t('שגיאה באימות קוד'));
+            const session = await startWhatsAppLogin(normalizePhone(phone), 'passenger');
+            whatsappWindow.opener = null;
+            whatsappWindow.location.href = session.waLink;
+            setAuthSession(session);
+            setAuthStep('whatsapp');
+        } catch (error) {
+            whatsappWindow.close();
+            setError(error instanceof Error ? error.message : t('שגיאה בהתחברות לוואטסאפ'));
         } finally {
             setIsLoading(false);
         }
     };
+
+    useEffect(() => {
+        if (!authSession) return;
+        const controller = new AbortController();
+        setIsLoading(true);
+        setError('');
+        void (async () => {
+            try {
+                await waitForWhatsAppLogin(authSession.sessionId, controller.signal);
+                const response = await completeWhatsAppLogin<{ phone: string; token: string }>(
+                    authSession.sessionId,
+                    'passenger',
+                    authMode === 'register' ? name : undefined
+                );
+                if (!response.ok || !response.data?.phone || !response.data?.token) {
+                    throw new Error(response.error || t('לא ניתן להשלים את ההתחברות'));
+                }
+                const verifiedPhone = normalizePhone(response.data.phone);
+                if (!isValidPhone(verifiedPhone)) throw new Error(t('מספר הטלפון המאומת אינו תקין'));
+                localStorage.setItem('taxi_passenger_phone', verifiedPhone);
+                localStorage.setItem('taxi_passenger_token', response.data.token);
+                if (authMode === 'register') {
+                    localStorage.setItem('taxi_passenger_profile', JSON.stringify({
+                        name, phone: verifiedPhone, totalRides: 0, memberSince: new Date().toISOString()
+                    }));
+                }
+                setAuthSession(null);
+                setIsLoggedIn(true);
+                navigate(PASSENGER_ROUTES.order);
+            } catch (error) {
+                if (controller.signal.aborted) return;
+                setAuthSession(null);
+                setAuthStep('phone');
+                setError(error instanceof Error ? error.message : t('שגיאה באימות וואטסאפ'));
+            } finally {
+                if (!controller.signal.aborted) setIsLoading(false);
+            }
+        })();
+        return () => controller.abort();
+    }, [authSession?.sessionId]);
 
     const handleLogout = () => {
         localStorage.removeItem('taxi_passenger_phone');
@@ -204,7 +210,7 @@ const PassengerLanding: React.FC = () => {
         setIsLoggedIn(false);
         setAuthStep('welcome');
         setPhone('');
-        setOtp('');
+        setAuthSession(null);
     };
 
     // Dashboard State
@@ -366,16 +372,16 @@ const PassengerLanding: React.FC = () => {
                         <h2>{t('איך תרצו להמשיך?')}</h2>
                         <p className="passenger-auth-card-copy">{t('התחברו לחשבון קיים או צרו חשבון חדש בכמה צעדים.')}</p>
                         <div className="passenger-auth-actions">
-                            <button onClick={() => { setAuthMode('login'); setAuthStep('phone'); }} className="passenger-primary-button">
+                            <button onClick={() => { setAuthMode('login'); setAuthStep('phone'); setError(''); }} className="passenger-primary-button">
                                 {t('התחברות לחשבון')}
                                 <ArrowLeft size={18} aria-hidden="true" />
                             </button>
-                            <button onClick={() => { setAuthMode('register'); setAuthStep('phone'); }} className="passenger-secondary-button">
+                            <button onClick={() => { setAuthMode('register'); setAuthStep('phone'); setError(''); }} className="passenger-secondary-button">
                                 <User size={18} aria-hidden="true" />
                                 {t('יצירת חשבון חדש')}
                             </button>
                         </div>
-                        <p className="passenger-auth-note">{t('הכניסה מאובטחת באמצעות קוד חד־פעמי לוואטסאפ.')}</p>
+                        <p className="passenger-auth-note">{t('הכניסה מאובטחת באמצעות שליחת הודעה מחשבון הוואטסאפ שלך.')}</p>
                         <nav aria-label={t('מידע ושירות לנוסעים')} className="passenger-auth-footer-links">
                             <Link to={PASSENGER_ROUTES.faq}>{t('שאלות נפוצות')}</Link>
                             <Link to={PASSENGER_ROUTES.about}>{t('אודות')}</Link>
@@ -386,9 +392,16 @@ const PassengerLanding: React.FC = () => {
                 </main>
             )}
 
-            {(authStep === 'phone' || authStep === 'otp') && (
+            {(authStep === 'phone' || authStep === 'whatsapp') && (
                 <main className="passenger-login-shell">
-                    <button onClick={() => setAuthStep(authStep === 'otp' ? 'phone' : 'welcome')} className="passenger-back-button" aria-label={t('חזרה')}>
+                    <button onClick={() => {
+                        if (authStep === 'whatsapp') {
+                            setAuthSession(null);
+                            setAuthStep('phone');
+                        } else {
+                            setAuthStep('welcome');
+                        }
+                    }} className="passenger-back-button" aria-label={t('חזרה')}>
                         <ArrowLeft className={direction === 'rtl' ? 'rotate-180' : ''} size={24} />
                     </button>
 
@@ -396,10 +409,12 @@ const PassengerLanding: React.FC = () => {
                         <div className="passenger-login-mark"><CarFront size={21} aria-hidden="true" /></div>
                         <p className="passenger-auth-card-eyebrow">{t('TAXIPRO · כניסה מאובטחת')}</p>
                         <h2 className="text-2xl font-semibold mb-2 leading-tight">
-                            {authStep === 'phone' ? (authMode === 'register' ? t('בואו נכיר!') : t('ברוכים השבים!')) : t('אימות קוד')}
+                            {authStep === 'phone' ? (authMode === 'register' ? t('בואו נכיר!') : t('ברוכים השבים!')) : t('המתנה לאימות בוואטסאפ')}
                         </h2>
                         <p className="text-slate-500 text-sm font-normal mb-8">
-                            {authStep === 'phone' ? t('הזינו את מספר הטלפון להמשך') : `${t('נשלח עבורכם קוד לוואטסאפ:')} ${phone}`}
+                            {authStep === 'phone'
+                                ? t('הזינו את מספר הטלפון שלכם ושלחו הודעת אימות מחשבון הוואטסאפ הזה')
+                                : t('שלחו את ההודעה המוכנה בוואטסאפ. נחזור למסך זה ונשלים את ההתחברות אוטומטית.')}
                         </p>
 
                         <div className="space-y-6">
@@ -417,10 +432,16 @@ const PassengerLanding: React.FC = () => {
                                 </div>
                             )}
 
-                            {authStep === 'otp' && (
+                            {authStep === 'whatsapp' && authSession && (
                                 <div>
-                                    <label htmlFor="passenger-login-otp" className="block text-sm font-bold text-slate-700 mb-2">{t('קוד אימות (6 ספרות)')}</label>
-                                    <input id="passenger-login-otp" value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} maxLength={6} type="tel" inputMode="numeric" autoComplete="one-time-code" dir="ltr" autoFocus className="passenger-auth-input w-full h-12 bg-white border border-slate-200 px-3 text-base font-medium outline-none transition-colors text-center tracking-widest placeholder-slate-500" />
+                                    <a
+                                        href={authSession.waLink}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="passenger-primary-button w-full min-h-12 py-3"
+                                    >
+                                        {t('פתיחת וואטסאפ ושליחת הודעת אימות')}
+                                    </a>
                                 </div>
                             )}
 
@@ -428,14 +449,16 @@ const PassengerLanding: React.FC = () => {
                         </div>
                     <div className="pt-8 space-y-3">
                         <button
-                            onClick={authStep === 'phone' ? handleSendCode : handleVerifyCode}
-                            disabled={isLoading}
+                            onClick={authStep === 'phone' ? handleStartWhatsAppLogin : () => {
+                                if (authSession) window.open(authSession.waLink, '_blank', 'noopener,noreferrer');
+                            }}
+                            disabled={isLoading || (authStep === 'whatsapp' && !authSession)}
                             className="passenger-primary-button w-full min-h-12 py-3 disabled:opacity-50"
                         >
-                            {isLoading ? <Loader2 className="animate-spin" /> : (authStep === 'phone' ? t('המשך לוואטסאפ') : t('אמת והמשך'))}
+                            {isLoading ? <Loader2 className="animate-spin" /> : (authStep === 'phone' ? t('התחברות מהירה בוואטסאפ') : t('פתיחת הודעת האימות שוב'))}
                         </button>
-                        {authStep === 'otp' && (
-                            <button onClick={handleLogout} className="w-full min-h-11 py-2 text-slate-600 font-bold hover:text-slate-900 transition-colors">{t('שינוי מספר טלפון')}</button>
+                        {authStep === 'whatsapp' && (
+                            <button onClick={() => { setAuthSession(null); setAuthStep('phone'); }} className="w-full min-h-11 py-2 text-slate-600 font-bold hover:text-slate-900 transition-colors">{t('ביטול ושינוי מספר טלפון')}</button>
                         )}
                     </div>
                     </section>

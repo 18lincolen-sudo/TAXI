@@ -13,6 +13,16 @@ const { MongoClient } = require('mongodb');
 const { useMongoDBAuthState } = require('./mongo-auth-state');
 const { clearSessionAuthState } = require('./session-storage');
 const { parseCorsOrigins } = require('./cors-config');
+const {
+    claimVerifiedSession,
+    createSession,
+    ensureIndexes,
+    getDirectSenderPhone,
+    getOwnPhone,
+    getStatus,
+    parseInboundAuthText,
+    verifyIncomingMessage
+} = require('./whatsapp-auth');
 
 const express = require('express');
 const cors = require('cors');
@@ -79,6 +89,7 @@ const resettingRoles = new Set();
 const logger = PINO({ level: 'silent' });
 
 let mongoClient = null;
+let whatsappAuthCollectionPromise = null;
 async function getMongoDb() {
     if (!CONFIG.MONGO_URI) return null;
     if (!mongoClient) {
@@ -87,6 +98,22 @@ async function getMongoDb() {
         console.log('✅ Connected to MongoDB Atlas');
     }
     return mongoClient.db();
+}
+
+async function getWhatsAppAuthCollection() {
+    if (!whatsappAuthCollectionPromise) {
+        whatsappAuthCollectionPromise = (async () => {
+            const db = await getMongoDb();
+            if (!db) return null;
+            const collection = db.collection('whatsapp_login_sessions');
+            await ensureIndexes(collection);
+            return collection;
+        })().catch((error) => {
+            whatsappAuthCollectionPromise = null;
+            throw error;
+        });
+    }
+    return whatsappAuthCollectionPromise;
 }
 
 
@@ -176,14 +203,33 @@ async function initializeSession(role) {
             const remoteJid = msg.key.remoteJid;
             const pushName = msg.pushName || 'Unknown';
             const timestamp = msg.messageTimestamp;
+            const messageContent = msg.message.ephemeralMessage?.message ||
+                msg.message.viewOnceMessage?.message ||
+                msg.message.viewOnceMessageV2?.message ||
+                msg.message;
+            const incomingText = messageContent.conversation ||
+                messageContent.extendedTextMessage?.text || '';
+            const authToken = parseInboundAuthText(incomingText);
+
+            if (authToken && ['driver', 'passenger'].includes(role)) {
+                try {
+                    const collection = await getWhatsAppAuthCollection();
+                    const senderPhone = getDirectSenderPhone(msg.key);
+                    const verified = collection && await verifyIncomingMessage(collection, authToken, senderPhone, role);
+                    if (verified) {
+                        await sock.sendMessage(remoteJid, { text: 'המספר אומת. אפשר לחזור לאתר ולהמשיך.' });
+                    }
+                } catch (error) {
+                    console.error(`[${role}] WhatsApp login verification failed:`, error.message);
+                }
+                continue;
+            }
 
             // 1. Group ID Discovery — auto-reply with JID for config
             const isGroup = remoteJid.endsWith('@g.us');
             if (isGroup) {
-                const bodyText = msg.message?.conversation ||
-                                 msg.message?.extendedTextMessage?.text || '';
-                if (bodyText.toLowerCase().includes('group id') ||
-                    bodyText.toLowerCase().includes('jid')) {
+                if (incomingText.toLowerCase().includes('group id') ||
+                    incomingText.toLowerCase().includes('jid')) {
                     await sock.sendMessage(remoteJid, { text: `✅ Group JID:\n${remoteJid}` });
                     continue;
                 }
@@ -414,6 +460,20 @@ const authMiddleware = (req, res, next) => {
 };
 
 const limiter = rateLimit({ windowMs: 60_000, max: 120, message: { success: false, error: 'Rate limit exceeded' } });
+const whatsappAuthStartLimiter = rateLimit({
+    windowMs: 10 * 60_000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, error: 'Too many WhatsApp login attempts. Try again later.' }
+});
+const whatsappAuthStatusLimiter = rateLimit({
+    windowMs: 60_000,
+    max: 40,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, error: 'Too many status checks. Try again shortly.' }
+});
 
 // ==============================================
 // ROUTES
@@ -427,6 +487,63 @@ app.get('/health', (req, res) => {
         statusRpt[r] = st ? { connected: st.connected, queueDepth: st.queue?.length || 0 } : 'not_initialized';
     }
     res.json({ status: 'ok', uptime: Math.round(process.uptime()), sessions: statusRpt });
+});
+
+app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
+    const { phone, role } = req.body || {};
+    if (!['driver', 'passenger'].includes(role)) {
+        return res.status(400).json({ success: false, error: 'Invalid login role' });
+    }
+    const state = sessionStates[role];
+    const sock = sessions[role];
+    if (!state?.connected || !sock?.user) {
+        return res.status(503).json({ success: false, error: 'WhatsApp login account is offline' });
+    }
+    try {
+        const collection = await getWhatsAppAuthCollection();
+        if (!collection) return res.status(503).json({ success: false, error: 'WhatsApp login storage is unavailable' });
+        const envKey = role === 'driver' ? 'WHATSAPP_BOT_NUMBER_DRIVER' : 'WHATSAPP_BOT_NUMBER_PASSENGER';
+        const session = await createSession(collection, {
+            phone,
+            role,
+            whatsappNumber: getOwnPhone(sock, process.env[envKey])
+        });
+        return res.json({ success: true, ...session });
+    } catch (error) {
+        const isInvalid = ['Invalid phone number', 'Invalid login role'].includes(error.message);
+        console.error(`[${role}] Could not create WhatsApp login session:`, error.message);
+        return res.status(isInvalid ? 400 : 503).json({
+            success: false,
+            error: isInvalid || error.message === 'WhatsApp account number is unavailable'
+                ? error.message
+                : 'Could not create WhatsApp login session'
+        });
+    }
+});
+
+app.post('/whatsapp-auth/status', whatsappAuthStatusLimiter, async (req, res) => {
+    try {
+        const collection = await getWhatsAppAuthCollection();
+        if (!collection) return res.status(503).json({ success: false, error: 'WhatsApp login storage is unavailable' });
+        const status = await getStatus(collection, req.body?.sessionId);
+        return res.json({ success: true, status });
+    } catch (error) {
+        console.error('WhatsApp login status lookup failed:', error.message);
+        return res.status(503).json({ success: false, error: 'Could not check WhatsApp login status' });
+    }
+});
+
+app.post('/whatsapp-auth/claim', limiter, authMiddleware, async (req, res) => {
+    try {
+        const collection = await getWhatsAppAuthCollection();
+        if (!collection) return res.status(503).json({ success: false, error: 'WhatsApp login storage is unavailable' });
+        const verified = await claimVerifiedSession(collection, req.body?.sessionId);
+        if (!verified) return res.status(404).json({ success: false, error: 'WhatsApp login session is not verified or has expired' });
+        return res.json({ success: true, ...verified });
+    } catch (error) {
+        console.error('WhatsApp login claim failed:', error.message);
+        return res.status(503).json({ success: false, error: 'Could not complete WhatsApp login' });
+    }
 });
 
 // Readiness is intentionally separate from liveness. Render may keep the

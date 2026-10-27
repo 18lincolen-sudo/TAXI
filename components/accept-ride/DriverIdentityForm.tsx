@@ -12,10 +12,10 @@ interface DriverIdentityFormProps {
     agreedToTerms: boolean;
     setAgreedToTerms: (val: boolean) => void;
     handleConfirmAndAccept: () => void;
-    otpSent: boolean;
-    otpCode: string;
-    setOtpCode: (value: string) => void;
-    otpError: string;
+    authPending: boolean;
+    authLink: string;
+    authError: string;
+    cancelAuth: () => void;
     offerData: any; // Add offerData prop
 }
 
@@ -28,10 +28,10 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
     agreedToTerms,
     setAgreedToTerms,
     handleConfirmAndAccept,
-    otpSent,
-    otpCode,
-    setOtpCode,
-    otpError,
+    authPending,
+    authLink,
+    authError,
+    cancelAuth,
     offerData
 }) => {
     // Helper to format address (if needed)
@@ -127,6 +127,7 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
                                 className="w-full p-3.5 sm:p-4 pl-10 sm:pl-12 bg-white border border-gray-300 rounded-xl text-base sm:text-lg font-bold text-slate-900 focus:ring-2 focus:ring-yellow-400 outline-none transition text-left"
                                 placeholder="050-0000000"
                                 value={phoneNumber}
+                                disabled={authPending}
                                 onChange={e => {
                                     setPhoneNumber(e.target.value);
                                     setIdentityType('phone'); // Switch to phone mode on type
@@ -139,28 +140,31 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
                 )}
             </div>
 
-            {otpSent && (
-                <div className="mb-4">
-                    <label className="block text-sm font-bold text-slate-700 mb-2">קוד האימות שנשלח לנהג</label>
-                    <input
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        value={otpCode}
-                        onChange={event => setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                        className="w-full rounded-xl border border-slate-300 bg-white p-4 text-center text-2xl font-black tracking-[0.4em]"
-                        aria-label="קוד אימות"
-                    />
-                    {otpError && <p className="mt-2 text-sm font-bold text-red-600">{otpError}</p>}
+            {authPending && (
+                <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+                    <p className="font-bold">שלחו את הודעת האימות מחשבון הוואטסאפ של הנהג.</p>
+                    <p className="mt-1">לאחר האימות נחזור לכאן ונמשיך לאשר את הנסיעה.</p>
+                    <a
+                        href={authLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 inline-flex min-h-10 items-center justify-center rounded-lg border border-emerald-700 px-4 font-bold underline"
+                    >
+                        פתיחת וואטסאפ
+                    </a>
+                    <button type="button" onClick={cancelAuth} className="mr-3 underline">
+                        ביטול
+                    </button>
                 </div>
             )}
+            {authError && <p role="alert" className="mb-4 text-sm font-bold text-red-600">{authError}</p>}
 
             {/* Legal Consent */}
             <div className="mb-5 sm:mb-8 p-3 hover:bg-gray-50 rounded-lg transition">
                 <Checkbox
                     checked={agreedToTerms}
                     onChange={setAgreedToTerms}
+                    disabled={authPending}
                     color="emerald"
                     size="md"
                     label={

@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { setDriverLogin } from '../store/slices/authSlice';
-import { requestOTP, verifyOTP } from '../services/driverApi';
 import { DEFAULT_WEBAPP_URL, sendToBackend } from '../services/api';
+import { completeWhatsAppLogin, startWhatsAppLogin, waitForWhatsAppLogin, WhatsAppLoginSession } from '../services/whatsappLogin';
 import { DRIVER_ROUTES } from '../config/routes';
 import { Car, Phone, Loader2, AlertCircle, ArrowRight } from 'lucide-react';
 import { normalizePhone, isValidPhone } from '../utils/phone';
@@ -30,8 +30,8 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
 
     return '';
   });
-  const [otp, setOtp] = useState('');
-  const [step, setStep] = useState<'phone' | 'otp'>('phone');
+  const [step, setStep] = useState<'phone' | 'whatsapp'>('phone');
+  const [authSession, setAuthSession] = useState<WhatsAppLoginSession | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -101,62 +101,74 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
     setIsApiReady(!!url && url.startsWith('https://'));
   }, []);
 
-  const handleSendCode = async (e: React.FormEvent) => {
+  const handleStartWhatsAppLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
-    setError('');
-
     if (!isValidPhone(phone)) {
       setError('מספר טלפון לא תקין');
-      setIsLoading(false);
       return;
     }
 
-    try {
-      const resp = await requestOTP(phone);
-      if (resp.ok) {
-        setStep('otp');
-      } else {
-        setError(resp.error || 'שגיאה בשליחת הקוד');
-      }
-    } catch (err: any) {
-      setError('שגיאה בשליחת קוד');
-    } finally {
-      setIsLoading(false);
+    const whatsappWindow = window.open('about:blank', '_blank');
+    if (!whatsappWindow) {
+      setError('יש לאפשר פתיחת חלונות כדי להמשיך לוואטסאפ');
+      return;
     }
-  };
 
-  const handleVerifyCode = async (e: React.FormEvent) => {
-    e.preventDefault();
     setIsLoading(true);
     setError('');
-
     try {
-      const response = await verifyOTP(phone, otp);
-
-      if (response.ok && response.data) {
-        const data = response.data as any;
-        dispatch(setDriverLogin({ token: data.token, driverId: data.driverId }));
-        
-        const localPhone = normalizePhone(phone);
-        localStorage.setItem('driver_phone', localPhone);
-
-        if (onLogin) onLogin();
-        navigateAfterLogin();
-      } else {
-        // TASK 5: Improve error message for unapproved drivers
-        if (response.error?.includes('PENDING') || response.error?.includes('pending')) {
-          setError('פנה למנהל המרכזייה לאישור חשבונך');
-        } else {
-          setError(response.error || 'קוד שגוי או פג תוקף');
-        }
-      }
-    } catch (err: any) {
-      setError('תקלה באימות הקוד');
+      const session = await startWhatsAppLogin(normalizePhone(phone), 'driver');
+      whatsappWindow.opener = null;
+      whatsappWindow.location.href = session.waLink;
+      setAuthSession(session);
+      setStep('whatsapp');
+    } catch (error) {
+      whatsappWindow.close();
+      setError(error instanceof Error ? error.message : 'שגיאה בהתחברות לוואטסאפ');
     } finally {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!authSession) return;
+    const controller = new AbortController();
+    setIsLoading(true);
+    setError('');
+    void (async () => {
+      try {
+        await waitForWhatsAppLogin(authSession.sessionId, controller.signal);
+        const response = await completeWhatsAppLogin<{
+          token: string;
+          driverId: string;
+          driver_id?: string;
+          phone: string;
+        }>(authSession.sessionId, 'driver');
+        if (!response.ok || !response.data?.token || !(response.data.driverId || response.data.driver_id)) {
+          throw new Error(response.error || 'לא ניתן להשלים את התחברות הנהג');
+        }
+        const data = response.data;
+        dispatch(setDriverLogin({
+          token: data.token,
+          driverId: data.driverId || data.driver_id || ''
+        }));
+        const verifiedPhone = normalizePhone(data.phone);
+        if (isValidPhone(verifiedPhone)) localStorage.setItem('driver_phone', verifiedPhone);
+        setAuthSession(null);
+        if (onLogin) onLogin();
+        navigateAfterLogin();
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setAuthSession(null);
+        setStep('phone');
+        const message = error instanceof Error ? error.message : 'תקלה באימות וואטסאפ';
+        setError(message.toLowerCase().includes('pending') ? 'פנה למנהל המרכזייה לאישור חשבונך' : message);
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [authSession?.sessionId]);
 
   return (
     <div className="driver-auth-shell min-h-screen flex items-center justify-center bg-slate-100 p-4 sm:p-6 font-heebo">
@@ -200,7 +212,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
 
         {step === 'phone' ? (
           <div key="phone-step" className="driver-login-step space-y-6">
-            <form onSubmit={handleSendCode} className="space-y-4">
+            <form onSubmit={handleStartWhatsAppLogin} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">טלפון נייד</label>
                 <div className="relative">
@@ -227,7 +239,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
                 disabled={isLoading || !phone}
                 className="w-full min-h-12 bg-gold-500 text-midnight-950 font-bold py-3 rounded-xl hover:bg-gold-400 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                {isLoading ? <Loader2 className="animate-spin" /> : 'שלח קוד אימות בוואטסאפ'}
+                {isLoading ? <Loader2 className="animate-spin" /> : 'התחברות מהירה בוואטסאפ'}
               </button>
             </form>
 
@@ -239,39 +251,29 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
             <div id="googleBtn" className="w-full flex justify-center"></div>
           </div>
         ) : (
-          <form key="otp-step" onSubmit={handleVerifyCode} className="driver-login-step space-y-5">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">קוד אימות (6 ספרות) שנשלח בוואטסאפ</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                required
-                maxLength={6}
-                className="w-full px-3 py-3 border border-slate-200 bg-white rounded-xl focus:ring-4 focus:ring-gold-500/15 focus:border-gold-500 outline-none transition text-center text-2xl tracking-widest text-slate-900"
-                placeholder="123456"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-              />
-            </div>
-
-            {error && <div className="text-red-500 text-sm bg-red-50 p-2 rounded-lg flex items-center gap-2"><AlertCircle size={16} />{error}</div>}
-
-            <button
-              type="submit"
-              disabled={isLoading || otp.length !== 6}
-              className="w-full bg-gold-500 text-slate-950 font-bold py-3 rounded-xl hover:bg-gold-400 transition flex items-center justify-center gap-2 disabled:bg-slate-400"
-            >
-              {isLoading ? <Loader2 className="animate-spin" /> : 'אמת והתחבר'}
-            </button>
+          <div key="whatsapp-step" className="driver-login-step space-y-5">
+            <p className="text-sm text-slate-600 text-center">
+              שלחו את ההודעה המוכנה מחשבון הוואטסאפ שמספרו הוזן. לאחר האימות נחזיר אתכם לפורטל אוטומטית.
+            </p>
+            {authSession && (
+              <a
+                href={authSession.waLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-12 bg-gold-500 text-midnight-950 font-bold py-3 rounded-xl flex items-center justify-center"
+              >
+                פתיחת וואטסאפ ושליחת הודעת אימות
+              </a>
+            )}
+            {error && <div role="alert" className="text-red-700 text-sm bg-red-50 p-3 rounded-lg flex items-center gap-2"><AlertCircle size={16} />{error}</div>}
             <button
               type="button"
-              onClick={() => setStep('phone')}
-              className="w-full text-slate-500 text-sm hover:underline"
+              onClick={() => { setAuthSession(null); setStep('phone'); setError(''); }}
+              className="w-full text-slate-600 text-sm hover:underline"
             >
-              שנה מספר טלפון
+              ביטול ושינוי מספר טלפון
             </button>
-          </form>
+          </div>
         )}
 
         <div className="mt-8 text-center text-xs">

@@ -1,7 +1,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { acceptRideByPhone, requestOTP, sendToBackend, verifyOTP } from '../services/driverApi';
+import { acceptRideByPhone, sendToBackend } from '../services/driverApi';
+import { completeWhatsAppLogin, startWhatsAppLogin, waitForWhatsAppLogin, WhatsAppLoginSession } from '../services/whatsappLogin';
 import { Phone, Loader2, CheckCircle, XCircle, AlertTriangle, ShieldCheck, User, Zap, Lock, DollarSign } from 'lucide-react';
 import { normalizePhone } from '../utils/phone';
 import { hapticFeedback } from '../utils/haptics';
@@ -42,9 +43,8 @@ export const AcceptRide: React.FC = () => {
     const [identityType, setIdentityType] = useState<'telegram' | 'phone' | null>(null);
     const [tgUser, setTgUser] = useState<any>(null);
     const [phoneNumber, setPhoneNumber] = useState('');
-    const [otpSent, setOtpSent] = useState(false);
-    const [otpCode, setOtpCode] = useState('');
-    const [otpError, setOtpError] = useState('');
+    const [authSession, setAuthSession] = useState<WhatsAppLoginSession | null>(null);
+    const [authError, setAuthError] = useState('');
 
     // State for Consent
     const [agreedToTerms, setAgreedToTerms] = useState(false);
@@ -135,6 +135,31 @@ export const AcceptRide: React.FC = () => {
         }
     };
 
+    const submitAcceptedRide = async (driverSessionToken: string) => {
+        setStatus('submitting');
+        try {
+            let res;
+            if (identityType === 'telegram') {
+                console.log('[AcceptRide] Telegram flow:', { orderId, telegramId: tgUser?.id });
+                res = await sendToBackend('acceptByTelegramWebApp', {
+                    orderId,
+                    telegramId: String(tgUser.id)
+                });
+            } else {
+                const normalizedPhone = normalizePhone(phoneNumber);
+                console.log('[AcceptRide] Phone flow:', { orderId, phoneSuffix: normalizedPhone.slice(-4) });
+                res = await acceptRideByPhone({ orderId: orderId!, phone: normalizedPhone }, driverSessionToken);
+                console.log('[AcceptRide] Response:', { ok: res.ok, errorCode: res.error_code });
+                if (res.ok) localStorage.setItem('driver_phone', normalizedPhone);
+            }
+            handleResponse(res);
+        } catch (error) {
+            console.error('[AcceptRide] Error:', error);
+            setStatus('error');
+            setErrorMessage(`שגיאת תקשורת עם השרת: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    };
+
     const handleConfirmAndAccept = async () => {
         if (!agreedToTerms) {
             setErrorMessage('חובה לאשר את תנאי השימוש כדי להמשיך.');
@@ -153,83 +178,72 @@ export const AcceptRide: React.FC = () => {
             if (identityType !== 'phone') {
                 setIdentityType('phone');
                 setPhoneNumber(phoneNumber || localStorage.getItem('driver_phone') || '');
-                setOtpError('להמשך מאובטח יש לאמת את מספר הטלפון של הנהג.');
+                setAuthError('להמשך מאובטח יש לאמת את מספר הטלפון של הנהג.');
                 return;
             }
-            setOtpError('');
-            setStatus('submitting');
+            setAuthError('');
+            if (authSession) {
+                window.open(authSession.waLink, '_blank', 'noopener,noreferrer');
+                return;
+            }
+            const whatsappWindow = window.open('about:blank', '_blank');
+            if (!whatsappWindow) {
+                setAuthError('יש לאפשר פתיחת חלונות כדי להמשיך לוואטסאפ.');
+                return;
+            }
             try {
-                if (!otpSent) {
-                    const otpResponse = await requestOTP(normalizePhone(phoneNumber));
-                    if (!otpResponse.ok) {
-                        const otpError = String(otpResponse.error || '');
-                        const registrationRequired =
-                            ['REGISTER_AS_DRIVER', 'DRIVER_NOT_FOUND', 'DRIVER_REGISTRATION_REQUIRED'].includes(otpError) ||
-                            /נהג לא נמצא/.test(otpError);
-                        if (registrationRequired) {
-                            setStatus('not_registered');
-                        } else {
-                            setStatus('consent_required');
-                            setOtpError(otpResponse.error || 'שליחת קוד האימות נכשלה.');
-                        }
+                const session = await startWhatsAppLogin(normalizePhone(phoneNumber), 'driver');
+                whatsappWindow.opener = null;
+                whatsappWindow.location.href = session.waLink;
+                setAuthSession(session);
+                return;
+            } catch (error) {
+                whatsappWindow.close();
+                setAuthError(error instanceof Error ? error.message : 'לא ניתן להתחבר כרגע לוואטסאפ.');
+                return;
+            }
+        }
+
+        await submitAcceptedRide(driverSessionToken);
+    };
+
+    useEffect(() => {
+        if (!authSession) return;
+        const controller = new AbortController();
+        void (async () => {
+            try {
+                await waitForWhatsAppLogin(authSession.sessionId, controller.signal);
+                const response = await completeWhatsAppLogin<{
+                    token: string;
+                    driverId?: string;
+                    driver_id?: string;
+                    phone: string;
+                }>(authSession.sessionId, 'driver');
+                const data = response.data;
+                if (!response.ok || !data?.token || !(data.driverId || data.driver_id) || !data.phone) {
+                    const message = String(response.error || 'לא ניתן לאמת את הנהג.');
+                    if (/DRIVER_NOT_FOUND|DRIVER_NOT_ACTIVE|ממתין|חסום/i.test(message)) {
+                        setAuthSession(null);
+                        setStatus('not_registered');
                         return;
                     }
-                    setOtpSent(true);
-                    setStatus('consent_required');
-                    return;
+                    throw new Error(message);
                 }
-
-                const verification = await verifyOTP(normalizePhone(phoneNumber), otpCode);
-                if (!verification.ok || !verification.data?.token) {
-                    setStatus('consent_required');
-                    setOtpError(verification.error || 'קוד האימות שגוי או שפג תוקפו.');
-                    return;
-                }
-                localStorage.setItem('taxi_driver_token', verification.data.token);
-                driverSessionToken = verification.data.token;
-                if (verification.data.driverId || verification.data.driver_id) {
-                    localStorage.setItem('taxi_driver_id', verification.data.driverId || verification.data.driver_id);
-                }
-                localStorage.setItem('driver_phone', normalizePhone(phoneNumber));
-            } catch {
-                setStatus('consent_required');
-                setOtpError('לא ניתן לאמת כרגע. נסה שוב.');
-                return;
+                localStorage.setItem('taxi_driver_token', data.token);
+                localStorage.setItem('taxi_driver_id', data.driverId || data.driver_id || '');
+                const verifiedPhone = normalizePhone(data.phone);
+                localStorage.setItem('driver_phone', verifiedPhone);
+                setPhoneNumber(verifiedPhone);
+                setAuthSession(null);
+                await submitAcceptedRide(data.token);
+            } catch (error) {
+                if (controller.signal.aborted) return;
+                setAuthSession(null);
+                setAuthError(error instanceof Error ? error.message : 'שגיאה באימות וואטסאפ.');
             }
-        }
-
-        setStatus('submitting');
-
-        try {
-            let res;
-
-            if (identityType === 'telegram') {
-                console.log('[AcceptRide] Telegram flow:', { orderId, telegramId: tgUser?.id });
-                res = await sendToBackend('acceptByTelegramWebApp', {
-                    orderId,
-                    telegramId: String(tgUser.id)
-                });
-            } else {
-                // Phone Flow - use normalized phone
-                const normalizedPhone = normalizePhone(phoneNumber);
-                console.log('[AcceptRide] Phone flow:', { orderId, phoneSuffix: normalizedPhone.slice(-4) });
-                res = await acceptRideByPhone({ orderId: orderId!, phone: normalizedPhone }, driverSessionToken);
-                console.log('[AcceptRide] Response:', { ok: res.ok, errorCode: res.error_code });
-
-                if (res.ok) {
-                    // Only save on success
-                    localStorage.setItem('driver_phone', normalizedPhone);
-                }
-            }
-
-            handleResponse(res);
-
-        } catch (e) {
-            console.error('[AcceptRide] Error:', e);
-            setStatus('error');
-            setErrorMessage(`שגיאת תקשורת עם השרת: ${e instanceof Error ? e.message : String(e)}`);
-        }
-    };
+        })();
+        return () => controller.abort();
+    }, [authSession?.sessionId]);
 
     const handleResponse = (res: any) => {
         if (res.ok) {
@@ -387,10 +401,13 @@ export const AcceptRide: React.FC = () => {
                         setIdentityType={setIdentityType}
                         agreedToTerms={agreedToTerms}
                         setAgreedToTerms={setAgreedToTerms}
-                        otpSent={otpSent}
-                        otpCode={otpCode}
-                        setOtpCode={setOtpCode}
-                        otpError={otpError}
+                        authPending={!!authSession}
+                        authLink={authSession?.waLink || ''}
+                        authError={authError}
+                        cancelAuth={() => {
+                            setAuthSession(null);
+                            setAuthError('');
+                        }}
                         handleConfirmAndAccept={handleConfirmAndAccept}
                         offerData={offerData}
                     />

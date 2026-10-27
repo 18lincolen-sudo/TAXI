@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node multi-bot.js",
     "dev": "node --watch multi-bot.js",
-    "test": "node --test rating-url-button.test.cjs"
+    "test": "node --test rating-url-button.test.cjs whatsapp-auth.test.cjs"
   },
   "engines": {
     "node": ">=20.9"
