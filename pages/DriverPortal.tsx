@@ -496,7 +496,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                   </div>
                   <div>
                     <p className="text-white font-black text-xl tracking-tight leading-none">נסיעה פעילה בביצוע</p>
-                    <p className="text-slate-300 text-xs font-medium mt-2 flex items-center gap-2">
+                    <p className="text-slate-600 text-xs font-medium mt-2 flex items-center gap-2">
                        {activeRide.pickupAddress} <ChevronLeft size={10} /> 
                     </p>
                   </div>
@@ -762,19 +762,19 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
               <h2 className="text-lg font-black mb-4">סיכום אישי מצטבר</h2>
               <div className="grid grid-cols-2 gap-4 text-center">
                 <div className="p-3 rounded-xl bg-white/5">
-                  <p className="text-xs text-slate-300 mb-1">נסיעות שהושלמו</p>
+                  <p className="text-xs text-white/75 mb-1">נסיעות שהושלמו</p>
                   <p className="text-xl font-black">{stats.totalRides}</p>
                 </div>
                 <div className="p-3 rounded-xl bg-white/5">
-                  <p className="text-xs text-slate-300 mb-1">רווח נהג מצטבר</p>
+                  <p className="text-xs text-white/75 mb-1">רווח נהג מצטבר</p>
                   <p className="text-xl font-black">₪{(stats.totalEarnings || 0).toLocaleString()}</p>
                 </div>
                 <div className="p-3 rounded-xl bg-white/5">
-                  <p className="text-xs text-slate-300 mb-1">עמלות מאושרות ששולמו</p>
+                  <p className="text-xs text-white/75 mb-1">עמלות מאושרות ששולמו</p>
                   <p className="text-xl font-black">₪{(stats.totalCommission || 0).toLocaleString()}</p>
                 </div>
                 <div className="p-3 rounded-xl bg-white/5">
-                  <p className="text-xs text-slate-300 mb-1">מחזור נסיעות</p>
+                  <p className="text-xs text-white/75 mb-1">מחזור נסיעות</p>
                   <p className="text-xl font-black">₪{(stats.grossRevenue || 0).toLocaleString()}</p>
                 </div>
               </div>

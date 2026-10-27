@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { sendToBackend } from '../services/adminApi';
 import { Toast } from '../components/Toast';
 import {
-    Send, Image, MessageSquare, CheckCircle, XCircle, Loader2,
-    Eye, Globe, Facebook, Youtube, AlertTriangle
+    Send, Image, MessageSquare, CheckCircle, XCircle, Loader2, Megaphone,
+    Eye, Globe, Facebook, MapPin, AlertTriangle
 } from 'lucide-react';
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -28,10 +28,11 @@ interface PublishResults {
 
 // ── Platform config ────────────────────────────────────────────────────────
 
-const PLATFORMS: { id: Platform; label: string; icon: React.ReactNode; color: string; maxChars: number }[] = [
+const PLATFORMS: { id: Platform; label: string; description: string; icon: React.ReactNode; color: string; maxChars: number }[] = [
     {
         id: 'telegram',
         label: 'Telegram',
+        description: 'ערוץ והודעות',
         icon: <Send size={18} />,
         color: 'from-sky-500 to-sky-600',
         maxChars: 4096
@@ -39,6 +40,7 @@ const PLATFORMS: { id: Platform; label: string; icon: React.ReactNode; color: st
     {
         id: 'facebook',
         label: 'Facebook',
+        description: 'פוסטים ועדכונים',
         icon: <Facebook size={18} />,
         color: 'from-blue-600 to-blue-700',
         maxChars: 63206
@@ -46,6 +48,7 @@ const PLATFORMS: { id: Platform; label: string; icon: React.ReactNode; color: st
     {
         id: 'blogger',
         label: 'Blogger',
+        description: 'מאמרים ותוכן',
         icon: <Globe size={18} />,
         color: 'from-orange-500 to-orange-600',
         maxChars: 0 // no limit
@@ -53,7 +56,8 @@ const PLATFORMS: { id: Platform; label: string; icon: React.ReactNode; color: st
     {
         id: 'gbusiness',
         label: 'Google Business',
-        icon: <Youtube size={18} />,
+        description: 'עדכונים לעסק',
+        icon: <MapPin size={18} />,
         color: 'from-green-500 to-green-600',
         maxChars: 1500
     }
@@ -115,7 +119,7 @@ export const AdminPublisher: React.FC = () => {
             setResults(res.data);
             const allOk = Object.values(res.data).every(r => r.ok);
             setToast({
-                message: allOk ? '✅ הפרסום הצליח בכל הפלטפורמות!' : '⚠️ חלק מהפרסומים נכשלו — בדוק את התוצאות',
+                message: allOk ? 'הפרסום הצליח בכל הפלטפורמות!' : 'חלק מהפרסומים נכשלו — בדוק את התוצאות',
                 type: allOk ? 'success' : 'error'
             });
         } else {
@@ -126,13 +130,13 @@ export const AdminPublisher: React.FC = () => {
     // ── Render ───────────────────────────────────────────────────────────────
 
     return (
-        <div className="min-h-screen bg-slate-50 text-slate-900 p-4 md:p-8 font-sans" dir="rtl">
+        <div className="admin-publisher-page min-h-screen bg-slate-50 text-slate-900 p-4 md:p-8 font-sans" dir="rtl">
             <div className="max-w-3xl mx-auto space-y-6">
 
                 {/* Header */}
                 <header className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-pink-500 rounded-2xl flex items-center justify-center text-2xl shadow-lg shadow-purple-500/30">
-                        📣
+                    <div className="admin-publisher-header-icon w-12 h-12 bg-gradient-to-br from-purple-500 to-pink-500 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-purple-500/30">
+                        <Megaphone size={24} aria-hidden="true" />
                     </div>
                     <div>
                         <h1 className="text-2xl font-black text-slate-900">מרכז פרסום שיווקי</h1>
@@ -141,25 +145,37 @@ export const AdminPublisher: React.FC = () => {
                 </header>
 
                 {/* Platform selector */}
-                <section className="admin-section">
-                    <h2 className="text-sm font-bold text-slate-400 uppercase mb-4 tracking-wider">בחר פלטפורמות</h2>
-                    <div className="flex flex-wrap gap-3">
+                <section className="admin-section publisher-platform-section">
+                    <div className="publisher-platform-heading">
+                        <div>
+                            <h2>לאן לפרסם?</h2>
+                            <p>בחר פלטפורמה אחת או יותר להפצת הפוסט</p>
+                        </div>
+                        <span className="publisher-selection-count" aria-live="polite">
+                            {targets.length} {targets.length === 1 ? 'פלטפורמה נבחרה' : 'פלטפורמות נבחרו'}
+                        </span>
+                    </div>
+                    <div className="publisher-platform-grid">
                         {PLATFORMS.map(p => {
                             const selected = targets.includes(p.id);
                             return (
                                 <button
                                     key={p.id}
+                                    type="button"
                                     onClick={() => toggleTarget(p.id)}
-                                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm border transition-all ${selected
-                                            ? `bg-gradient-to-r ${p.color} border-transparent text-white shadow-md`
-                                            : 'border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-900 bg-transparent'
-                                        }`}
+                                    aria-pressed={selected}
+                                    className={`publisher-platform-card publisher-platform-card--${p.id}${selected ? ' is-selected' : ''}`}
                                 >
-                                    {p.icon}
-                                    {p.label}
-                                    {selected && (
-                                        <span className="bg-white/20 w-5 h-5 rounded-full flex items-center justify-center text-xs">✓</span>
-                                    )}
+                                    <span className="publisher-platform-card-top">
+                                        <span className={`publisher-platform-icon publisher-platform-icon--${p.id}`}>{p.icon}</span>
+                                        <span className={`publisher-platform-check${selected ? ' is-selected' : ''}`} aria-hidden="true">
+                                            {selected && <CheckCircle size={19} />}
+                                        </span>
+                                    </span>
+                                    <span className="publisher-platform-card-copy">
+                                        <span className="publisher-platform-name">{p.label}</span>
+                                        <span className="publisher-platform-description">{p.description}</span>
+                                    </span>
                                 </button>
                             );
                         })}

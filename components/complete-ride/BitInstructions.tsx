@@ -53,7 +53,7 @@ export const BitInstructions: React.FC<BitInstructionsProps> = ({ financeData, i
     return (
         <div className="mt-6 rounded-[2rem] border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-5 shadow-sm animate-in slide-in-from-top-4 sm:p-7">
             <div className="flex items-center gap-2 text-slate-800 font-bold mb-3">
-                <Info size={18} className="text-slate-400" />
+                <Info size={18} className="text-slate-500" />
                 <span>הוראות תשלום:</span>
             </div>
             <p className="text-sm text-slate-600 mb-4">יש להעביר <strong>₪{Math.round(financeData?.commission || 0)}</strong> למספר הבא:</p>
@@ -65,7 +65,7 @@ export const BitInstructions: React.FC<BitInstructionsProps> = ({ financeData, i
                     className="w-full text-xl sm:text-2xl font-black text-slate-900 tracking-widest text-center bg-white py-4 rounded-xl border border-slate-200 focus:ring-2 focus:ring-yellow-400 outline-none tabular-nums"
                     onClick={(e) => (e.target as HTMLInputElement).select()}
                 />
-                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 pointer-events-none">לחץ להעתקה</div>
+                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-[10px] text-gray-600 pointer-events-none">לחץ להעתקה</div>
                 <button onClick={onCopyPhone} className="inline-flex items-center gap-2 px-4 py-4 bg-slate-900 text-white rounded-xl shadow-md hover:bg-slate-800 transition shrink-0 font-black">
                     <Copy size={20} />
                     העתק

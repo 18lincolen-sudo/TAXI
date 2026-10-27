@@ -91,7 +91,7 @@ export const DriverDetails: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="admin-driver-details-page min-h-screen flex items-center justify-center">
         <Loader2 className="animate-spin text-blue-600 w-10 h-10" />
       </div>
     );
@@ -99,20 +99,25 @@ export const DriverDetails: React.FC = () => {
 
   if (!driver) {
     return (
-      <div className="min-h-screen flex items-center justify-center flex-col p-4">
+      <div className="admin-driver-details-page min-h-screen flex items-center justify-center flex-col p-4">
         <h2 className="text-xl font-bold text-gray-800">נהג לא נמצא</h2>
-        <Link to="/" className="mt-4 text-blue-600">חזור לראשי</Link>
+        <Link to="/dashboard" className="admin-button-secondary mt-4 inline-flex min-h-11 items-center">חזרה ללוח הבקרה</Link>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4">
+    <div className="admin-driver-details-page min-h-screen bg-slate-50 p-4">
       <div className="max-w-md mx-auto bg-white rounded-2xl shadow-lg overflow-hidden">
         {/* Header */}
         <div className="bg-slate-900 p-6 text-white relative">
-          <Link to="/dashboard" className="absolute right-4 top-4 text-slate-400 hover:text-white">
-            <ArrowRight />
+          <Link
+            to="/dashboard"
+            className="absolute right-4 top-4 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/15 bg-white/10 text-slate-300 hover:bg-white/20 hover:text-white"
+            aria-label="חזרה ללוח הבקרה"
+            title="חזרה ללוח הבקרה"
+          >
+            <ArrowRight size={20} aria-hidden="true" />
           </Link>
           <div className="w-24 h-24 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4 text-blue-600 shadow-inner">
             {driver.driverName ? <span className="text-3xl font-bold">{driver.driverName.charAt(0)}</span> : <User size={40} />}
@@ -142,8 +147,9 @@ export const DriverDetails: React.FC = () => {
           </div>
           {(driver.debt ?? 0) > 0 && (
             <button
+              type="button"
               onClick={() => setConfirmOpen(true)}
-              className="w-full py-2 bg-red-50 text-red-600 hover:bg-red-100 rounded-xl font-bold text-xs transition border border-red-100"
+              className="min-h-11 w-full px-4 bg-red-50 text-red-700 hover:bg-red-100 rounded-xl font-bold text-sm transition border border-red-200"
             >
               אפס חוב נהג (₪{driver.debt ?? 0})
             </button>
@@ -161,11 +167,12 @@ export const DriverDetails: React.FC = () => {
             <p className="text-sm text-gray-500 mb-4">לחץ כדי לשלוח את המיקום הנוכחי שלך למרכז הבקרה</p>
 
             <button
+              type="button"
               onClick={handleUpdateLocation}
               disabled={locStatus === 'loading'}
-              className={`w-full py-4 rounded-xl font-bold text-lg flex items-center justify-center gap-2 transition shadow-md ${locStatus === 'success' ? 'bg-green-500 text-white hover:bg-green-600' :
+              className={`w-full min-h-14 px-5 rounded-xl font-bold text-lg flex items-center justify-center gap-2 transition shadow-md ${locStatus === 'success' ? 'bg-green-600 text-white hover:bg-green-700' :
                 locStatus === 'error' ? 'bg-red-500 text-white hover:bg-red-600' :
-                  'bg-blue-600 text-white hover:bg-blue-700'
+                  'admin-button-primary'
                 }`}
             >
               {locStatus === 'loading' && <Loader2 className="animate-spin" />}

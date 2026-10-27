@@ -83,10 +83,10 @@ export const ManualDriverAdd: React.FC = () => {
                 <h2 className="text-2xl font-bold mb-2">הנהג נוסף בהצלחה!</h2>
                 <p className="text-gray-500 mb-6">הנהג {formData.driverName} נקלט במערכת בסטטוס "פעיל".</p>
                 <div className="flex flex-col gap-3">
-                    <button onClick={handleReset} className="w-full py-3 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700">
+                    <button type="button" onClick={handleReset} className="admin-button-primary min-h-11 w-full">
                         הוסף נהג נוסף
                     </button>
-                    <button onClick={() => navigate('/admin')} className="w-full py-3 bg-gray-100 text-gray-700 rounded-lg font-bold hover:bg-gray-200">
+                    <button type="button" onClick={() => navigate('/admin')} className="admin-button-secondary min-h-11 w-full">
                         חזור ללוח הבקרה
                     </button>
                 </div>
@@ -231,17 +231,17 @@ export const ManualDriverAdd: React.FC = () => {
                      <button 
                         type="button" 
                         onClick={() => navigate('/admin')}
-                        className="px-6 py-3 text-slate-900 font-bold hover:bg-slate-100 rounded-lg transition"
+                        className="admin-button-secondary min-h-11"
                     >
                         ביטול
                     </button>
                     <button 
                         type="submit" 
                         disabled={isLoading}
-                        className="px-8 py-3 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 transition flex items-center gap-2 shadow-lg shadow-green-200"
+                        className="admin-button-primary min-h-11 inline-flex items-center gap-2"
                     >
                         {isLoading ? <Loader2 className="animate-spin" /> : <UserPlus size={20} />}
-                        הרשם
+                        הוסף נהג
                     </button>
                 </div>
             </form>

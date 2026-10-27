@@ -8,7 +8,7 @@ import {
 } from '../services/adminApi';
 import { initializeApiUrl, getBothBridgeStatuses, DEFAULT_RENDER_URL } from '../services/api';
 import { Toast } from '../components/Toast';
-import { Save, ArrowLeft, Loader2, CheckCircle, Plus, Trash2, Zap, AlertTriangle, Power, Send, Check } from 'lucide-react';
+import { Save, ArrowLeft, Loader2, CheckCircle, Plus, Trash2, Zap, AlertTriangle, Power, Send, Check, Settings as SettingsIcon, Lightbulb } from 'lucide-react';
 import { Checkbox } from '../components/ui/Checkbox';
 
 export const Settings: React.FC = () => {
@@ -466,21 +466,21 @@ export const Settings: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] p-4 md:p-10 font-sans" dir="rtl">
-      <div className="max-w-4xl mx-auto bg-white rounded-[3rem] shadow-xl border border-gray-100 overflow-hidden">
+    <div className="admin-settings-page min-h-screen bg-slate-50 p-2 md:p-10 font-sans" dir="rtl">
+      <div className="admin-settings-card max-w-4xl mx-auto bg-white rounded-[3rem] shadow-xl border border-gray-100 overflow-hidden">
 
         {/* Header */}
-        <header className="p-8 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
+        <header className="admin-settings-header p-8 border-b border-gray-100 flex items-center justify-between bg-white sticky top-0 z-10">
           <div>
             <h1 className="text-3xl font-black text-slate-900">הגדרות מערכת (Raw Editor)</h1>
             <p className="text-gray-500 text-sm">עריכה ישירה של נתוני הגוגל-שיטס</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <button onClick={fetchSettings} className="inline-flex items-center gap-2 px-4 py-3 bg-slate-50 rounded-2xl hover:bg-slate-100 transition text-slate-600 font-black">
+            <button type="button" onClick={fetchSettings} className="admin-button-secondary inline-flex min-h-11 items-center gap-2">
               <Loader2 className={status === 'loading' ? "animate-spin" : ""} size={20} />
               רענן
             </button>
-            <button onClick={async () => {
+            <button type="button" onClick={async () => {
               if (confirm('הפעולה תשלים גיליונות, כותרות והגדרות חסרים בלי למחוק נתונים קיימים. היא לא תשנה טריגרים. להמשיך?')) {
                 setStatus('saving');
                 const res = await sendToBackend<any>('setupSystem', {});
@@ -498,19 +498,19 @@ export const Settings: React.FC = () => {
                   setToast({ message: 'שגיאה בהתקנה: ' + res.error, type: 'error' });
                 }
               }
-            }} className="inline-flex items-center gap-2 px-4 py-3 bg-slate-50 rounded-2xl hover:bg-slate-100 transition text-indigo-600 font-black">
+            }} className="admin-button-secondary inline-flex min-h-11 items-center gap-2">
               <Zap size={20} />
               התקן
             </button>
-            <button onClick={handleSave} disabled={status === 'saving'} className="flex items-center gap-2 bg-slate-900 text-white px-6 py-3 rounded-xl font-bold hover:bg-slate-800 transition">
+            <button type="button" onClick={handleSave} disabled={status === 'saving'} className="admin-button-primary inline-flex min-h-11 items-center gap-2">
               {status === 'saving' ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
               {status === 'success' ? 'נשמר!' : 'שמור שינויים'}
             </button>
-            <Link to="/admin" className="inline-flex items-center gap-2 p-3 bg-slate-50 rounded-xl hover:bg-slate-100 transition text-slate-600 font-black"><ArrowLeft size={20} />חזרה</Link>
+            <Link to="/admin" className="admin-button-secondary inline-flex min-h-11 items-center gap-2"><ArrowLeft size={20} />חזרה</Link>
           </div>
         </header>
 
-        <div className="p-8 space-y-8">
+        <div className="admin-settings-content p-8 space-y-8">
 
           <section className="rounded-3xl border border-indigo-100 bg-indigo-50/50 p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -519,9 +519,10 @@ export const Settings: React.FC = () => {
                 <p className="text-xs text-slate-600 mt-1">ניהול טריגרים של המערכת ומעקב אחר סנכרון Firebase. טריגרים אחרים בפרויקט אינם מושפעים.</p>
               </div>
               <button
+                type="button"
                 onClick={refreshOperationalStatus}
                 disabled={isRunningSystemAction}
-                className="inline-flex items-center gap-2 rounded-xl bg-white border border-slate-300 px-3 py-2 text-sm font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                className="admin-button-secondary inline-flex min-h-11 items-center gap-2 text-sm disabled:opacity-50"
               >
                 <Loader2 size={16} className={isRunningSystemAction ? 'animate-spin' : ''} />
                 רענן סטטוס
@@ -546,16 +547,18 @@ export const Settings: React.FC = () => {
                 )}
                 <div className="flex flex-wrap gap-2">
                   <button
+                    type="button"
                     onClick={handleInstallManagedTriggers}
                     disabled={isRunningSystemAction}
-                    className="rounded-xl bg-indigo-700 px-3 py-2 text-xs font-black text-white hover:bg-indigo-800 disabled:opacity-50"
+                    className="min-h-11 rounded-xl bg-indigo-700 px-4 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
                   >
                     התקן / תקן טריגרים
                   </button>
                   <button
+                    type="button"
                     onClick={handleDeleteManagedTriggers}
                     disabled={isRunningSystemAction}
-                    className="rounded-xl bg-red-700 px-3 py-2 text-xs font-black text-white hover:bg-red-800 disabled:opacity-50"
+                    className="min-h-11 rounded-xl bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-50"
                   >
                     הסר טריגרים מנוהלים
                   </button>
@@ -581,16 +584,18 @@ export const Settings: React.FC = () => {
                 )}
                 <div className="flex flex-wrap gap-2">
                   <button
+                    type="button"
                     onClick={handleRetryFirebaseQueue}
                     disabled={isRunningSystemAction}
-                    className="rounded-xl bg-emerald-700 px-3 py-2 text-xs font-black text-white hover:bg-emerald-800 disabled:opacity-50"
+                    className="min-h-11 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
                   >
                     נסה שוב רשומות שנכשלו
                   </button>
                   <button
+                    type="button"
                     onClick={handleForceFirebaseSync}
                     disabled={isRunningSystemAction}
-                    className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-black text-white hover:bg-slate-900 disabled:opacity-50"
+                    className="min-h-11 rounded-xl bg-slate-800 px-4 text-sm font-bold text-white hover:bg-slate-900 disabled:opacity-50"
                   >
                     סנכרון מלא עכשיו
                   </button>
@@ -600,14 +605,17 @@ export const Settings: React.FC = () => {
           </section>
 
           {/* Script URL Setup Hint */}
-          <div className="p-4 rounded-xl border border-blue-200 bg-blue-50 flex gap-3">
+          <div className="p-4 rounded-xl border border-blue-200 bg-blue-50 flex gap-3 min-w-0">
             <AlertTriangle className="text-blue-600 shrink-0" size={20} />
-            <div className="text-sm">
-              <p className="font-bold text-blue-900 mb-1">⚙️ הגדרת Script URL</p>
+            <div className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
+              <p className="mb-1 flex items-center gap-2 font-bold text-blue-900">
+                <SettingsIcon size={15} aria-hidden="true" />
+                הגדרת Script URL
+              </p>
               <p className="text-blue-800 text-xs">
                 אם קיבלת שגיאה "כתובת השרת לא הוגדרה", הוסף את ה-Google Apps Script URL כ-<code className="bg-blue-100 px-1 rounded">SCRIPTS_URL</code> או <code className="bg-blue-100 px-1 rounded">SCRIPTS_GAS_URL</code> בהגדרות למטה ועדכנו את השרת.
                 <br />
-                דוגמה: <code className="bg-blue-100 px-1.5 py-0.5 text-xs font-mono">https://script.google.com/macros/s/YOUR_ID/exec</code>
+                דוגמה: <code className="bg-blue-100 px-1.5 py-0.5 text-xs font-mono break-all">https://script.google.com/macros/s/YOUR_ID/exec</code>
               </p>
             </div>
           </div>
@@ -625,9 +633,10 @@ export const Settings: React.FC = () => {
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
+                  type="button"
                   onClick={handleWakeUp}
                   disabled={isWakingUp || isCheckingBridge}
-                  className="flex items-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-xl font-bold text-sm hover:bg-amber-600 disabled:opacity-50 transition-all"
+                  className="min-h-11 flex items-center gap-2 px-4 bg-amber-500 text-white rounded-xl font-bold text-sm hover:bg-amber-600 disabled:opacity-50 transition-all"
                   title="שולח בקשה ארוכה (75 שניות) כדי להעיר את שרת Render ממצב שינה"
                 >
                   <Power size={16} className={isWakingUp ? 'animate-pulse' : ''} />
@@ -643,19 +652,21 @@ export const Settings: React.FC = () => {
                   />
                 </div>
                 <button
+                  type="button"
                   onClick={() => checkBridgeConnection()}
                   disabled={isCheckingBridge}
-                  className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl font-bold text-sm hover:bg-indigo-700 disabled:opacity-50 transition-all"
+                  className="min-h-11 flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-xl font-bold text-sm hover:bg-indigo-700 disabled:opacity-50 transition-all"
                 >
                   <Loader2 size={16} className={isCheckingBridge ? 'animate-spin' : ''} />
                   {isCheckingBridge ? 'בודק...' : 'בדוק שוב'}
                 </button>
               </div>
             </div>
-            <p className="text-[10px] text-slate-500 leading-relaxed">
-              💡 <b>טיפ:</b> שרת Render בתוכנית החינמית נרדם אחרי 15 דקות ללא פעילות.
+            <p className="flex items-start gap-2 text-[10px] text-slate-500 leading-relaxed">
+              <Lightbulb size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span><b>טיפ:</b> שרת Render בתוכנית החינמית נרדם אחרי 15 דקות ללא פעילות.
               שרת ה-keep-alive ב-<code className="bg-slate-100 px-1 rounded">bridge/multi-bot.js</code> שולח ping כל 10 דקות.
-              אם הסטטוס מציג "לא מגיב" – לחץ <b>הער שרת</b> והמתן עד 60 שניות.
+              אם הסטטוס מציג "לא מגיב" – לחץ <b>הער שרת</b> והמתן עד 60 שניות.</span>
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Local Bridge Card */}
@@ -724,7 +735,7 @@ export const Settings: React.FC = () => {
                       </div>
                       {!session?.connected && qr && <img src={qr} className="w-28 h-28 mx-auto bg-white rounded-xl p-1" alt={`QR ${label}`} />}
                       {!session?.connected && !qr && <div className="h-28 flex flex-col items-center justify-center gap-1 text-[10px] text-red-600 text-center">{resettingRole === role ? <><Loader2 size={14} className="animate-spin" />ממתין ל־QR מהשרת...</> : session?.error || 'ממתין ל־QR מהשרת'}</div>}
-                      <button disabled={resettingRole !== null} onClick={() => handleResetWhatsAppSession(role)} className="w-full mt-2 px-2 py-1.5 rounded-xl bg-white border border-slate-200 text-[10px] font-black text-slate-700 hover:bg-slate-100 disabled:opacity-50">{resettingRole === role ? 'מכין QR...' : session?.connected ? 'החלף חשבון' : 'צור QR חדש'}</button>
+                      <button type="button" disabled={resettingRole !== null} onClick={() => handleResetWhatsAppSession(role)} className="w-full min-h-11 mt-2 px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50">{resettingRole === role ? 'מכין QR...' : session?.connected ? 'החלף חשבון' : 'צור QR חדש'}</button>
                     </div>
                   );
                 })}
@@ -741,7 +752,7 @@ export const Settings: React.FC = () => {
                 <p className="text-slate-400 text-sm">קבע איזה שרת יבצע את שליחת ההודעות בפועל</p>
               </div>
               
-              <div className="bg-slate-800 p-1.5 rounded-2xl flex gap-1 border border-slate-700">
+              <div className="bg-slate-800 p-1.5 rounded-2xl flex gap-1 border border-slate-700" role="group" aria-label="מצב עבודה של הגשר">
                 {[
                   { id: 'AUTO', label: 'אוטומטי (AUTO)', desc: 'מעדיף מקומי, עובר לענן אם נכשל' },
                   { id: 'LOCAL', label: 'מקומי בלבד', desc: 'שליחה רק דרך המחשב במשרד' },
@@ -749,7 +760,9 @@ export const Settings: React.FC = () => {
                 ].map(mode => (
                   <button
                     key={mode.id}
+                    type="button"
                     onClick={() => setSettings({ ...settings, BRIDGE_MODE: mode.id })}
+                    aria-pressed={(settings['BRIDGE_MODE'] || 'AUTO') === mode.id}
                     className={`px-5 py-2.5 rounded-xl text-xs font-black transition-all ${
                       (settings['BRIDGE_MODE'] || 'AUTO') === mode.id 
                       ? 'bg-white text-slate-900 shadow-lg' 
@@ -776,17 +789,19 @@ export const Settings: React.FC = () => {
               </div>
               <div className="flex gap-2 flex-wrap">
                 <button
+                  type="button"
                   onClick={handleSetWebhook}
                   disabled={isSettingWebhook}
-                  className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl font-bold text-sm hover:bg-indigo-700 disabled:opacity-50 transition-all"
+                  className="min-h-11 flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-xl font-bold text-sm hover:bg-indigo-700 disabled:opacity-50 transition-all"
                 >
                   {isSettingWebhook ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                   הגדר Webhook
                 </button>
                 <button
+                  type="button"
                   onClick={handleDeleteWebhook}
                   disabled={isSettingWebhook}
-                  className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 border border-red-200 rounded-xl font-bold text-sm hover:bg-red-100 disabled:opacity-50 transition-all"
+                  className="min-h-11 flex items-center gap-2 px-4 bg-red-50 text-red-600 border border-red-200 rounded-xl font-bold text-sm hover:bg-red-100 disabled:opacity-50 transition-all"
                 >
                   <Trash2 size={16} />
                   הסר Webhook
@@ -828,7 +843,14 @@ export const Settings: React.FC = () => {
                     />
                   </div>
                   <div className="flex justify-end transition-opacity sm:col-span-1 sm:justify-center sm:opacity-0 sm:group-hover:opacity-100">
-                    <button onClick={() => handleDelete(key)} className="text-red-400 hover:text-red-600 p-2"><Trash2 size={16} /></button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(key)}
+                      className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-red-500 hover:bg-red-50 hover:text-red-700"
+                      aria-label={`מחק הגדרה ${formatKey(key)}`}
+                    >
+                      <Trash2 size={18} aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
               ))}
@@ -853,7 +875,7 @@ export const Settings: React.FC = () => {
                   />
                 </div>
                 <div className="flex justify-end sm:col-span-1 sm:justify-center">
-                  <button onClick={handleAdd} disabled={!newKey} className="inline-flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-lg hover:bg-slate-700 disabled:opacity-50 font-black">
+                  <button type="button" onClick={handleAdd} disabled={!newKey} className="admin-button-primary inline-flex min-h-11 items-center gap-2 disabled:opacity-50">
                     <Plus size={16} />
                     הוסף
                   </button>

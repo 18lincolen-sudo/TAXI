@@ -12,6 +12,7 @@ import { PaymentMethodSelector } from '../components/complete-ride/PaymentMethod
 import { BitInstructions } from '../components/complete-ride/BitInstructions';
 import { InvoiceCard } from '../components/complete-ride/InvoiceCard';
 import { closeWindowOrFallback } from '../utils/closeWindow';
+import { getStatusConfig } from '../utils/statusConfig';
 
 const getGreeting = () => {
     const hour = new Date().getHours();
@@ -36,6 +37,13 @@ const getCompletionFinance = (data: any) => ({
     totalCommission: Number(data?.totalCommission ?? data?.total_commission ?? 0),
     grossRevenue: Number(data?.grossRevenue ?? data?.gross_revenue ?? 0),
 });
+
+const normalizeRideStatus = (status: unknown) => {
+    const normalized = String(status || '').trim().toLowerCase();
+    if (normalized === 'confirmed') return 'assigned';
+    if (['on_route', 'driver_en_route', 'passenger_picked_up'].includes(normalized)) return 'in_progress';
+    return normalized;
+};
 
 export const CompleteRide: React.FC = () => {
     const [searchParams] = useSearchParams();
@@ -88,20 +96,7 @@ export const CompleteRide: React.FC = () => {
     };
 
     const getStatusLabel = (status: string) => {
-        const labels: Record<string, string> = {
-            assigned: 'נקבע נהג',
-            confirmed: 'אושרה',
-            arrived: 'הגיע',
-            in_progress: 'בביצוע',
-            driver_en_route: 'הנהג בדרך',
-            passenger_picked_up: 'הנוסע נאסף',
-            completed: 'בוצעה',
-            cancelled: 'בוטלה',
-            waiting_approval: 'ממתין לאישור',
-            pending: 'ממתין',
-            broadcasted: 'שודרה',
-        };
-        return labels[status.toLowerCase()] || status;
+        return getStatusConfig(status).label;
     };
 
     // Helper functions for action bar
@@ -127,9 +122,9 @@ export const CompleteRide: React.FC = () => {
             case 'paid':
                 return 'הגעתי לאיסוף';
             case 'arrived':
-                return 'התחל נסיעה';
+                return 'התחלתי נסיעה';
             case 'in_progress':
-                return 'סיים נסיעה';
+                return 'סיימתי נסיעה';
             default:
                 return 'פעולה';
         }
@@ -145,7 +140,7 @@ export const CompleteRide: React.FC = () => {
     };
 
     const getSecondaryActionLabel = () => {
-        return 'ביטול וחזרה';
+        return 'חזרה לפורטל';
     };
 
     const formatAddress = (addr: string | undefined) => addr || 'כתובת לא זמינה';
@@ -191,11 +186,12 @@ export const CompleteRide: React.FC = () => {
                 if (!isMounted) return;
                 if (res.ok && res.data) {
                     setRideDetails(res.data);
-                    setOrderStatus(res.data.status?.toLowerCase() || '');
-                    if (res.data.status?.toLowerCase() === 'waiting_approval') setStatus('waiting_approval');
+                    const currentRideStatus = normalizeRideStatus(res.data.status);
+                    setOrderStatus(currentRideStatus);
+                    if (currentRideStatus === 'waiting_approval') setStatus('waiting_approval');
 
                     // Logic: If completed -> show finance. If on_route/confirmed -> show actions.
-                    if (String(res.data.status || '').toLowerCase() === 'completed') {
+                    if (currentRideStatus === 'completed') {
                         setCompletionData(res.data);
                         setFinanceData(getCompletionFinance(res.data));
                         setStatus('success');
@@ -220,6 +216,7 @@ export const CompleteRide: React.FC = () => {
     }, [orderId, phone, navigate, statusLoadAttempt]);
 
     const handleStartRide = async () => {
+        if (!orderId || !phone) return;
         setSubmittingFrom('confirming');
         setStatus('submitting');
         try {
@@ -268,7 +265,7 @@ export const CompleteRide: React.FC = () => {
             const latest = await driverApi.getOrderDetails(orderId, phone);
             if (latest.ok && latest.data) {
                 setRideDetails(latest.data);
-                setOrderStatus(String(latest.data.status || '').toLowerCase());
+                setOrderStatus(normalizeRideStatus(latest.data.status));
             }
         } catch (error) {
             console.warn('[CompleteRide] Updated status, but detail refresh failed:', error);
@@ -346,17 +343,17 @@ export const CompleteRide: React.FC = () => {
 
                 // Sync Status
                 if (updatedOrder.status) {
-                    setOrderStatus(updatedOrder.status);
+                    setOrderStatus(normalizeRideStatus(updatedOrder.status));
                 }
 
                 // Auto-advance if payment completed
                 if (statusRef.current === 'waiting_approval') {
                     // Check if status changed to 'paid' or 'completed'
-                    if (updatedOrder.status === 'completed') {
+                    if (normalizeRideStatus(updatedOrder.status) === 'completed') {
                         setStatus('success');
                         setCompletionData(updatedOrder);
                         setFinanceData(updatedOrder);
-                    } else if (updatedOrder.paymentCompleted || updatedOrder.status === 'paid') {
+                    } else if (updatedOrder.paymentCompleted || normalizeRideStatus(updatedOrder.status) === 'paid') {
                         setOrderStatus('paid');
                         setStatus('confirming');
                         if (phone) {
@@ -400,7 +397,7 @@ export const CompleteRide: React.FC = () => {
                 if (!stopped && response.ok && response.data) {
                     const latest = response.data;
                     setRideDetails(latest);
-                    const latestStatus = String(latest.status || '').toLowerCase();
+                    const latestStatus = normalizeRideStatus(latest.status);
                     if (latestStatus === 'completed') {
                         setCompletionData(latest);
                         setFinanceData({
@@ -597,20 +594,31 @@ export const CompleteRide: React.FC = () => {
                          </div>
 
                          {/* Action Bar */}
-                         <div className="mt-6 flex flex-col sm:flex-row sm:gap-3">
+                         <div className="mt-6 grid grid-cols-2 gap-3">
                              {/* Primary Action Button */}
                              <button
                                  onClick={getPrimaryActionHandler()}
                                  disabled={isSubmitting}
-                                 className="flex-1 h-11 sm:h-14 bg-gold-500 text-midnight-950 font-semibold rounded-md sm:text-lg flex items-center justify-center gap-2 hover:bg-gold-400 transition disabled:opacity-50 transform hover:scale-[1.02] active:scale-[0.98]"
+                                 className="driver-action-cta flex min-h-[68px] items-center justify-center gap-2 rounded-xl bg-gold-500 px-3 text-center text-sm font-bold leading-tight text-midnight-950 transition hover:bg-gold-400 disabled:opacity-50 sm:min-h-[76px] sm:text-lg"
                              >
-                                 {isSubmitting ? <><Loader2 size={18} className="animate-spin" /> מעדכנים...</> : getPrimaryActionLabel()}
+                                 {isSubmitting ? (
+                                     <><Loader2 size={20} className="animate-spin" /> מעדכנים...</>
+                                 ) : (
+                                     <>
+                                         {orderStatus.toLowerCase() === 'assigned' && <DollarSign size={20} />}
+                                         {orderStatus.toLowerCase() === 'paid' && <MapPin size={20} />}
+                                         {orderStatus.toLowerCase() === 'arrived' && <Navigation size={20} />}
+                                         {orderStatus.toLowerCase() === 'in_progress' && <CheckCircle size={20} />}
+                                         <span>{getPrimaryActionLabel()}</span>
+                                     </>
+                                 )}
                              </button>
                              {/* Secondary Action Button (if applicable) */}
                              {getSecondaryAction() && (
                                  <button
                                      onClick={getSecondaryActionHandler()}
-                                     className="flex-1 h-11 sm:h-14 bg-slate-50 text-slate-900 border border-slate-200 rounded-md sm:text-lg flex items-center justify-center gap-2 hover:bg-slate-100 transition transform hover:scale-[1.02] active:scale-[0.98]"
+                                     disabled={isSubmitting}
+                                     className="driver-action-cta flex min-h-[68px] items-center justify-center rounded-xl border border-slate-300 bg-slate-100 px-3 text-center text-sm font-bold leading-tight text-slate-900 transition hover:bg-slate-200 disabled:opacity-50 sm:min-h-[76px] sm:text-lg"
                                  >
                                      {getSecondaryActionLabel()}
                                  </button>
@@ -630,7 +638,7 @@ export const CompleteRide: React.FC = () => {
                              <div>
                                  <p className="mb-1 text-xs font-black uppercase tracking-[0.16em] text-emerald-300">הנסיעה אושרה</p>
                                  <h2 className="text-2xl font-black text-white">הנסיעה שוריינה בהצלחה!</h2>
-                                 <p className="mt-2 text-sm font-medium leading-6 text-slate-300">נשאר רק להסדיר את עמלת התחנה כדי לסיים את הנסיעה.</p>
+                                 <p className="mt-2 text-sm font-medium leading-6 text-white/75">נשאר רק להסדיר את עמלת התחנה כדי לסיים את הנסיעה.</p>
                              </div>
                              </div>
                         </div>
@@ -672,7 +680,7 @@ export const CompleteRide: React.FC = () => {
                             {systemSettings?.ENABLE_DEBT_FLOW ? (
                                 <button
                                     onClick={() => setStatus('success')}
-                                    className="w-full py-4 text-slate-400 font-bold hover:text-slate-600 transition text-sm underline"
+                                    className="w-full py-4 text-slate-700 font-bold hover:text-slate-900 transition text-sm underline"
                                 >
                                     המשך ללא תשלום כעת (העמלה תירשם בחוב)
                                 </button>

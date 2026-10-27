@@ -5,6 +5,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ADMIN_ROUTES } from '../config/routes';
 import { sendToBackend } from '../services/adminApi';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
+import { AdminThemeToggle } from '../components/AdminThemeToggle';
 
 // Lazy-loaded pages
 const Login = lazy(() => import('../pages/Login').then(m => ({ default: m.Login })));
@@ -18,9 +19,14 @@ const AdminPublisher = lazy(() => import('../pages/AdminPublisher').then(m => ({
 
 const LoadingSpinner = () => <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF \u05D0\u05EA \u05DE\u05E2\u05E8\u05DB\u05EA \u05D4\u05E0\u05D9\u05D4\u05D5\u05DC...'} theme="dark" dir="rtl" />;
 
-const ProtectedRoutes: React.FC<{ isAuthenticated: boolean; onLogout: () => void }> = ({ isAuthenticated, onLogout }) => {
+const ProtectedRoutes: React.FC<{
+    isAuthenticated: boolean;
+    isDarkTheme: boolean;
+    onLogout: () => void;
+    onToggleTheme: () => void;
+}> = ({ isAuthenticated, isDarkTheme, onLogout, onToggleTheme }) => {
     if (!isAuthenticated) return <Navigate to="/" replace />;
-    return <AdminLayout onLogout={onLogout}><Outlet /></AdminLayout>;
+    return <AdminLayout onLogout={onLogout} isDarkTheme={isDarkTheme} onToggleTheme={onToggleTheme}><Outlet /></AdminLayout>;
 };
 
 export const AdminApp: React.FC = () => {
@@ -30,6 +36,16 @@ export const AdminApp: React.FC = () => {
         return !!token && (!expires || Number(expires) > Date.now());
     };
     const [isAuthenticated, setIsAuthenticated] = useState(hasStoredSession);
+    const [isDarkTheme, setIsDarkTheme] = useState(() => {
+        if (typeof window === 'undefined') return true;
+        return localStorage.getItem('admin-theme') !== 'light';
+    });
+
+    useEffect(() => {
+        localStorage.setItem('admin-theme', isDarkTheme ? 'dark' : 'light');
+        document.documentElement.style.colorScheme = isDarkTheme ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDarkTheme ? '#111319' : '#f3f5f8');
+    }, [isDarkTheme]);
 
     // Fetch the dashboard bundle while the administrator enters credentials.
     // This removes the lazy-import waterfall after a successful login.
@@ -87,7 +103,7 @@ export const AdminApp: React.FC = () => {
     };
 
     return (
-        <div className="app-shell-admin relative" dir="rtl">
+        <div className={`app-shell-admin relative ${isDarkTheme ? '' : 'admin-theme-light'}`} dir="rtl">
             <ErrorBoundary>
                 <HashRouter>
                     <Suspense fallback={<LoadingSpinner />}>
@@ -98,12 +114,17 @@ export const AdminApp: React.FC = () => {
                                 element={
                                     isAuthenticated
                                         ? <Navigate to={ADMIN_ROUTES.dashboard} replace />
-                                        : <Login onLogin={handleLogin} />
+                                        : <Login onLogin={handleLogin} isDarkTheme={isDarkTheme} onToggleTheme={() => setIsDarkTheme(current => !current)} />
                                 }
                             />
                             <Route element={
                                 <ErrorBoundary key="admin-boundary">
-                                    <ProtectedRoutes isAuthenticated={isAuthenticated} onLogout={handleLogout} />
+                                    <ProtectedRoutes
+                                        isAuthenticated={isAuthenticated}
+                                        isDarkTheme={isDarkTheme}
+                                        onLogout={handleLogout}
+                                        onToggleTheme={() => setIsDarkTheme(current => !current)}
+                                    />
                                 </ErrorBoundary>
                             }>
                                 <Route path={ADMIN_ROUTES.dashboardLegacy} element={<Navigate to={ADMIN_ROUTES.dashboard} replace />} />

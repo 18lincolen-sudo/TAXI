@@ -131,13 +131,54 @@ interface LiveMapProps {
     onSmartAssignClick?: (orderId: string) => void;
 }
 
-// ─── Helper: safe coordinate parse ───────────────────────────────────────────
-// [FIX] safeLat no longer rejects latitude 0 (valid coordinate at equator)
-const safeLat = (v: any) => { const n = Number(v); return (!isNaN(n) && n !== null && n !== undefined) ? n : null; };
-const safeLng = (v: any) => { const n = Number(v); return (!isNaN(n) && n !== null && n !== undefined) ? n : null; };
-const validCoords = (lat: any, lng: any): [number, number] | null => {
+const safeLat = (value: unknown): number | null => {
+    if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null;
+    const number = Number(value);
+    return Number.isFinite(number) && number >= -90 && number <= 90 ? number : null;
+};
+const safeLng = (value: unknown): number | null => {
+    if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null;
+    const number = Number(value);
+    return Number.isFinite(number) && number >= -180 && number <= 180 ? number : null;
+};
+const validCoords = (lat: unknown, lng: unknown): [number, number] | null => {
     const la = safeLat(lat), ln = safeLng(lng);
     return (la !== null && ln !== null) ? [la, ln] : null;
+};
+
+const normalizeHeatmapPoints = (data: unknown): number[][] => {
+    if (!Array.isArray(data)) {
+        console.warn('[LiveMap] Heatmap data is not an array; rendering an empty heatmap.');
+        return [];
+    }
+
+    let invalidPoints = 0;
+    const points = data.flatMap((point): number[][] => {
+        if (!Array.isArray(point) || point.length < 2) {
+            invalidPoints += 1;
+            return [];
+        }
+
+        const coordinates = validCoords(point[0], point[1]);
+        if (!coordinates) {
+            invalidPoints += 1;
+            return [];
+        }
+
+        const intensity = point[2] === undefined ? undefined : Number(point[2]);
+        if (intensity !== undefined && !Number.isFinite(intensity)) {
+            invalidPoints += 1;
+            return [];
+        }
+
+        return [intensity === undefined ? coordinates : [...coordinates, intensity]];
+    });
+
+    if (invalidPoints > 0) {
+        console.warn('[LiveMap] Skipped malformed heatmap points.', { invalidPoints, totalPoints: data.length });
+    }
+
+    return points;
 };
 
 // ─── Heatmap Layer ────────────────────────────────────────────────────────────
@@ -299,14 +340,18 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
     globalMode, className,
     onSmartAssignClick,
 }) => {
-    const isGlobal = globalMode || (orders && orders.length > 0) || (drivers && drivers.length > 0);
+    const safeOrders = orders?.filter(order => order != null) ?? [];
+    const safeDrivers = drivers?.filter(item => item != null) ?? [];
+    const safePassengers = passengers?.filter(passenger => passenger != null) ?? [];
+    const safeHeatmapData = React.useMemo(() => normalizeHeatmapPoints(heatmapData), [heatmapData]);
+    const isGlobal = globalMode || safeOrders.length > 0 || safeDrivers.length > 0;
 
     // ── Bounds ────────────────────────────────────────────────────────────────
     const bounds = React.useMemo(() => {
         const points: L.LatLngExpression[] = [];
 
-        if (showHeatmap && heatmapData) {
-            heatmapData.forEach(p => {
+        if (showHeatmap && safeHeatmapData.length > 0) {
+            safeHeatmapData.forEach(p => {
                 const c = validCoords(p[0], p[1]);
                 if (c) points.push(c);
             });
@@ -316,7 +361,7 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
         if (destination) { const c = validCoords(destination.lat, destination.lng); if (c) points.push(c); }
         if (driver)      { const c = validCoords(driver.lat,      driver.lng);      if (c) points.push(c); }
 
-        orders?.forEach(o => {
+        safeOrders.forEach(o => {
             const pu = validCoords(o.pickupLat, o.pickupLng);
             if (pu) points.push(pu);
             if (['assigned','arrived','in_progress','on_route'].includes(o.status)) {
@@ -325,19 +370,19 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
             }
         });
 
-        drivers?.forEach(d => {
+        safeDrivers.forEach(d => {
             const c = validCoords(d.lat, d.lng);
             if (c) points.push(c);
         });
 
-        passengers?.forEach(p => {
+        safePassengers.forEach(p => {
             const c = validCoords(p.lat, p.lng);
             if (c) points.push(c);
         });
 
         if (points.length === 0) return null;
         return L.latLngBounds(points as L.LatLngExpression[]);
-    }, [pickup, destination, driver, orders, drivers, passengers, heatmapData, showHeatmap]);
+    }, [pickup, destination, driver, safeOrders, safeDrivers, safePassengers, safeHeatmapData, showHeatmap]);
 
     const center: L.LatLngExpression =
         (pickup && pickup.lat) ? [pickup.lat, pickup.lng] : [32.0853, 34.7818];
@@ -357,7 +402,7 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
                 />
 
                 {/* Heatmap */}
-                {showHeatmap && heatmapData && <HeatmapLayer data={heatmapData} />}
+                {showHeatmap && <HeatmapLayer data={safeHeatmapData} />}
 
                 {/* ── Single Trip ──────────────────────────────────────────── */}
                 {!showHeatmap && pickup && validCoords(pickup.lat, pickup.lng) && (
@@ -383,7 +428,7 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
                 )}
 
                 {/* ── Global: Orders ───────────────────────────────────────── */}
-                {!showHeatmap && orders?.map((o, idx) => {
+                {!showHeatmap && safeOrders.map((o, idx) => {
                     const puCoords = validCoords(o.pickupLat, o.pickupLng);
                     const dsCoords = validCoords(o.destinationLat, o.destinationLng);
                     const activeStatuses = ['assigned','arrived','in_progress','on_route','completed','paid'];
@@ -430,18 +475,18 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
                 })}
 
                 {/* ── Global: Drivers (clustered + smooth movement) ────────── */}
-                {!showHeatmap && drivers && drivers.length > 0 && (
+                {!showHeatmap && safeDrivers.length > 0 && (
                     <MarkerClusterGroup
                         chunkedLoading
                         maxClusterRadius={60}
                         iconCreateFunction={createClusterIcon}
                     >
-                        <DriverMarkers drivers={drivers} />
+                        <DriverMarkers drivers={safeDrivers} />
                     </MarkerClusterGroup>
                 )}
 
                 {/* ── Global: Passengers ───────────────────────────────────── */}
-                {passengers?.map((p, idx) => {
+                {safePassengers.map((p, idx) => {
                     const coords = validCoords(p.lat, p.lng);
                     if (!coords) return null;
                     return (
@@ -462,7 +507,7 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
 
                 {/* ── Live Overlay Panel ───────────────────────────────────── */}
                 {isGlobal && (
-                    <LiveOverlay orders={orders} drivers={drivers} passengers={passengers} />
+                    <LiveOverlay orders={safeOrders} drivers={safeDrivers} passengers={safePassengers} />
                 )}
             </MapContainer>
 

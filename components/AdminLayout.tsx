@@ -1,14 +1,17 @@
 import React, { ReactNode, useState } from 'react';
 import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, Settings, LogOut, Car, UserPlus, Menu, X, ChevronLeft, BarChart3 } from 'lucide-react';
+import { LayoutDashboard, Settings, LogOut, UserPlus, Menu, X, ChevronLeft, BarChart3, Megaphone, Send } from 'lucide-react';
 import { logoutAdmin } from '../services/adminApi';
+import { AdminThemeToggle } from './AdminThemeToggle';
 
 interface AdminLayoutProps {
   children: ReactNode;
   onLogout: () => void;
+  isDarkTheme: boolean;
+  onToggleTheme: () => void;
 }
 
-export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout }) => {
+export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout, isDarkTheme, onToggleTheme }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -32,6 +35,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout }) 
   const NavItem = ({ to, icon: Icon, label }: { to: string, icon: React.ElementType, label: string }) => (
     <NavLink
       to={to}
+      title={label}
       onClick={() => setIsMobileMenuOpen(false)}
       className={({ isActive }) =>
         `admin-nav-link flex min-h-11 items-center gap-3 px-4 py-2 rounded-md transition-colors font-medium text-sm ${isActive
@@ -68,26 +72,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout }) 
       <nav aria-label="ניווט ראשי" className="flex-1 px-3 py-6 space-y-1 overflow-y-auto">
         <NavItem to="/dashboard" icon={LayoutDashboard} label="לוח בקרה" />
         <NavItem to="/analytics" icon={BarChart3} label="אנליטיקה וגרפים" />
-        <NavItem to="/marketing" icon={BarChart3} label="שיווק" />
-        <NavItem to="/publish" icon={BarChart3} label="פרסום (📣)" />
+        <NavItem to="/marketing" icon={Megaphone} label="שיווק" />
+        <NavItem to="/publish" icon={Send} label="פרסום" />
         <NavItem to="/settings" icon={Settings} label="הגדרות" />
         <NavItem to="/manual-add-driver" icon={UserPlus} label="הוספת נהג" />
       </nav>
-
-      <div className="p-4 border-t border-white/10">
-        <button
-          onClick={handleLogoutClick}
-          className="w-full flex min-h-11 items-center gap-3 px-4 py-2 rounded-md text-red-400 hover:bg-red-500/10 transition-colors font-medium text-sm"
-        >
-          <LogOut size={18} />
-          {(!isCollapsed || mobile) && <span>התנתק</span>}
-        </button>
-      </div>
     </>
   );
 
   return (
-    <div className="flex min-h-screen admin-shell app-shell-admin bg-slate-50" dir="rtl">
+    <div className="flex min-h-screen admin-shell bg-slate-50" dir="rtl">
       {/* Desktop Sidebar */}
       <aside className={`
         ${isCollapsed ? 'w-[72px]' : 'w-[240px]'}
@@ -101,7 +95,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout }) 
         {/* Collapse Toggle */}
         <button
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className="absolute -left-3 top-20 w-6 h-6 bg-midnight-800 border border-white/10 rounded-full flex items-center justify-center text-text-secondary hover:text-text-primary transition-colors"
+          className="admin-icon-button absolute -left-[22px] top-20 min-h-11 min-w-11 bg-midnight-800 border border-white/10 rounded-full flex items-center justify-center text-text-secondary hover:text-text-primary transition-colors"
           aria-label={isCollapsed ? 'הרחבת סרגל הניווט' : 'צמצום סרגל הניווט'}
         >
           <ChevronLeft size={14} className={`transition-transform ${isCollapsed ? 'rotate-180' : ''}`} />
@@ -117,13 +111,26 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout }) 
             </div>
             <span className="font-semibold text-lg text-text-primary">TAXIPRO</span>
           </div>
-          <button
-            onClick={() => setIsMobileMenuOpen(true)}
-            className="min-h-11 min-w-11 p-2 text-text-secondary hover:bg-midnight-800 rounded-md transition-colors"
-            aria-label="פתיחת תפריט"
-          >
-            <Menu size={24} />
-          </button>
+          <div className="flex items-center gap-2">
+            <AdminThemeToggle isDark={isDarkTheme} onToggle={onToggleTheme} />
+            <button
+              type="button"
+              onClick={handleLogoutClick}
+              className="admin-logout-button admin-logout-icon-button"
+              title="התנתקות ממערכת הניהול"
+              aria-label="התנתקות ממערכת הניהול"
+            >
+              <LogOut size={18} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen(true)}
+              className="min-h-11 min-w-11 p-2 text-text-secondary hover:bg-midnight-800 rounded-md transition-colors"
+              aria-label="פתיחת תפריט"
+            >
+              <Menu size={24} />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -157,10 +164,23 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout }) 
             <p className="text-xs font-medium text-slate-500">TAXIPRO / מערכת ניהול</p>
             <h1 className="text-base font-bold text-text-primary">{pageTitle}</h1>
           </div>
-          <span className="admin-user-chip inline-flex items-center gap-2 text-sm text-text-muted">
-            <span className="admin-user-avatar">מ</span>
-            מנהל מערכת
-          </span>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={handleLogoutClick}
+              className="admin-logout-button inline-flex min-h-11 items-center gap-2"
+              title="התנתקות ממערכת הניהול"
+              aria-label="התנתקות ממערכת הניהול"
+            >
+              <LogOut size={17} aria-hidden="true" />
+              <span>התנתקות</span>
+            </button>
+            <AdminThemeToggle isDark={isDarkTheme} onToggle={onToggleTheme} />
+            <span className="admin-user-chip inline-flex items-center gap-2 text-sm text-text-muted">
+              <span className="admin-user-avatar">מ</span>
+              מנהל מערכת
+            </span>
+          </div>
         </header>
         <div className="admin-content container-responsive py-6 md:py-8">
           {children}

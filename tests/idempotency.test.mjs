@@ -40,8 +40,8 @@ test('driver ride assignment invalidates the order cache before payment lookup',
   const paymentLookupSource = source.slice(paymentLookupStart, source.indexOf('incrementRides:', paymentLookupStart));
 
   assert.match(assignmentSource, /SpreadsheetApp\.flush\(\)[\s\S]{0,100}Utils\.clearCache\('Orders'\)/);
-  assert.match(assignmentSource, /if \(Utils\.compareIds\(currentDriverId, driver\.driver_id\)\) \{\s+NotificationService\.clearDriverInviteToken\(orderId\);\s+Utils\.clearCache\('Orders'\);/);
-  assert.match(assignmentSource, /if \(Utils\.compareIds\(preDriverId, driver\.driver_id\)\) \{\s+NotificationService\.clearDriverInviteToken\(orderId\);\s+Utils\.clearCache\('Orders'\);/);
+  assert.match(assignmentSource, /currentDriverId && Utils\.compareIds\(currentDriverId, driver\.driver_id\) &&\s+activeAssignedStatuses\.includes\(normStatus\)\)\s+\{\s+NotificationService\.clearDriverInviteToken\(orderId\);\s+Utils\.clearCache\('Orders'\);/);
+  assert.match(assignmentSource, /preWriteDriverId && Utils\.compareIds\(preWriteDriverId, driver\.driver_id\) &&\s+activeAssignedStatuses\.includes\(preWriteStatus\)\)\s+\{\s+NotificationService\.clearDriverInviteToken\(orderId\);\s+Utils\.clearCache\('Orders'\);/);
   assert.match(paymentLookupSource, /Utils\.getData\(Schema\.Sheets\.ORDERS,\s*true\)/);
   assert.doesNotMatch(paymentLookupSource, /Utils\.getDataMap\(['"]Orders['"],\s*['"]order_id['"]\)/);
   assert.match(paymentLookupSource, /Utils\.checkAuth\(token, 'driver', authSettings\)\s*&&\s*Utils\.compareIds/);

@@ -17,7 +17,7 @@ import {
 import { setStatsData, setStatsLoading } from '../store/slices/statsSlice';
 import { setSettingsData } from '../store/slices/settingsSlice';
 import {
-  Plus, RefreshCw, CheckCircle, Clock,
+  Plus, RefreshCw, CheckCircle, Clock, AlertTriangle,
   DollarSign, Calendar, XCircle, Zap, UserX, UserPlus, ShieldCheck, Clipboard as ClipboardIcon, Car, MapPin, ChevronDown,
   LucideIcon, Timer, Sparkles, ArrowLeftRight, TrendingUp, BellRing
 } from 'lucide-react';
@@ -69,10 +69,15 @@ import { listenToDrivers, listenToActiveOrders, listenToAllOrderMessages, listen
 
 const TabButton: React.FC<{ active: boolean; onClick: () => void; label: string; icon: LucideIcon }> = ({ active, onClick, label, icon: Icon }) => (
   <button
+    type="button"
     onClick={onClick}
-    className={`tab-pill ${active ? 'tab-pill-active' : ''}`}
+    title={label}
+    data-tooltip={label}
+    className={`tab-pill admin-dashboard-tab ${active ? 'tab-pill-active' : ''}`}
   >
-    <Icon size={18} className={active ? 'text-white' : 'text-slate-500'} />
+    <span className={`admin-dashboard-tab-icon ${active ? 'is-active' : ''}`} aria-hidden="true">
+      <Icon size={17} />
+    </span>
     {label}
   </button>
 );
@@ -190,8 +195,8 @@ export const AdminDashboard: React.FC = () => {
     if (activeTab !== 'map' && activeTab !== 'heatmap') return;
     setMapData(prev => ({
       ...prev,
-      orders: orders || [],
-      drivers: drivers || [],
+      orders: (orders || []).filter(order => order != null),
+      drivers: (drivers || []).filter(driver => driver != null),
     }));
   }, [activeTab, orders, drivers]);
 
@@ -400,7 +405,7 @@ export const AdminDashboard: React.FC = () => {
         if (apiOrders) dispatch(setActiveOrders(apiOrders));
         if (apiStats) dispatch(setStatsData(apiStats));
         if (apiDrivers) {
-          const sorted = [...apiDrivers].sort((a, b) => (b.totalRevenue || 0) - (a.totalRevenue || 0));
+          const sorted = apiDrivers.filter(driver => driver != null).sort((a, b) => (b.totalRevenue || 0) - (a.totalRevenue || 0));
           dispatch(setActiveDrivers(sorted));
         }
         if (apiSettings) dispatch(setSettingsData(apiSettings));
@@ -417,7 +422,12 @@ export const AdminDashboard: React.FC = () => {
       if (includeAuxiliary) {
         try {
           getMapData().then(mapRes => {
-            if (mapRes.ok && mapRes.data) setMapData(mapRes.data);
+            if (mapRes.ok && mapRes.data) {
+              setMapData({
+                orders: Array.isArray(mapRes.data.orders) ? mapRes.data.orders.filter((order: Order | null) => order != null) : [],
+                drivers: Array.isArray(mapRes.data.drivers) ? mapRes.data.drivers.filter((driver: Driver | null) => driver != null) : [],
+              });
+            }
           }).catch(() => { });
           checkDocumentExpiry().then(res => {
             if (res.ok && res.data) setExpiryAlerts(res.data);
@@ -537,6 +547,7 @@ export const AdminDashboard: React.FC = () => {
 
         // Filter out "ghost" drivers who are marked online but haven't sent a heartbeat recently
         const activeOnly = loadedDrivers.filter(d => {
+          if (!d) return false;
           if (!d.isOnline) return false;
           // Support both timestamp and ISO string formats
           const lastActive = d.lastHeartbeat ? new Date(d.lastHeartbeat).getTime() : 0;
@@ -968,7 +979,10 @@ export const AdminDashboard: React.FC = () => {
                                 <Car size={14} className="text-warning" /> נהג: <span className="text-slate-900 font-black">{ride.driverName}</span>
                               </span>
                             ) : (
-                              <span className="text-orange-400">🔸 נדרש שיבוץ נהג</span>
+                              <span className="inline-flex items-center gap-1.5 text-orange-400">
+                                <AlertTriangle size={14} aria-hidden="true" />
+                                נדרש שיבוץ נהג
+                              </span>
                             )}
                           </div>
                           <div className="flex gap-2">
@@ -1015,9 +1029,9 @@ export const AdminDashboard: React.FC = () => {
                 <div className="text-[10px] font-black text-slate-500 uppercase tracking-widest">סה"כ {drivers.length} נהגים</div>
                 <Link
                   to="/manual-add-driver"
-                  className="bg-amber-500 hover:bg-amber-400 text-slate-900 px-4 py-2 rounded-xl font-black text-xs flex items-center gap-2 transition-all shadow-lg shadow-amber-500/20 active:scale-95 no-underline"
+                  className="admin-button-primary min-h-11 inline-flex items-center gap-2 text-sm no-underline"
                 >
-                  <UserPlus size={14} />
+                  <UserPlus size={18} />
                   הוספת נהג
                 </Link>
               </div>

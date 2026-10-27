@@ -11,10 +11,10 @@ export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({ pa
         <div className="w-full rounded-[2rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="mb-4 flex items-end justify-between gap-3">
                 <div>
-                    <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-400">שלב 1</p>
+                    <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-600">שלב 1</p>
                     <p className="mt-1 text-base font-black text-slate-900">בחר אמצעי תשלום</p>
                 </div>
-                <CheckCircle size={20} className="text-slate-300" />
+                <CheckCircle size={20} className="text-slate-500" />
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

@@ -7,12 +7,15 @@ import { Lock, Mail, Loader2, AlertCircle, ArrowRight, Settings, Zap, CheckCircl
 import { ShakeInput } from '../components/ShakeInput';
 import { setAdminLogin, setScriptUrl } from '../store/slices/authSlice';
 import { RootState } from '../store';
+import { AdminThemeToggle } from '../components/AdminThemeToggle';
 
 interface LoginProps {
   onLogin?: () => void;
+  isDarkTheme: boolean;
+  onToggleTheme: () => void;
 }
 
-export const Login: React.FC<LoginProps> = ({ onLogin }) => {
+export const Login: React.FC<LoginProps> = ({ onLogin, isDarkTheme, onToggleTheme }) => {
   const dispatch = useDispatch();
   const { scriptUrl: reduxScriptUrl } = useSelector((state: RootState) => state.auth);
   const [email, setEmail] = useState('');
@@ -105,6 +108,10 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
         <Link to="/" className="absolute top-6 left-6 min-h-11 min-w-11 flex items-center justify-center text-text-muted hover:text-text-primary transition-colors bg-white/5 rounded-md border border-white/10" aria-label="חזרה">
           <ArrowRight size={20} />
         </Link>
+
+        <div className="absolute top-6 right-20">
+          <AdminThemeToggle isDark={isDarkTheme} onToggle={onToggleTheme} />
+        </div>
 
         <button
           onClick={() => setShowUrlInput(!showUrlInput)}

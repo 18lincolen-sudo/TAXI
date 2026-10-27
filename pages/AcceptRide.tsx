@@ -11,6 +11,23 @@ import { AcceptRideSuccess } from '../components/accept-ride/AcceptRideSuccess';
 import { AcceptRideError } from '../components/accept-ride/AcceptRideError';
 import { AcceptRideNotRegistered } from '../components/accept-ride/AcceptRideNotRegistered';
 import { DriverStatePanel } from '../components/DriverStatePanel';
+import { DRIVER_ROUTES } from '../config/routes';
+
+const isTakenResponse = (error: unknown, errorCode?: unknown) => {
+    const message = String(error || '');
+    return String(errorCode || '').toUpperCase() === 'TAKEN' ||
+        /^TAKEN(?:\s|:|$)/i.test(message) ||
+        /(?:תפוסה|נתפסה|נלקחה)\s+על\s+ידי/i.test(message);
+};
+
+const getTakenDriverName = (error: unknown, data: any) => {
+    const responseName = data?.driverName || data?.driver_name || data?.takenBy || data?.taken_by;
+    if (responseName) return String(responseName).trim();
+
+    const message = String(error || '');
+    const namedError = message.match(/(?:TAKEN\s*:\s*|(?:תפוסה|נתפסה|נלקחה)\s+על\s+ידי\s*)(.+)$/i);
+    return namedError?.[1]?.trim().replace(/[.!?]+$/, '') || 'נהג אחר';
+};
 
 export const AcceptRide: React.FC = () => {
     const [searchParams] = useSearchParams();
@@ -60,6 +77,11 @@ export const AcceptRide: React.FC = () => {
 
             const res = await sendToBackend<any>('getOfferDetails', { orderId, phone, inviteToken: searchParams.get('inviteToken') || '' });
             const data = res.data && typeof res.data === 'object' && !Array.isArray(res.data) ? res.data : null;
+            const errorMessage = String(res.error || res.message || '');
+            if (!res.ok && isTakenResponse(errorMessage, res.error_code)) {
+                setTakenDetails({ by: getTakenDriverName(errorMessage, data) });
+                setStatus('taken');
+            }
             setOfferData(res.ok ? data : null);
             setOfferLoadState(res.ok && data ? 'loaded' : 'unavailable');
         } catch {
@@ -217,12 +239,9 @@ export const AcceptRide: React.FC = () => {
             hapticFeedback.success();
         } else if (res.error === 'NOT_REGISTERED' || res.error === 'DRIVER_NOT_ACTIVE') {
             setStatus('not_registered');
-        } else if (res.error && res.error.startsWith('TAKEN')) {
+        } else if (isTakenResponse(res.error, res.error_code)) {
             setStatus('taken');
-            // Extract driver name if available "TAKEN: John Doe"
-            const parts = res.error.split(':');
-            const drvName = parts.length > 1 ? parts[1].trim() : 'נהג אחר';
-            setTakenDetails({ by: drvName });
+            setTakenDetails({ by: getTakenDriverName(res.error, res.data) });
         } else {
             setStatus('error');
             // Map specific errors to Hebrew messages
@@ -345,7 +364,7 @@ export const AcceptRide: React.FC = () => {
                     </span>
                 </div>
 
-                {offerLoadState === 'unavailable' && (
+                {offerLoadState === 'unavailable' && status !== 'taken' && (
                     <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
                         <p>פרטי המסלול אינם זמינים כרגע. אפשר להמשיך באישור הנסיעה.</p>
                         <button
@@ -395,6 +414,7 @@ export const AcceptRide: React.FC = () => {
                         errorMessage={errorMessage}
                         takenDetails={takenDetails}
                         handleClose={handleClose}
+                        onPortal={() => navigate(DRIVER_ROUTES.portal)}
                     />
                 )}
 
@@ -404,7 +424,7 @@ export const AcceptRide: React.FC = () => {
                 )}
 
                 <div className="mt-6 sm:mt-8 pt-4 sm:pt-6 border-t border-gray-100 text-center">
-                    <p className="text-[10px] text-gray-400 uppercase tracking-widest">Secured by TaxiPro Enterprise</p>
+                    <p className="driver-accept-footer text-[10px] text-gray-400 uppercase tracking-widest">Secured by TaxiPro Enterprise</p>
                 </div>
             </div>
         </div >

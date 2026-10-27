@@ -241,7 +241,7 @@ export const DriverRegistration: React.FC = () => {
 
         <h1 className="driver-registration-title text-3xl sm:text-4xl font-black text-slate-900 mb-2 tracking-tight">הצטרף לצי המוניות</h1>
         <p className="driver-registration-subtitle text-slate-600 mb-4 font-medium text-lg leading-relaxed">סידור עבודה חכם - ללא דמי מנוי קבועים.</p>
-        <div className="inline-flex items-center gap-2 text-[10px] text-[#FACC15] font-black mb-10 bg-[#FACC15]/5 px-4 py-2 rounded-full border border-[#FACC15]/10 uppercase tracking-widest">
+        <div className="driver-registration-highlight inline-flex items-center gap-2 text-[10px] text-[#FACC15] font-black mb-10 bg-[#FACC15]/5 px-4 py-2 rounded-full border border-[#FACC15]/10 uppercase tracking-widest">
           <Zap size={14} className="fill-current" /> שלם רק על נסיעה שבוצעה • גמישות מלאה
         </div>
 
@@ -274,7 +274,7 @@ export const DriverRegistration: React.FC = () => {
             <label htmlFor="phone" className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mr-1 flex items-center gap-2">
               מספר טלפון נייד
               {isPhoneSystemSource && (
-                <span className="text-[9px] bg-[#FACC15]/10 text-[#FACC15] px-2 py-0.5 rounded-full flex items-center gap-1 border border-[#FACC15]/20">
+                <span className="driver-registration-sync text-[9px] bg-[#FACC15]/10 text-[#FACC15] px-2 py-0.5 rounded-full flex items-center gap-1 border border-[#FACC15]/20">
                   <Zap size={10} className="fill-current" /> סונכרן
                 </span>
               )}
@@ -372,11 +372,11 @@ export const DriverRegistration: React.FC = () => {
             onChange={(checked) => setValue('hasConsented', checked)}
             label={
               <span className="text-[11px] text-slate-400 leading-relaxed">
-                <span className="text-slate-300 font-medium">
-                  אני מאשר/ת את
-                  <Link to="/privacy-policy" className="text-[#FACC15] font-black hover:underline mx-1">תקנון הנהגים</Link>
-                  וכן את
-                  <Link to="/privacy-policy" className="text-[#FACC15] font-black hover:underline mx-1">מדיניות הפרטיות</Link>
+                <span className="text-slate-600 font-medium">
+                  אני מאשר/ת את{' '}
+                  <Link to="/privacy-policy" className="driver-registration-link text-[#FACC15] font-black hover:underline mx-1">תקנון הנהגים</Link>
+                  {' '}וכן את{' '}
+                  <Link to="/privacy-policy" className="driver-registration-link text-[#FACC15] font-black hover:underline mx-1">מדיניות הפרטיות</Link>
                 </span>
                 . אני מסכים לקבל עדכונים תפעוליים והצעות לנסיעות באפליקציה ובטלגרם.
               </span>

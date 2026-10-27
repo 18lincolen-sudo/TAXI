@@ -102,16 +102,24 @@ export const ServerStatusWidget: React.FC<ServerStatusWidgetProps> = ({ serverSp
 
                 <div className="flex gap-1">
                     <button
+                        type="button"
                         onClick={status?.connected ? handleOpenFolder : handleStartLogic}
-                        className={`p-2 rounded-lg transition flex items-center justify-center ${status?.connected ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-red-50 text-red-600 hover:bg-red-100'}`}
+                        className={`admin-icon-button min-h-11 min-w-11 p-2 rounded-xl transition flex items-center justify-center ${status?.connected ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-red-50 text-red-600 hover:bg-red-100'}`}
+                        aria-label={status?.connected ? 'פתח תיקיית שרת' : 'הוראות הפעלה של השרת'}
                         title={status?.connected ? "פתח תיקיית שרת" : "הוראות הפעלה (שרת כבוי)"}
                     >
-                        {status?.connected ? <FolderOpen size={14} /> : <Zap size={14} />}
+                        {status?.connected ? <FolderOpen size={18} /> : <Zap size={18} />}
                     </button>
 
                     {status?.qr && !status.connected && (
-                        <button onClick={() => setIsQrModalOpen(true)} className="p-2 bg-yellow-100 text-yellow-700 rounded-lg animate-pulse">
-                            <RefreshCw size={14} />
+                        <button
+                            type="button"
+                            onClick={() => setIsQrModalOpen(true)}
+                            className="admin-icon-button min-h-11 min-w-11 p-2 bg-yellow-100 text-yellow-700 rounded-xl animate-pulse"
+                            aria-label="הצג קוד QR לחיבור השרת"
+                            title="הצג קוד QR לחיבור השרת"
+                        >
+                            <RefreshCw size={18} aria-hidden="true" />
                         </button>
                     )}
                 </div>

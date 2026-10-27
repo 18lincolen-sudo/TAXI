@@ -7,13 +7,15 @@ interface AcceptRideErrorProps {
     errorMessage: string;
     takenDetails: { by: string };
     handleClose: () => void;
+    onPortal: () => void;
 }
 
 export const AcceptRideError: React.FC<AcceptRideErrorProps> = ({
     status,
     errorMessage,
     takenDetails,
-    handleClose
+    handleClose,
+    onPortal
 }) => {
     return (
         <DriverStatePanel
@@ -23,7 +25,7 @@ export const AcceptRideError: React.FC<AcceptRideErrorProps> = ({
             className="w-full max-w-md mx-auto"
             description={
               <p>{status === 'taken'
-                    ? `ההזמנה נלקחה על ידי הנהג: ${takenDetails.by}`
+                    ? `הנהג ${takenDetails.by} כבר קיבל את הנסיעה. תודה שבדקת — אפשר להמשיך לנסיעה אחרת בפורטל.`
                     : errorMessage || 'אירעה שגיאה בטעינת הנסיעה.'}</p>
             }
         >
@@ -33,12 +35,20 @@ export const AcceptRideError: React.FC<AcceptRideErrorProps> = ({
                 {status === 'taken' ? 'ההצעה כבר אינה זמינה לקבלה' : 'אפשר לחזור ולנסות שוב או לפנות לתמיכה.'}
             </div>
 
-            <button
-                onClick={handleClose}
-                className="driver-state-primary-button"
-            >
-                חזרה לאזור הנהג
-            </button>
+            {status === 'taken' ? (
+                <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+                    <button onClick={onPortal} className="driver-state-primary-button">
+                        מעבר לפורטל הנהגים
+                    </button>
+                    <button onClick={handleClose} className="driver-state-secondary-button">
+                        יציאה
+                    </button>
+                </div>
+            ) : (
+                <button onClick={onPortal} className="driver-state-primary-button">
+                    חזרה לאזור הנהג
+                </button>
+            )}
         </DriverStatePanel>
     );
 };

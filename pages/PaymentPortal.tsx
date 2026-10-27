@@ -420,7 +420,7 @@ const statusRef = useRef(status);
              <div className="max-w-3xl mx-auto w-full rounded-[2rem] sm:rounded-[2.5rem] border border-white/10 bg-gradient-to-br from-slate-800 via-slate-900 to-[#0c1b2e] p-5 sm:p-8 shadow-2xl">
                  <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                      <h1 className="text-3xl font-black text-white mb-2">תשלום עמלה</h1>
-                     <p className="text-slate-400 font-bold">הזמנה <span className="font-mono bg-slate-800 px-2 py-0.5 rounded-md border border-slate-600">#{orderId}</span></p>
+                     <p className="text-slate-400 font-bold">הזמנה <span className="driver-payment-order-id font-mono bg-slate-800 px-2 py-0.5 rounded-md border border-slate-600">#{orderId}</span></p>
                  </div>
 
                  {/* Header with order number and circular timer */}
@@ -517,7 +517,7 @@ const statusRef = useRef(status);
                   {selectedPaymentMethod && (
                       <div className="mb-5 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                              <p className="text-sm font-bold text-slate-300">
+                              <p className="text-sm font-bold text-slate-700">
                                   {selectedPaymentMethod === 'credit'
                                       ? 'לאחר ביצוע התשלום אפשר לדווח כאן.'
                                       : `לאחר התשלום ב־${selectedPaymentMethod === 'bit' ? 'BIT' : 'PayBox'}, חזור לכאן לדיווח.`}

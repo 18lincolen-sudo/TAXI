@@ -98,12 +98,14 @@ export const MarketingDashboard = () => {
                         />
                     </div>
                     <button
+                        type="button"
                         onClick={fetchData}
-                        className="w-full sm:w-auto bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition"
+                        className="admin-button-secondary min-h-11 w-full sm:w-auto"
                     >
                         רענן
                     </button>
                     <button
+                        type="button"
                         onClick={async () => {
                             setLoading(true);
                             try {
@@ -114,11 +116,12 @@ export const MarketingDashboard = () => {
                                 fetchData();
                             }
                         }}
-                        className="w-full sm:w-auto bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 transition"
+                        className="min-h-11 w-full sm:w-auto bg-indigo-600 text-white px-4 py-2 rounded-xl font-bold hover:bg-indigo-700 transition"
                     >
                         סנכרן פייסבוק
                     </button>
                     <button
+                        type="button"
                         onClick={async () => {
                             setLoading(true);
                             try {
@@ -129,7 +132,7 @@ export const MarketingDashboard = () => {
                                 fetchData();
                             }
                         }}
-                        className="w-full sm:w-auto bg-orange-600 text-white px-4 py-2 rounded hover:bg-orange-700 transition"
+                        className="min-h-11 w-full sm:w-auto bg-orange-600 text-white px-4 py-2 rounded-xl font-bold hover:bg-orange-700 transition"
                     >
                         סנכרן גוגל
                     </button>

@@ -12,6 +12,7 @@ export const DriverThemeToggle: React.FC<DriverThemeToggleProps> = ({ isDark, on
         onClick={onToggle}
         className="driver-theme-toggle"
         aria-label={isDark ? 'מעבר למצב בהיר' : 'מעבר למצב כהה'}
+        aria-pressed={!isDark}
         title={isDark ? 'מצב בהיר' : 'מצב כהה'}
     >
         <span className="driver-theme-toggle-icon" aria-hidden="true">

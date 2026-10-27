@@ -9,7 +9,7 @@ import { Order } from '../types';
 import { getRevenueStats, getDemandHeatmap, getDriverLeaderboard, generateCommissionReport } from '../services/adminApi';
 import { motion } from 'framer-motion';
 
-const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+const COLORS = ['#d8f044', '#47d9d0', '#f6bd60', '#ff7185', '#82aaff'];
 
 export const AdminAnalytics = () => {
     const historicalOrders: Order[] = useSelector((state: any) => state.orders.historicalOrders || []);
@@ -98,8 +98,8 @@ export const AdminAnalytics = () => {
 
         const total = completed + cancelled || 1;
         return [
-            { name: 'הושלמו', value: completed, color: '#10b981', percent: Math.round((completed/total)*100) },
-            { name: 'בוטלו', value: cancelled, color: '#ef4444', percent: Math.round((cancelled/total)*100) }
+            { name: 'הושלמו', value: completed, color: '#d8f044', percent: Math.round((completed/total)*100) },
+            { name: 'בוטלו', value: cancelled, color: '#ff7185', percent: Math.round((cancelled/total)*100) }
         ];
     };
 
@@ -143,25 +143,30 @@ export const AdminAnalytics = () => {
                 </div>
 
                 <div className="flex flex-wrap gap-4 w-full lg:w-auto relative z-10">
-                    <div className="bg-slate-100/80 p-1.5 rounded-2xl flex items-center border border-slate-200 backdrop-blur-md dark:bg-slate-800/60 dark:border-slate-700">
+                    <div className="bg-slate-100/80 p-1.5 rounded-2xl flex items-center border border-slate-200 backdrop-blur-md dark:bg-slate-800/60 dark:border-slate-700" role="group" aria-label="תקופת נתוני האנליטיקה">
                         <button
+                            type="button"
                             onClick={() => setPeriod('week')}
-                            className={`px-6 py-2.5 rounded-xl text-sm font-black transition-all duration-300 ${period === 'week' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-700 hover:text-slate-900'}`}
+                            aria-pressed={period === 'week'}
+                            className={`tab-pill ${period === 'week' ? 'tab-pill-active' : ''}`}
                         >
                             שבועי
                         </button>
                         <button
+                            type="button"
                             onClick={() => setPeriod('month')}
-                            className={`px-6 py-2.5 rounded-xl text-sm font-black transition-all duration-300 ${period === 'month' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-700 hover:text-slate-900'}`}
+                            aria-pressed={period === 'month'}
+                            className={`tab-pill ${period === 'month' ? 'tab-pill-active' : ''}`}
                         >
                             חודשי
                         </button>
                     </div>
 
                     <button
+                        type="button"
                         onClick={handleDownloadReport}
                         disabled={isDownloading}
-                        className="flex items-center gap-3 bg-white text-slate-900 hover:bg-slate-100 disabled:opacity-50 px-8 py-3 rounded-2xl font-black transition-all shadow-xl active:scale-95"
+                        className="admin-button-secondary min-h-11 flex items-center gap-3 disabled:opacity-50"
                     >
                         {isDownloading ? <Zap className="animate-spin" size={18} /> : <Download size={18} />}
                         ייצוא נתונים
@@ -233,12 +238,12 @@ export const AdminAnalytics = () => {
                                 <AreaChart data={barData} margin={{ top: 20, right: 30, left: 20, bottom: 20 }}>
                                     <defs>
                                         <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-                                            <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                                            <stop offset="5%" stopColor="#d8f044" stopOpacity={0.3} />
+                                            <stop offset="95%" stopColor="#d8f044" stopOpacity={0} />
                                         </linearGradient>
                                         <linearGradient id="colorComm" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.3} />
-                                            <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
+                                            <stop offset="5%" stopColor="#47d9d0" stopOpacity={0.3} />
+                                            <stop offset="95%" stopColor="#47d9d0" stopOpacity={0} />
                                         </linearGradient>
                                     </defs>
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148,163,184,0.25)" />
@@ -253,7 +258,7 @@ export const AdminAnalytics = () => {
                                         yAxisId="left"
                                         axisLine={false} 
                                         tickLine={false} 
-                                        tick={{ fill: '#10b981', fontSize: 12, fontWeight: 700 }} 
+                                        tick={{ fill: '#d8f044', fontSize: 12, fontWeight: 700 }}
                                         tickFormatter={(val) => `₪${val}`}
                                     />
                                     <YAxis 
@@ -261,7 +266,7 @@ export const AdminAnalytics = () => {
                                         orientation="right"
                                         axisLine={false} 
                                         tickLine={false} 
-                                        tick={{ fill: '#f59e0b', fontSize: 12, fontWeight: 700 }} 
+                                        tick={{ fill: '#47d9d0', fontSize: 12, fontWeight: 700 }}
                                         tickFormatter={(val) => `₪${val}`}
                                     />
                                     <RechartsTooltip content={<CustomTooltip />} />
@@ -271,7 +276,7 @@ export const AdminAnalytics = () => {
                                         type="monotone" 
                                         dataKey="revenue" 
                                         name="הכנסה ברוטו (₪)" 
-                                        stroke="#10b981" 
+                                        stroke="#d8f044"
                                         strokeWidth={4} 
                                         fillOpacity={1} 
                                         fill="url(#colorRev)" 
@@ -282,7 +287,7 @@ export const AdminAnalytics = () => {
                                         type="monotone" 
                                         dataKey="commission" 
                                         name="עמלת תחנה (₪)" 
-                                        stroke="#f59e0b" 
+                                        stroke="#47d9d0"
                                         strokeWidth={4} 
                                         fillOpacity={1} 
                                         fill="url(#colorComm)" 

@@ -323,7 +323,7 @@ a {
 }
 
 .app-shell-admin,
-.app-shell-driver:not(.driver-theme-light) {
+.app-shell-driver.relative:not(.driver-theme-light) {
   --tp-interactive-icon-bg: rgba(0, 0, 0, 0.18);
 }
 
@@ -924,47 +924,47 @@ a {
   padding-bottom: max(8px, env(safe-area-inset-bottom));
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-portal-shell :is(.bg-white, .bg-white\/95, .bg-slate-50, .bg-slate-100) {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-portal-shell :is(.bg-white, .bg-white\/95, .bg-slate-50, .bg-slate-100) {
   background-color: var(--tp-midnight-800) !important;
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-portal-shell :is(.text-slate-900, .text-slate-800, .text-slate-700) {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-portal-shell :is(.text-slate-900, .text-slate-800, .text-slate-700) {
   color: var(--tp-text-primary) !important;
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-portal-shell :is(.text-slate-600, .text-slate-500, .text-slate-400) {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-portal-shell :is(.text-slate-600, .text-slate-500, .text-slate-400) {
   color: var(--tp-text-muted) !important;
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-portal-shell :is(.border-slate-100, .border-slate-200, .border-slate-300) {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-portal-shell :is(.border-slate-100, .border-slate-200, .border-slate-300) {
   border-color: var(--tp-page-border) !important;
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-portal-shell :is(input, select, textarea) {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-portal-shell :is(input, select, textarea) {
   border-color: var(--tp-page-border);
   background-color: var(--tp-midnight-900);
   color: var(--tp-text-primary);
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-availability-card {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-availability-card {
   background: var(--tp-midnight-800) !important;
   border-color: color-mix(in srgb, var(--tp-success) 30%, transparent) !important;
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-availability-card :is(.text-emerald-800, .text-slate-700) {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-availability-card :is(.text-emerald-800, .text-slate-700) {
   color: var(--tp-text-primary) !important;
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-availability-card :is(.text-slate-500) {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-availability-card :is(.text-slate-500) {
   color: var(--tp-text-muted) !important;
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-map-card {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-map-card {
   border-color: var(--tp-page-border);
   background: var(--tp-midnight-800);
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-portal-shell .driver-bottom-nav {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-portal-shell .driver-bottom-nav {
   background: rgba(11, 18, 32, 0.96);
 }
 
@@ -1042,6 +1042,33 @@ a {
   color: var(--tp-light-text-secondary);
 }
 
+.app-shell-driver.driver-theme-light .driver-status-bar .text-success,
+.app-shell-driver.driver-theme-light .driver-status-bar .bg-success\/20 {
+  color: #15803d;
+}
+
+.app-shell-driver.driver-theme-light .driver-status-bar .bg-success\/20 {
+  background-color: #dcfce7;
+}
+
+.app-shell-driver.driver-theme-light .driver-status-bar .text-warning,
+.app-shell-driver.driver-theme-light .driver-status-bar .bg-warning\/20 {
+  color: #a16207;
+}
+
+.app-shell-driver.driver-theme-light .driver-status-bar .bg-warning\/20 {
+  background-color: #fef3c7;
+}
+
+.app-shell-driver.driver-theme-light .driver-status-bar .text-danger,
+.app-shell-driver.driver-theme-light .driver-status-bar .bg-danger\/20 {
+  color: #b91c1c;
+}
+
+.app-shell-driver.driver-theme-light .driver-status-bar .bg-danger\/20 {
+  background-color: #fee2e2;
+}
+
 .app-shell-driver.driver-theme-light .driver-topbar {
   background: rgba(255, 255, 255, 0.98) !important;
   color: var(--tp-light-text);
@@ -1049,6 +1076,25 @@ a {
 
 .app-shell-driver.driver-theme-light .driver-topbar h1 {
   color: var(--tp-light-text);
+}
+
+.app-shell-driver.driver-theme-light .driver-topbar .text-primary-400 {
+  color: #1d4ed8;
+}
+
+.app-shell-driver.driver-theme-light .driver-topbar > div > button {
+  border-color: #bfdbfe;
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  box-shadow: none;
+}
+
+.app-shell-driver.driver-theme-light .driver-portal-shell .driver-bottom-nav button.text-gold-300 {
+  color: #80632f;
+}
+
+.app-shell-driver.driver-theme-light .driver-portal-shell .driver-bottom-nav button:not(.text-gold-300):hover {
+  color: #171c26;
 }
 
 .app-shell-driver.driver-theme-light .driver-bottom-nav {
@@ -1092,6 +1138,455 @@ a {
 
   .app-shell-driver .driver-dashboard-tile {
     min-height: 84px;
+  }
+}
+
+/* Admin visual system: graphite surfaces, violet shell, and lime actions. */
+.app-shell-admin {
+  --admin-page: #27283b;
+  --admin-page-deep: #222337;
+  --admin-surface: #50535f;
+  --admin-surface-raised: #5a5d68;
+  --admin-surface-inset: #3b3d4b;
+  --admin-border: rgba(233, 235, 242, 0.14);
+  --admin-text: #f4f4f6;
+  --admin-text-secondary: #d1d3da;
+  --admin-text-muted: #aeb2bf;
+  --admin-accent: #d8f044;
+  --admin-accent-hover: #e5f76a;
+  background: var(--admin-page);
+  color: var(--admin-text);
+  font-family: "Heebo", "Inter", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+.app-shell-admin .admin-shell,
+.app-shell-admin .admin-shell > main {
+  background:
+    radial-gradient(ellipse at 88% 0%, rgba(216, 240, 68, 0.045), transparent 26%),
+    var(--admin-page);
+  color: var(--admin-text);
+}
+
+.app-shell-admin .admin-sidebar {
+  border-color: var(--admin-border);
+  background: linear-gradient(180deg, #555864 0%, #484b56 100%);
+  box-shadow: 8px 0 28px rgba(10, 11, 22, 0.2);
+}
+
+.app-shell-admin .admin-brand {
+  border-color: var(--admin-border);
+}
+
+.app-shell-admin .admin-top-header,
+.app-shell-admin .admin-mobile-header {
+  border-color: var(--admin-border);
+  background: rgba(39, 40, 59, 0.96);
+  color: var(--admin-text);
+}
+
+.app-shell-admin .admin-top-header {
+  box-shadow: 0 1px 0 rgba(10, 11, 22, 0.16);
+}
+
+.app-shell-admin .admin-top-header h1,
+.app-shell-admin .admin-user-chip {
+  color: var(--admin-text);
+}
+
+.app-shell-admin .admin-top-header > div > p,
+.app-shell-admin .admin-user-chip {
+  color: var(--admin-text-muted);
+}
+
+.app-shell-admin .admin-user-avatar {
+  border-color: rgba(216, 240, 68, 0.35);
+  background: rgba(216, 240, 68, 0.12);
+  color: var(--admin-accent);
+}
+
+.app-shell-admin .admin-content {
+  width: min(100%, 1680px);
+  padding-inline: clamp(14px, 2.2vw, 34px);
+}
+
+.app-shell-admin :is(
+  .admin-card,
+  .admin-panel,
+  .admin-section,
+  .dashboard-panel,
+  .dashboard-summary-card,
+  .table-container,
+  .surface-card,
+  .admin-dashboard-page .card,
+  [role="dialog"]
+) {
+  border: 1px solid var(--admin-border);
+  border-radius: 14px;
+  background-color: var(--admin-surface);
+  color: var(--admin-text);
+  box-shadow: 0 8px 24px rgba(10, 11, 22, 0.16);
+}
+
+.app-shell-admin .admin-section {
+  background-color: var(--admin-surface-raised);
+}
+
+.app-shell-admin :is(
+  .bg-white,
+  .bg-slate-50,
+  .bg-slate-100,
+  .bg-slate-200,
+  .bg-gray-50,
+  .bg-gray-100,
+  .bg-gray-200
+) {
+  background-color: var(--admin-surface-inset);
+}
+
+.app-shell-admin .bg-gradient-to-br {
+  border-color: var(--admin-border);
+  background-image: linear-gradient(145deg, var(--admin-surface-raised), var(--admin-surface));
+}
+
+.app-shell-admin .admin-publisher-page .admin-publisher-header-icon {
+  border-color: transparent;
+  background-image: linear-gradient(145deg, #a855f7, #ec4899);
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-section {
+  padding: 1.25rem;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.125rem;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-heading h2 {
+  color: var(--admin-text);
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-heading p {
+  margin-top: 0.2rem;
+  color: var(--admin-text-muted);
+  font-size: 0.8125rem;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-selection-count {
+  flex: 0 0 auto;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  background: var(--admin-surface);
+  padding: 0.4rem 0.7rem;
+  color: var(--admin-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-card {
+  display: flex;
+  min-width: 0;
+  min-height: 8.25rem;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 1rem;
+  background: var(--admin-surface);
+  padding: 0.875rem;
+  color: var(--admin-text);
+  text-align: start;
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--admin-text-muted);
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-card:focus-visible {
+  outline: 3px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-card.is-selected {
+  border-color: #0ea5e9;
+  background: rgba(14, 165, 233, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(14, 165, 233, 0.18);
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-card svg {
+  box-sizing: border-box;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-icon,
+.app-shell-admin .admin-publisher-page .publisher-platform-check {
+  display: inline-flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.8rem;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-icon--telegram {
+  background: rgba(14, 165, 233, 0.15);
+  color: #38bdf8;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-icon--facebook {
+  background: rgba(59, 130, 246, 0.15);
+  color: #60a5fa;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-icon--blogger {
+  background: rgba(249, 115, 22, 0.15);
+  color: #fb923c;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-icon--gbusiness {
+  background: rgba(34, 197, 94, 0.15);
+  color: #4ade80;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-check {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: transparent;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-check.is-selected {
+  color: #0ea5e9;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-card-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-name {
+  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.app-shell-admin .admin-publisher-page .publisher-platform-description {
+  color: var(--admin-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+@media (min-width: 900px) {
+  .app-shell-admin .admin-publisher-page .publisher-platform-section {
+    padding: 1.5rem;
+  }
+
+  .app-shell-admin .admin-publisher-page .publisher-platform-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.875rem;
+  }
+
+  .app-shell-admin .admin-publisher-page .publisher-platform-card {
+    min-height: 9rem;
+    padding: 1rem;
+  }
+}
+
+.app-shell-admin :is(
+  .text-slate-900,
+  .text-slate-800,
+  .text-slate-700,
+  .text-gray-900,
+  .text-gray-800,
+  .text-gray-700,
+  .text-black
+) {
+  color: var(--admin-text);
+}
+
+.app-shell-admin :is(
+  .text-slate-600,
+  .text-slate-500,
+  .text-slate-400,
+  .text-gray-600,
+  .text-gray-500,
+  .text-gray-400,
+  .placeholder-slate-500
+) {
+  color: var(--admin-text-muted);
+}
+
+.app-shell-admin :is(
+  .border-slate-100,
+  .border-slate-200,
+  .border-slate-300,
+  .border-gray-100,
+  .border-gray-200
+) {
+  border-color: var(--admin-border);
+}
+
+.app-shell-admin :is(input, select, textarea) {
+  border-color: var(--admin-border);
+  background-color: var(--admin-surface-inset);
+  color: var(--admin-text);
+}
+
+.app-shell-admin :is(input, select, textarea)::placeholder {
+  color: var(--admin-text-muted);
+  opacity: 1;
+}
+
+.app-shell-admin :is(input, select, textarea):focus {
+  border-color: var(--admin-accent);
+  outline-color: var(--admin-accent);
+}
+
+.app-shell-admin .admin-nav-link {
+  border-color: transparent;
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin .admin-nav-link:hover {
+  background: rgba(39, 40, 59, 0.48);
+  color: var(--admin-text);
+}
+
+.app-shell-admin .admin-nav-link[aria-current="page"] {
+  border-color: rgba(216, 240, 68, 0.3);
+  background: rgba(216, 240, 68, 0.12);
+  color: var(--admin-accent);
+  box-shadow: inset -3px 0 var(--admin-accent);
+}
+
+.app-shell-admin :is(.admin-button-primary, .tab-pill-active) {
+  border-color: var(--admin-accent);
+  background: var(--admin-accent);
+  color: #252638;
+  box-shadow: 0 6px 18px rgba(216, 240, 68, 0.16);
+}
+
+.app-shell-admin :is(.admin-button-primary, .tab-pill-active):hover {
+  border-color: var(--admin-accent-hover);
+  background: var(--admin-accent-hover);
+  color: #252638;
+}
+
+.app-shell-admin :is(.admin-button-secondary, .tab-pill) {
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface-inset);
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin :is(.admin-button-secondary, .tab-pill):hover {
+  border-color: rgba(216, 240, 68, 0.38);
+  background: var(--admin-surface-raised);
+  color: var(--admin-text);
+}
+
+.app-shell-admin :is(.btn-accent, .admin-login button.bg-gold-500) {
+  background: var(--admin-accent);
+  color: #252638;
+}
+
+.app-shell-admin .btn-accent:hover {
+  background: var(--admin-accent-hover);
+}
+
+.app-shell-admin .admin-dashboard-page table thead tr {
+  border-color: var(--admin-border);
+  background: rgba(39, 40, 59, 0.26);
+}
+
+.app-shell-admin .admin-dashboard-page table :is(th, td) {
+  border-color: var(--admin-border);
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin .admin-dashboard-page table tbody tr:hover {
+  background: rgba(216, 240, 68, 0.055);
+}
+
+.app-shell-admin table :is(th, td) {
+  border-color: var(--admin-border);
+}
+
+.app-shell-admin .admin-login {
+  background:
+    radial-gradient(ellipse at 10% 5%, rgba(216, 240, 68, 0.07), transparent 30%),
+    var(--admin-page-deep);
+}
+
+.app-shell-admin .admin-login-card {
+  border-color: var(--admin-border);
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  box-shadow: 0 24px 70px rgba(10, 11, 22, 0.34);
+}
+
+.app-shell-admin .admin-login-brand h1 {
+  color: var(--admin-text);
+}
+
+.app-shell-admin :is(.text-indigo-500, .text-indigo-600, .text-indigo-700) {
+  color: #d8f044;
+}
+
+.app-shell-admin :is(.bg-indigo-50, .bg-indigo-100, .bg-amber-50, .bg-emerald-50, .bg-rose-50) {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+.app-shell-admin .admin-dashboard-page :is(.text-indigo-600, .text-amber-600, .text-emerald-700, .text-rose-600) {
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--admin-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .app-shell-admin .admin-content {
+    padding-inline: 14px;
+  }
+
+  .app-shell-admin .admin-dashboard-page .dashboard-panel > .p-8 {
+    padding: 18px;
+  }
+
+  .app-shell-admin .admin-top-header {
+    display: none;
+  }
+
+  .app-shell-admin .admin-mobile-header {
+    box-shadow: 0 8px 24px rgba(10, 11, 22, 0.2);
   }
 }
 
@@ -1350,6 +1845,20 @@ a {
 
 .app-shell-driver.driver-theme-light .driver-auth-form-panel :is(label, .text-slate-500, .text-gray-400) {
   color: #64748b;
+}
+
+.app-shell-driver.driver-theme-light .driver-auth-form-panel .text-slate-400 {
+  color: #64748b;
+}
+
+.app-shell-driver.driver-theme-light .driver-auth-form-panel .driver-brand-mark {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.app-shell-driver.driver-theme-light .driver-auth-form-panel .driver-brand-mark .text-gold-300 {
+  color: #1d4ed8;
 }
 
 .app-shell-driver.driver-theme-light .driver-auth-form-panel input {
@@ -1786,30 +2295,30 @@ a {
   box-shadow: 0 28px 80px rgba(2, 6, 23, 0.24);
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-accept-shell > .dashboard-panel {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-accept-shell > .dashboard-panel {
   background: linear-gradient(145deg, #111a2b, #0b1220);
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-accept-shell :is(.text-slate-900, .text-slate-800, .text-slate-700) {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-accept-shell :is(.text-slate-900, .text-slate-800, .text-slate-700) {
   color: #f8fafc !important;
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-accept-shell :is(.text-slate-600, .text-slate-500, .text-gray-500, .text-gray-400) {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-accept-shell :is(.text-slate-600, .text-slate-500, .text-gray-500, .text-gray-400) {
   color: #aab6c8 !important;
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-accept-shell :is(.bg-slate-50, .bg-gray-50) {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-accept-shell :is(.bg-slate-50, .bg-gray-50) {
   border-color: rgba(148, 163, 184, 0.14);
   background: rgba(30, 41, 59, 0.74);
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-accept-shell :is(input, select, textarea) {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-accept-shell :is(input, select, textarea) {
   border-color: rgba(148, 163, 184, 0.24);
   background: #0c1524;
   color: #f8fafc;
 }
 
-.app-shell-driver:not(.driver-theme-light) .driver-accept-shell :is(input, select, textarea)::placeholder {
+.app-shell-driver.relative:not(.driver-theme-light) .driver-accept-shell :is(input, select, textarea)::placeholder {
   color: #64748b;
 }
 
@@ -1988,5 +2497,1033 @@ a {
     min-width: 0;
     padding-inline: 10px;
     font-size: 12px;
+  }
+}
+
+/* Final admin theme overrides follow legacy layout rules intentionally. */
+.app-shell-admin .admin-shell,
+.app-shell-admin .admin-shell > main {
+  background:
+    radial-gradient(ellipse at 88% 0%, rgba(216, 240, 68, 0.045), transparent 26%),
+    var(--admin-page);
+  color: var(--admin-text);
+}
+
+.app-shell-admin .admin-sidebar {
+  border-color: var(--admin-border);
+  background: linear-gradient(180deg, #555864 0%, #484b56 100%);
+  box-shadow: 8px 0 28px rgba(10, 11, 22, 0.2);
+}
+
+.app-shell-admin .admin-brand {
+  border-color: var(--admin-border);
+}
+
+.app-shell-admin .admin-top-header,
+.app-shell-admin .admin-mobile-header {
+  border-color: var(--admin-border);
+  background: rgba(39, 40, 59, 0.96);
+  color: var(--admin-text);
+}
+
+.app-shell-admin .admin-top-header h1 {
+  color: var(--admin-text);
+}
+
+.app-shell-admin .admin-top-header > div > p,
+.app-shell-admin .admin-user-chip {
+  color: var(--admin-text-muted);
+}
+
+.app-shell-admin .admin-user-avatar {
+  border-color: rgba(216, 240, 68, 0.35);
+  background: rgba(216, 240, 68, 0.12);
+  color: var(--admin-accent);
+}
+
+.app-shell-admin :is(
+  .admin-card,
+  .admin-panel,
+  .admin-section,
+  .dashboard-panel,
+  .dashboard-summary-card,
+  .table-container,
+  .surface-card,
+  .admin-dashboard-page .card,
+  [role="dialog"]
+) {
+  border-color: var(--admin-border);
+  border-radius: 14px;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  box-shadow: 0 8px 24px rgba(10, 11, 22, 0.16);
+}
+
+.app-shell-admin .admin-section {
+  background: var(--admin-surface-raised);
+}
+
+.app-shell-admin .admin-nav-link {
+  border-color: transparent;
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin .admin-nav-link:hover {
+  background: rgba(39, 40, 59, 0.48);
+  color: var(--admin-text);
+}
+
+.app-shell-admin .admin-nav-link[aria-current="page"] {
+  border-color: rgba(216, 240, 68, 0.3);
+  background: rgba(216, 240, 68, 0.12);
+  color: var(--admin-accent);
+  box-shadow: inset -3px 0 var(--admin-accent);
+}
+
+.app-shell-admin .admin-login {
+  background:
+    radial-gradient(ellipse at 10% 5%, rgba(216, 240, 68, 0.07), transparent 30%),
+    var(--admin-page-deep);
+}
+
+.app-shell-admin .admin-login-card {
+  border-color: var(--admin-border);
+  border-radius: 14px;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  box-shadow: 0 24px 70px rgba(10, 11, 22, 0.34);
+}
+
+.app-shell-admin :is(.bg-gold-500, .bg-gold-400) {
+  background-color: var(--admin-accent);
+  color: #252638;
+}
+
+.app-shell-admin :is(.text-gold-300, .text-gold-400) {
+  color: var(--admin-accent);
+}
+
+.app-shell-admin [class~="border-gold-500/30"] {
+  border-color: rgba(216, 240, 68, 0.35);
+}
+
+@media (max-width: 767px) {
+  .app-shell-admin .admin-top-header {
+    display: none;
+  }
+
+  .app-shell-admin .admin-mobile-header {
+    box-shadow: 0 8px 24px rgba(10, 11, 22, 0.2);
+  }
+}
+
+/* Consistent control sizing, responsive actions, and high-contrast themes. */
+.app-shell-admin,
+.app-shell-driver {
+  --ui-control-radius: 13px;
+  --ui-control-shadow: 0 5px 14px rgba(0, 0, 0, 0.18);
+  font-family: "Heebo", "Inter", system-ui, sans-serif;
+}
+
+.app-shell-admin {
+  --admin-page: #101217;
+  --admin-page-deep: #090b10;
+  --admin-surface: #191d25;
+  --admin-surface-raised: #20252f;
+  --admin-surface-inset: #11151c;
+  --admin-border: rgba(224, 230, 240, 0.13);
+  --admin-text: #f7f8fa;
+  --admin-text-secondary: #e0e4eb;
+  --admin-text-muted: #b6bdc9;
+  --admin-accent: #d8f044;
+  --admin-accent-hover: #e5f76a;
+}
+
+.app-shell-admin .admin-sidebar {
+  background: linear-gradient(180deg, #1b2029 0%, #101319 100%);
+}
+
+.app-shell-admin .admin-top-header,
+.app-shell-admin .admin-mobile-header {
+  background: rgba(16, 18, 23, 0.97);
+}
+
+.app-shell-admin :is(button, [role="button"], [role="tab"]),
+.app-shell-driver :is(button, [role="button"], [role="tab"]) {
+  min-height: 42px;
+  border-radius: var(--ui-control-radius);
+  font-family: inherit;
+  font-weight: 650;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+  touch-action: manipulation;
+}
+
+.app-shell-admin .admin-icon-button {
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  flex: 0 0 44px;
+}
+
+.app-shell-admin :is(button, [role="button"], [role="tab"]):active:not(:disabled),
+.app-shell-driver :is(button, [role="button"], [role="tab"]):active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.app-shell-admin :is(button, [role="button"], [role="tab"]):disabled,
+.app-shell-driver :is(button, [role="button"], [role="tab"]):disabled {
+  cursor: not-allowed;
+  filter: saturate(0.65);
+}
+
+.app-shell-admin :is(.btn-primary, .btn-accent, .admin-button-primary) {
+  min-height: clamp(46px, 4vw, 54px);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  padding-inline: clamp(18px, 2.4vw, 26px);
+  background: linear-gradient(135deg, #e3f65c, #cde535);
+  color: #171a10;
+  font-weight: 800;
+  box-shadow: 0 8px 20px rgba(202, 229, 53, 0.17);
+}
+
+.app-shell-admin :is(.btn-primary, .btn-accent, .admin-button-primary):hover:not(:disabled) {
+  background: linear-gradient(135deg, #edfa8a, #dbef56);
+  box-shadow: 0 11px 25px rgba(202, 229, 53, 0.23);
+  transform: translateY(-1px);
+}
+
+.app-shell-admin :is(.btn-secondary, .admin-button-secondary) {
+  min-height: 46px;
+  border: 1px solid var(--admin-border);
+  border-radius: 14px;
+  padding-inline: clamp(16px, 2vw, 24px);
+  background: linear-gradient(145deg, #252a34, #1b2029);
+  color: var(--admin-text-secondary);
+  font-weight: 700;
+}
+
+.app-shell-admin :is(.btn-secondary, .admin-button-secondary):hover:not(:disabled) {
+  border-color: rgba(216, 240, 68, 0.42);
+  background: #2a303b;
+  color: var(--admin-text);
+  box-shadow: var(--ui-control-shadow);
+}
+
+.app-shell-admin .tab-pill {
+  min-height: 44px;
+  border-radius: 12px;
+  padding-inline: clamp(14px, 2vw, 22px);
+  font-weight: 750;
+}
+
+.app-shell-admin .tab-pill-active {
+  background: linear-gradient(135deg, #e3f65c, #cde535);
+  color: #171a10;
+}
+
+.app-shell-admin .admin-theme-toggle {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: var(--admin-surface-raised);
+  color: var(--admin-text-secondary);
+  font-size: 13px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.app-shell-admin .admin-theme-toggle:hover {
+  border-color: rgba(216, 240, 68, 0.48);
+  background: var(--admin-surface-inset);
+  color: var(--admin-accent);
+}
+
+.app-shell-admin .admin-theme-toggle svg {
+  color: var(--admin-accent);
+}
+
+.app-shell-driver:not(.driver-theme-light) {
+  --tp-midnight-950: #07090d;
+  --tp-midnight-900: #0c0f14;
+  --tp-midnight-800: #12161d;
+  --tp-midnight-700: #191e27;
+  --tp-midnight-600: #212833;
+  --tp-page-border: rgba(229, 234, 243, 0.14);
+  --tp-text-primary: #f6f7f9;
+  --tp-text-secondary: #e0e4eb;
+  --tp-text-muted: #b5bdca;
+  --tp-text-disabled: #929baa;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-portal-shell {
+  background:
+    radial-gradient(circle at 90% 0%, rgba(216, 240, 68, 0.035), transparent 30%),
+    #07090d;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-portal-shell :is(.bg-midnight-950, .bg-midnight-900) {
+  background-color: #0c0f14;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-portal-shell :is(.bg-midnight-800, .bg-slate-900) {
+  background-color: #12161d;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-portal-shell :is(.bg-midnight-700, .bg-slate-800) {
+  background-color: #191e27;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-portal-shell .driver-theme-toggle {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(18, 22, 29, 0.96);
+  color: #e0e4eb;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-portal-shell .driver-topbar,
+.app-shell-driver.relative:not(.driver-theme-light) .driver-portal-shell .driver-status-bar {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-topbar {
+  background: rgba(12, 15, 20, 0.97) !important;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-status-bar {
+  background: rgba(10, 13, 18, 0.96) !important;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-auth-shell,
+.app-shell-driver.relative:not(.driver-theme-light) .driver-payment-shell {
+  background:
+    radial-gradient(ellipse at 12% 8%, rgba(216, 240, 68, 0.045), transparent 30%),
+    #07090d !important;
+  color: #f6f7f9;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-auth-card,
+.app-shell-driver.relative:not(.driver-theme-light) .driver-payment-shell > .max-w-3xl {
+  border-color: rgba(229, 234, 243, 0.14);
+  background: #12161d;
+  color: #f6f7f9;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-auth-form-panel input {
+  border-color: rgba(229, 234, 243, 0.18);
+  background: #0c0f14;
+  color: #f6f7f9;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-payment-shell :is(.bg-slate-50, .bg-slate-100, .bg-white) {
+  border-color: rgba(229, 234, 243, 0.14);
+  background: #191e27;
+  color: #f6f7f9;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-payment-shell :is(.text-slate-900, .text-slate-800, .text-slate-700, .text-slate-600) {
+  color: #e0e4eb;
+}
+
+.app-shell-driver .driver-theme-toggle {
+  min-height: 44px;
+  border-radius: 999px;
+  padding-inline: 12px;
+  font-weight: 750;
+}
+
+.app-shell-driver .driver-theme-toggle-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.app-shell-driver :is(.driver-state-primary-button, .driver-registration-submit) {
+  min-height: 60px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #f0d75b, #d8f044);
+  color: #171a10;
+  box-shadow: 0 10px 24px rgba(216, 240, 68, 0.17);
+}
+
+.app-shell-driver .driver-state-primary-button:hover:not(:disabled),
+.app-shell-driver .driver-registration-submit:hover:not(:disabled) {
+  background: linear-gradient(135deg, #f5e47d, #e5f76a);
+  box-shadow: 0 14px 28px rgba(216, 240, 68, 0.23);
+  transform: translateY(-1px);
+}
+
+.app-shell-driver .driver-state-secondary-button {
+  min-height: 54px;
+  border: 1px solid var(--tp-page-border);
+  border-radius: 16px;
+  background: var(--tp-surface-secondary);
+  color: var(--tp-page-text);
+}
+
+.app-shell-driver .driver-state-secondary-button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--tp-gold-500) 54%, var(--tp-page-border));
+  box-shadow: var(--ui-control-shadow);
+  transform: translateY(-1px);
+}
+
+.app-shell-driver .driver-portal-shell button[class*="bg-gold-500"],
+.app-shell-driver .driver-portal-shell button[class*="bg-primary-"] {
+  min-height: 48px;
+  border-radius: 14px;
+  font-weight: 800;
+}
+
+.app-shell-driver .driver-active-ride {
+  min-height: 100px;
+  border-radius: 20px;
+  text-align: start;
+}
+
+.app-shell-admin :is(button, a, input, select, textarea):focus-visible,
+.app-shell-driver :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid #d8f044;
+  outline-offset: 3px;
+}
+
+.app-shell-admin.admin-theme-light {
+  --admin-page: #f1f3f7;
+  --admin-page-deep: #e9edf3;
+  --admin-surface: #ffffff;
+  --admin-surface-raised: #f7f8fa;
+  --admin-surface-inset: #eef1f5;
+  --admin-border: #d6dbe4;
+  --admin-text: #181c25;
+  --admin-text-secondary: #343b49;
+  --admin-text-muted: #505a69;
+  color-scheme: light;
+  background: var(--admin-page);
+  color: var(--admin-text);
+}
+
+.app-shell-admin.admin-theme-light .admin-shell,
+.app-shell-admin.admin-theme-light .admin-shell > main {
+  background: var(--admin-page);
+  color: var(--admin-text);
+}
+
+.app-shell-admin.admin-theme-light .admin-sidebar {
+  border-color: var(--admin-border);
+  background: linear-gradient(180deg, #fff 0%, #f2f4f7 100%);
+  box-shadow: 8px 0 24px rgba(24, 34, 52, 0.08);
+}
+
+.app-shell-admin.admin-theme-light .admin-top-header,
+.app-shell-admin.admin-theme-light .admin-mobile-header {
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.app-shell-admin.admin-theme-light :is(.admin-brand, .admin-sidebar .border-t) {
+  border-color: var(--admin-border);
+}
+
+.app-shell-admin.admin-theme-light .admin-top-header,
+.app-shell-admin.admin-theme-light .admin-mobile-header {
+  border-color: var(--admin-border);
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--admin-text);
+}
+
+.app-shell-admin.admin-theme-light .admin-user-avatar {
+  border-color: #d4ddaa;
+  background: #f2f7d8;
+  color: #465611;
+}
+
+.app-shell-admin.admin-theme-light :is(
+  .bg-white,
+  .bg-slate-50,
+  .bg-slate-100,
+  .bg-slate-200,
+  .bg-gray-50,
+  .bg-gray-100,
+  .bg-gray-200
+) {
+  background-color: var(--admin-surface-inset);
+}
+
+.app-shell-admin.admin-theme-light :is(
+  .text-slate-900,
+  .text-slate-800,
+  .text-slate-700,
+  .text-gray-900,
+  .text-gray-800,
+  .text-gray-700,
+  .text-black
+) {
+  color: var(--admin-text);
+}
+
+.app-shell-admin.admin-theme-light :is(
+  .text-slate-600,
+  .text-slate-500,
+  .text-slate-400,
+  .text-gray-600,
+  .text-gray-500,
+  .text-gray-400
+) {
+  color: var(--admin-text-muted);
+}
+
+.app-shell-admin.admin-theme-light :is(
+  .border-slate-100,
+  .border-slate-200,
+  .border-slate-300,
+  .border-gray-100,
+  .border-gray-200
+) {
+  border-color: var(--admin-border);
+}
+
+.app-shell-admin.admin-theme-light :is(input, select, textarea) {
+  border-color: var(--admin-border);
+  background-color: #fff;
+  color: var(--admin-text);
+}
+
+.app-shell-admin.admin-theme-light .admin-nav-link {
+  color: #3f4857;
+}
+
+.app-shell-admin.admin-theme-light .admin-nav-link:hover {
+  background: #e9edf3;
+  color: #171b23;
+}
+
+.app-shell-admin.admin-theme-light .admin-nav-link[aria-current="page"] {
+  border-color: #d4ddaa;
+  background: #f0f6d2;
+  color: #35460d;
+  box-shadow: inset -3px 0 #9bb52b;
+}
+
+.app-shell-admin.admin-theme-light :is(.admin-card, .admin-panel, .admin-section, .dashboard-panel, .dashboard-summary-card, .table-container, .surface-card, .admin-dashboard-page .card, [role="dialog"]) {
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  box-shadow: 0 8px 24px rgba(24, 34, 52, 0.07);
+}
+
+.app-shell-admin.admin-theme-light .admin-section {
+  background: var(--admin-surface-raised);
+}
+
+.app-shell-admin.admin-theme-light :is(.admin-button-secondary, .btn-secondary, .tab-pill) {
+  border-color: var(--admin-border);
+  background: #fff;
+  color: #303948;
+}
+
+.app-shell-admin.admin-theme-light :is(.admin-button-secondary, .btn-secondary, .tab-pill):hover {
+  border-color: #a9bd45;
+  background: #f7f9ef;
+  color: #202614;
+}
+
+.app-shell-admin.admin-theme-light .admin-theme-toggle {
+  border-color: var(--admin-border);
+  background: #fff;
+  color: #303948;
+}
+
+.app-shell-admin.admin-theme-light .admin-dashboard-page table :is(th, td) {
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin.admin-theme-light .admin-login {
+  background: var(--admin-page);
+}
+
+.app-shell-admin.admin-theme-light .admin-login-card {
+  background: #fff;
+  color: var(--admin-text);
+  box-shadow: 0 24px 70px rgba(24, 34, 52, 0.14);
+}
+
+.app-shell-admin.admin-theme-light .admin-login :is(.text-slate-300, .text-slate-400) {
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin.admin-theme-light .admin-login :is(input, select, textarea) {
+  background: #fff;
+  color: var(--admin-text);
+}
+
+.app-shell-admin.admin-theme-light .admin-settings-page {
+  color: var(--admin-text);
+}
+
+@media (max-width: 639px) {
+  .app-shell-admin .admin-settings-page {
+    padding: 8px;
+  }
+
+  .app-shell-admin .admin-settings-card {
+    border-radius: 20px;
+  }
+
+  .app-shell-admin .admin-settings-header {
+    position: static;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px;
+  }
+
+  .app-shell-admin .admin-settings-header h1 {
+    font-size: clamp(1.35rem, 5.5vw, 1.75rem);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .app-shell-admin .admin-settings-header > div:last-child {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .app-shell-admin .admin-settings-header > div:last-child > * {
+    min-width: 0;
+    justify-content: center;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+
+  .app-shell-admin .admin-settings-content {
+    padding: 16px;
+  }
+}
+
+.app-shell-driver.driver-theme-light {
+  --tp-page-bg: #f1f4f8;
+  --tp-surface: #ffffff;
+  --tp-surface-secondary: #f7f9fc;
+  --tp-page-text: #171c26;
+  --tp-page-text-secondary: #303b4b;
+  --tp-page-text-muted: #4a5565;
+  --tp-page-border: #d3dae5;
+  color-scheme: light;
+  background: #f1f4f8;
+  color: #171c26;
+}
+
+.app-shell-driver.driver-theme-light :is(
+  .bg-midnight-950,
+  .bg-midnight-900,
+  .bg-midnight-800,
+  .bg-midnight-700,
+  .bg-slate-50,
+  .bg-slate-100
+) {
+  background-color: #fff;
+}
+
+.app-shell-driver.driver-theme-light .driver-auth-shell {
+  background: #f1f4f8 !important;
+  color: #171c26;
+}
+
+.app-shell-driver.driver-theme-light .driver-auth-card {
+  border-color: #d3dae5;
+  background: #fff;
+  color: #171c26;
+}
+
+.app-shell-driver.driver-theme-light .driver-auth-form-panel,
+.app-shell-driver.driver-theme-light .driver-auth-form-panel h1 {
+  color: #171c26;
+}
+
+.app-shell-driver.driver-theme-light .driver-auth-form-panel :is(label, .text-slate-500, .text-gray-400) {
+  color: #4a5565;
+}
+
+.app-shell-driver.driver-theme-light .driver-auth-form-panel input {
+  border-color: #cbd4e0;
+  background: #fff;
+  color: #171c26;
+}
+
+.app-shell-driver.driver-theme-light :is(
+  .text-slate-900,
+  .text-slate-800,
+  .text-slate-700,
+  .text-black
+) {
+  color: #171c26;
+}
+
+.app-shell-driver.driver-theme-light :is(.border-white\/10, .border-white\/20, .border-slate-100, .border-slate-200, .border-slate-300) {
+  border-color: #d3dae5;
+}
+
+.app-shell-driver.driver-theme-light :is(input, select, textarea) {
+  border-color: #cbd4e0;
+  background-color: #fff;
+  color: #171c26;
+}
+
+.app-shell-driver.driver-theme-light .driver-portal-shell,
+.app-shell-driver.driver-theme-light .driver-state-page,
+.app-shell-driver.driver-theme-light .driver-accept-shell,
+.app-shell-driver.driver-theme-light .driver-error-shell {
+  background-color: #f1f4f8;
+  color: #171c26;
+}
+
+.app-shell-driver.driver-theme-light :is(.driver-state-card, .driver-error-card, .driver-accept-shell > .dashboard-panel, .driver-active-ride, .driver-dashboard-tile, .driver-ride-card) {
+  border-color: #d3dae5;
+  background: #fff;
+  color: #171c26;
+  box-shadow: 0 12px 32px rgba(27, 39, 58, 0.08);
+}
+
+.app-shell-driver.driver-theme-light .driver-state-title,
+.app-shell-driver.driver-theme-light .driver-state-description,
+.app-shell-driver.driver-theme-light .driver-state-description strong {
+  color: #171c26;
+}
+
+.app-shell-driver.driver-theme-light .driver-portal-shell .driver-active-ride .text-white {
+  color: #171c26;
+}
+
+.app-shell-driver.driver-theme-light .driver-portal-shell .driver-active-ride .text-gold-300 {
+  color: #1d4ed8;
+}
+
+.app-shell-driver.driver-theme-light .driver-state-callout {
+  border-color: #d3dae5;
+  background: #f7f9fc;
+  color: #303b4b;
+}
+
+.app-shell-driver.driver-theme-light .driver-accept-shell .driver-accept-footer {
+  color: #64748b;
+}
+
+.app-shell-driver.driver-theme-light .driver-accept-shell .text-gray-400 {
+  color: #64748b;
+}
+
+.app-shell-driver.driver-theme-light .driver-state-secondary-button {
+  border-color: #cbd4e0;
+  background: #fff;
+  color: #202938;
+}
+
+.app-shell-driver.driver-theme-light .driver-theme-toggle {
+  border-color: #cbd4e0;
+  background: rgba(255, 255, 255, 0.97);
+  color: #263247;
+  box-shadow: 0 5px 16px rgba(27, 39, 58, 0.12);
+}
+
+.app-shell-driver.driver-theme-light .driver-theme-toggle-icon {
+  background: #fff2c4;
+  color: #71530d;
+}
+
+.app-shell-driver.driver-theme-light .driver-registration-shell {
+  background: #f1f4f8;
+  color: #171c26;
+}
+
+.app-shell-driver.driver-theme-light .driver-registration-card {
+  border-color: #d3dae5;
+  background: #fff !important;
+}
+
+.app-shell-driver.driver-theme-light .driver-registration-shell :is(label, .text-slate-500, .text-slate-600, .text-slate-400) {
+  color: #4a5565;
+}
+
+.app-shell-driver.driver-theme-light .driver-registration-shell :is(.driver-registration-highlight, .driver-registration-link, .driver-registration-sync) {
+  color: #7c2d12;
+}
+
+.app-shell-driver.driver-theme-light .driver-registration-shell .driver-registration-sync {
+  border-color: #fcd34d;
+  background-color: #fffbeb;
+}
+
+.app-shell-driver.driver-theme-light .driver-registration-shell :is(input, select, textarea)::placeholder {
+  color: #64748b !important;
+  opacity: 1;
+}
+
+.app-shell-driver.driver-theme-light .driver-payment-shell {
+  background: #f1f4f8 !important;
+  color: #171c26;
+}
+
+.app-shell-driver.driver-theme-light .driver-payment-shell > .max-w-3xl {
+  border-color: #d3dae5;
+  background: #fff;
+  color: #171c26;
+  box-shadow: 0 20px 52px rgba(27, 39, 58, 0.1);
+}
+
+.app-shell-driver.driver-theme-light .driver-payment-shell :is(.text-white, .text-slate-400, .text-slate-500) {
+  color: #303b4b;
+}
+
+.app-shell-driver.driver-theme-light .driver-payment-shell .driver-payment-order-id {
+  color: #f8fafc;
+}
+
+.app-shell-driver.driver-theme-light .driver-payment-shell [class*="bg-white/"] {
+  border-color: #d3dae5;
+  background-color: #f7f9fc;
+}
+
+.app-shell-driver.driver-theme-light .driver-payment-shell .bg-gradient-to-br.from-amber-300 {
+  color: #171c26;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-registration-shell {
+  background:
+    radial-gradient(circle at 8% 0%, rgba(216, 240, 68, 0.05), transparent 28%),
+    #07090d;
+  color: #f6f7f9;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-registration-card,
+.app-shell-driver.relative:not(.driver-theme-light) .driver-registration-shell > .max-w-3xl {
+  border-color: rgba(229, 234, 243, 0.14);
+  background: #12161d !important;
+  color: #f6f7f9;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-registration-shell :is(
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea
+) {
+  border-color: rgba(229, 234, 243, 0.18);
+  background: #0c0f14 !important;
+  color: #f6f7f9 !important;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-registration-shell :is(label, .text-slate-500, .text-slate-600, .text-slate-400) {
+  color: #c1c8d3;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-registration-shell :is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-gray-50, .bg-gray-100) {
+  border-color: rgba(229, 234, 243, 0.14);
+  background: #191e27;
+  color: #f6f7f9;
+}
+
+.app-shell-driver.relative:not(.driver-theme-light) .driver-registration-shell :is(.text-slate-900, .text-slate-800, .text-slate-700) {
+  color: #f6f7f9;
+}
+
+.app-shell-admin.admin-theme-light :is(.text-text-primary, .text-text-secondary, .text-text-muted) {
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin.admin-theme-light .admin-user-chip,
+.app-shell-admin.admin-theme-light .admin-top-header > div > p {
+  color: var(--admin-text-muted);
+}
+
+.app-shell-admin .admin-dashboard-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  border: 1px solid var(--admin-border);
+  border-radius: 14px;
+  padding: 7px 14px;
+  background: var(--admin-surface);
+  color: var(--admin-text-secondary);
+  box-shadow: 0 3px 10px rgba(10, 16, 28, 0.08);
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.app-shell-admin .admin-dashboard-tab:hover,
+.app-shell-admin .admin-dashboard-tab:focus-visible {
+  border-color: rgba(185, 207, 45, 0.7);
+  box-shadow: 0 7px 18px rgba(10, 16, 28, 0.14);
+  transform: translateY(-1px);
+}
+
+.app-shell-admin .admin-dashboard-tab.tab-pill-active {
+  border-color: #c8df38;
+  background: linear-gradient(135deg, #e8f67a, #d6eb4c);
+  color: #171a10;
+  box-shadow: 0 5px 16px rgba(177, 204, 36, 0.2);
+}
+
+.app-shell-admin .admin-dashboard-tab-icon {
+  box-sizing: border-box;
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
+  background: var(--admin-surface-inset);
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin .admin-dashboard-tab-icon.is-active {
+  border-color: rgba(24, 28, 18, 0.18);
+  background: rgba(24, 28, 18, 0.1);
+  color: #171a10;
+}
+
+.app-shell-admin .admin-dashboard-tab-icon svg,
+.app-shell-admin .admin-logout-button svg {
+  box-sizing: border-box;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.app-shell-admin .admin-dashboard-tab[data-tooltip]::after {
+  position: absolute;
+  z-index: 70;
+  top: calc(100% + 8px);
+  right: 50%;
+  width: max-content;
+  max-width: min(240px, 80vw);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: #101319;
+  color: #f7f8fa;
+  content: attr(data-tooltip);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(50%, -3px);
+  transition: opacity 120ms ease, transform 120ms ease;
+  white-space: nowrap;
+}
+
+.app-shell-admin .admin-dashboard-tab[data-tooltip]:is(:hover, :focus-visible)::after {
+  opacity: 1;
+  transform: translate(50%, 0);
+}
+
+.app-shell-admin .admin-logout-button {
+  box-sizing: border-box;
+  justify-content: center;
+  border: 1px solid rgba(239, 93, 93, 0.3);
+  border-radius: 12px;
+  padding: 8px 14px;
+  background: rgba(184, 45, 45, 0.12);
+  color: #f18a8a;
+  font-size: 13px;
+  font-weight: 750;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.app-shell-admin .admin-logout-button:hover,
+.app-shell-admin .admin-logout-button:focus-visible {
+  border-color: rgba(239, 93, 93, 0.65);
+  background: rgba(184, 45, 45, 0.2);
+  color: #ffb0b0;
+  box-shadow: 0 4px 14px rgba(184, 45, 45, 0.15);
+}
+
+.app-shell-admin .admin-logout-icon-button {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+
+.app-shell-admin.admin-theme-light .admin-dashboard-tab {
+  background: var(--admin-surface);
+  color: var(--admin-text-secondary);
+  box-shadow: 0 3px 10px rgba(10, 16, 28, 0.07);
+}
+
+.app-shell-admin.admin-theme-light .admin-dashboard-tab-icon {
+  background: #eef1f5;
+  color: #343b49;
+}
+
+.app-shell-admin.admin-theme-light .admin-logout-button {
+  border-color: #efc2c2;
+  background: #fff4f4;
+  color: #a92525;
+}
+
+.app-shell-admin.admin-theme-light .admin-logout-button:hover,
+.app-shell-admin.admin-theme-light .admin-logout-button:focus-visible {
+  border-color: #dc8d8d;
+  background: #ffe7e7;
+  color: #861b1b;
+}
+
+.app-shell-driver .driver-complete-shell .driver-action-cta {
+  min-height: 68px;
+}
+
+@media (max-width: 639px) {
+  .app-shell-admin :is(.admin-button-primary, .admin-button-secondary, .btn-primary, .btn-secondary) {
+    min-height: 48px;
+    padding-inline: 16px;
+  }
+
+  .app-shell-admin .admin-theme-toggle {
+    min-width: 44px;
+    padding-inline: 11px;
+  }
+
+  .app-shell-admin .admin-mobile-header .admin-theme-toggle span {
+    display: none;
+  }
+
+  .app-shell-admin .admin-dashboard-tab {
+    flex: 1 1 calc(50% - 8px);
+    justify-content: flex-start;
+    min-width: 0;
+  }
+
+  .app-shell-driver .driver-complete-shell .driver-action-cta {
+    min-height: 68px;
+  }
+
+  .app-shell-driver .driver-state-primary-button {
+    min-height: 68px;
+    padding-inline: 18px;
+    font-size: clamp(1rem, 4.7vw, 1.2rem);
+  }
+
+  .app-shell-driver .driver-state-secondary-button {
+    min-height: 58px;
+  }
+}
+
+@media (min-width: 640px) {
+  .app-shell-driver .driver-complete-shell .driver-action-cta {
+    min-height: 76px;
   }
 }

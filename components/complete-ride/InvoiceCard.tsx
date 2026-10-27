@@ -32,7 +32,7 @@ export const InvoiceCard: React.FC<InvoiceCardProps> = ({ orderId, paymentMethod
                         <div>
                             <p className="mb-1 text-xs font-black uppercase tracking-[0.18em] text-emerald-300">התשלום נקלט</p>
                             <h2 className="text-3xl font-black tracking-tight sm:text-4xl">הכול מסודר.</h2>
-                            <p className="mt-2 max-w-sm text-sm font-medium leading-6 text-slate-300">הנסיעה נסגרה בהצלחה והעמלה עודכנה במערכת.</p>
+                            <p className="mt-2 max-w-sm text-sm font-medium leading-6 text-white/75">הנסיעה נסגרה בהצלחה והעמלה עודכנה במערכת.</p>
                         </div>
                     </div>
                     <div className="rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3 sm:text-left">
@@ -71,7 +71,7 @@ export const InvoiceCard: React.FC<InvoiceCardProps> = ({ orderId, paymentMethod
                 <div className="p-5 sm:p-8">
                     <div className="mb-5 flex items-center justify-between gap-3">
                         <div>
-                            <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-400">תמונת מצב</p>
+                            <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-600">תמונת מצב</p>
                             <h3 className="mt-1 text-xl font-black text-slate-900">הסיכום המצטבר שלך</h3>
                         </div>
                         <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700"><ShieldCheck size={21} /></div>
@@ -84,16 +84,16 @@ export const InvoiceCard: React.FC<InvoiceCardProps> = ({ orderId, paymentMethod
                     </div>
 
                     <div className="mt-5 flex gap-3 rounded-2xl border border-slate-100 bg-white p-4 text-xs leading-5 text-slate-500">
-                        <Info size={17} className="mt-0.5 shrink-0 text-slate-400" />
+                        <Info size={17} className="mt-0.5 shrink-0 text-slate-500" />
                         <p>הקבלה הדיגיטלית נשמרה במערכת. הנסיעה נרשמה כחלק מסיכום ההכנסות של {new Date().getFullYear()}.</p>
                     </div>
                 </div>
 
                 <div className="grid gap-3 border-t border-slate-100 bg-slate-50 p-4 sm:grid-cols-2 sm:p-5">
-                    <button onClick={onProfile} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 font-black text-white transition hover:bg-slate-800">
+                    <button onClick={onProfile} className="driver-action-cta inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 font-black text-white transition hover:bg-slate-800">
                         לפרופיל ולנתונים שלי <ArrowLeft size={17} />
                     </button>
-                    <button onClick={onClose} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 font-black text-slate-600 transition hover:bg-slate-100">
+                    <button onClick={onClose} className="driver-action-cta inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 font-black text-slate-600 transition hover:bg-slate-100">
                         <X size={17} /> סגור חלון
                     </button>
                 </div>

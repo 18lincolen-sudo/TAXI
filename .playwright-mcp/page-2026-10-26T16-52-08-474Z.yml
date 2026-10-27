@@ -1,0 +1,137 @@
+- generic [active] [ref=f3e1]:
+  - generic [ref=f3e4]:
+    - generic [ref=f3e6]:
+      - generic [ref=f3e7]:
+        - generic [ref=f3e8]: TX
+        - generic [ref=f3e9]: TAXIPRO
+      - generic [ref=f3e10]:
+        - button "מעבר למצב בהיר" [ref=f3e11] [cursor=pointer]:
+          - generic [ref=f3e18]: מצב בהיר
+        - button "פתיחת תפריט" [ref=f3e19] [cursor=pointer]
+    - main [ref=f3e21]:
+      - generic [ref=f3e24]:
+        - generic [ref=f3e26]:
+          - generic [ref=f3e27]: סיסטם אונליין (18:52)
+          - generic [ref=f3e29]:
+            - text: "נהגים בזמן אמת:"
+            - generic [ref=f3e34]: "0"
+          - generic [ref=f3e35]:
+            - text: "הזמנות פעילות:"
+            - generic [ref=f3e39]: "2"
+          - generic [ref=f3e40]:
+            - text: "מחזור יומי:"
+            - generic [ref=f3e43]: ₪1168
+          - generic [ref=f3e44]:
+            - text: "נוסעים בלייב:"
+            - generic [ref=f3e48]: "0"
+        - generic [ref=f3e49]:
+          - generic [ref=f3e50]:
+            - generic [ref=f3e51]:
+              - button "היום" [ref=f3e52] [cursor=pointer]
+              - button "שבועי" [ref=f3e53] [cursor=pointer]
+              - button "חודשי" [ref=f3e54] [cursor=pointer]
+            - generic [ref=f3e55]:
+              - 'generic "Last heartbeat: 2026-10-26T16:43:22.725Z" [ref=f3e56]': SYSTEM ONLINE
+              - generic [ref=f3e61]:
+                - generic [ref=f3e62]:
+                  - 'generic "Render URL: https://taxi-jer8.onrender.com" [ref=f3e63]': taxi-jer8.onrender.com
+                  - generic [ref=f3e67]: multi-bot
+                  - generic [ref=f3e68]: מחובר (v220)
+                - button "פתח תיקיית שרת" [ref=f3e74] [cursor=pointer]
+              - button "דוח יומי" [ref=f3e77] [cursor=pointer]
+              - button "רענון" [disabled] [ref=f3e82]
+              - button "הזמנה חדשה" [ref=f3e89] [cursor=pointer]
+          - generic [ref=f3e92]:
+            - generic [ref=f3e93]: TX
+            - generic [ref=f3e94]:
+              - heading "ניהול תחנה" [level=1] [ref=f3e95]
+              - paragraph [ref=f3e96]: לוח בקרה אופרטיבי • 26.10.2026
+        - generic [ref=f3e97]:
+          - generic [ref=f3e98]:
+            - generic [ref=f3e100]:
+              - paragraph [ref=f3e101]: מחזור היום
+              - heading "₪1,168" [level=3] [ref=f3e102]
+            - generic [ref=f3e106]: "צפי עמלה: ₪93.44"
+          - generic [ref=f3e110]:
+            - paragraph [ref=f3e111]: הזמנות היום
+            - heading "4" [level=3] [ref=f3e112]
+          - generic [ref=f3e118]:
+            - paragraph [ref=f3e119]: נסיעות שהושלמו
+            - heading "4" [level=3] [ref=f3e120]
+          - generic [ref=f3e127]:
+            - paragraph [ref=f3e128]: נסיעות שבוטלו
+            - heading "0" [level=3] [ref=f3e129]
+        - generic [ref=f3e135]:
+          - generic [ref=f3e136]:
+            - 'textbox "פקודת AI: ''קח את יוסי מדיזנגוף לנתבג עכשיו 0541234567''" [ref=f3e140]'
+            - button "שגר" [disabled] [ref=f3e141]
+          - button "סיכום מנהלים" [ref=f3e142] [cursor=pointer]
+        - generic [ref=f3e145]:
+          - button "רענן עכשיו" [ref=f3e146] [cursor=pointer]
+          - button "צי הנהגים" [ref=f3e147] [cursor=pointer]
+          - button "דוח יומי" [ref=f3e148] [cursor=pointer]
+          - button "תחזוקה יומית" [ref=f3e149] [cursor=pointer]
+          - generic [ref=f3e150]:
+            - generic [ref=f3e151]: עדכון אחרון
+            - generic [ref=f3e152]: 18:52
+            - generic [ref=f3e153]: עדכון זמן אמת פעיל (Firebase)
+        - generic [ref=f3e154]:
+          - button "ניהול משלוחים" [ref=f3e155] [cursor=pointer]
+          - button "תור עתידי (0)" [ref=f3e159] [cursor=pointer]
+          - button "צי נהגים" [ref=f3e163] [cursor=pointer]
+          - button "מפה חיה" [ref=f3e168] [cursor=pointer]
+          - button "מוקדי ביקוש" [ref=f3e172] [cursor=pointer]
+          - button "אנליטיקה" [ref=f3e175] [cursor=pointer]
+          - button "תורי הודעות" [ref=f3e179] [cursor=pointer]
+        - generic [ref=f3e185]:
+          - generic [ref=f3e187]:
+            - heading "ניהול הזמנות אחרונות" [level=3] [ref=f3e188]
+            - paragraph [ref=f3e190]: מציג נתוני אמת מכל המקורות
+          - generic [ref=f3e279]:
+            - generic [ref=f3e286]:
+              - heading "צי הנהגים" [level=3] [ref=f3e287]
+              - paragraph [ref=f3e288]: 0 זמינים מתוך 0
+            - button "פתיחת רשימת הנהגים" [ref=f3e289] [cursor=pointer]
+          - generic [ref=f3e291]:
+            - generic [ref=f3e293]:
+              - generic [ref=f3e295]:
+                - heading "ביצועי מערכת" [level=3] [ref=f3e296]
+                - paragraph [ref=f3e297]: נתוני אופטימיזציה בזמן אמת
+                - generic [ref=f3e298]:
+                  - generic [ref=f3e300]:
+                    - paragraph [ref=f3e301]: ממוצע הזמנות / יום
+                    - paragraph [ref=f3e302]: "0.6"
+                  - generic [ref=f3e307]:
+                    - paragraph [ref=f3e308]: הכנסה נטו לצי
+                    - paragraph [ref=f3e309]: ₪1,074.56
+                  - generic [ref=f3e314]:
+                    - paragraph [ref=f3e315]: רווח תחנה צפוי
+                    - heading "₪93.44" [level=4] [ref=f3e316]
+              - generic [ref=f3e323]:
+                - generic [ref=f3e324]:
+                  - paragraph [ref=f3e325]: סטטוס תשתית ענן
+                  - generic [ref=f3e326]: מחובר ואופרטיבי
+                - generic [ref=f3e329]: "Last DB Sync: 18:43:22"
+            - generic [ref=f3e330]:
+              - generic [ref=f3e331]:
+                - heading "מגמות פעילות והכנסה" [level=3] [ref=f3e332]
+                - generic [ref=f3e334]: 7 ימים אחרונים
+              - img [ref=f3e338]:
+                - generic [ref=f3e342]:
+                  - generic [ref=f3e343]: 20/10
+                  - generic [ref=f3e345]: 22/10
+                  - generic [ref=f3e347]: 24/10
+                  - generic [ref=f3e349]: 26/10
+                - generic [ref=f3e352]:
+                  - generic [ref=f3e353]: "0"
+                  - generic [ref=f3e355]: "0.75"
+                  - generic [ref=f3e357]: "1.5"
+                  - generic [ref=f3e359]: "2.25"
+                  - generic [ref=f3e361]: "3"
+                - generic [ref=f3e364]:
+                  - generic [ref=f3e365]: "0"
+                  - generic [ref=f3e367]: "250"
+                  - generic [ref=f3e369]: "500"
+                  - generic [ref=f3e371]: "750"
+                  - generic [ref=f3e373]: "1000"
+  - generic [aria-hidden] [ref=f3e387]: "250"
