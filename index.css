@@ -3486,6 +3486,38 @@ a {
   min-height: 68px;
 }
 
+.app-shell-driver .driver-complete-shell .driver-action-cta.driver-action-arrived {
+  background: #b91c1c;
+  color: #fff;
+}
+
+.app-shell-driver .driver-complete-shell .driver-action-cta.driver-action-arrived:hover:not(:disabled) {
+  background: #991b1b;
+}
+
+.app-shell-driver .driver-complete-shell .driver-action-cta.driver-action-started {
+  background: #c2410c;
+  color: #fff;
+}
+
+.app-shell-driver .driver-complete-shell .driver-action-cta.driver-action-started:hover:not(:disabled) {
+  background: #9a3412;
+}
+
+.app-shell-driver .driver-complete-shell .driver-action-cta.driver-action-completed {
+  background: #15803d;
+  color: #fff;
+}
+
+.app-shell-driver .driver-complete-shell .driver-action-cta.driver-action-completed:hover:not(:disabled) {
+  background: #166534;
+}
+
+.app-shell-driver .driver-complete-shell .driver-action-cta:is(.driver-action-arrived, .driver-action-started, .driver-action-completed):focus-visible {
+  outline: 3px solid #111827;
+  outline-offset: 3px;
+}
+
 @media (max-width: 639px) {
   .app-shell-admin :is(.admin-button-primary, .admin-button-secondary, .btn-primary, .btn-secondary) {
     min-height: 48px;
@@ -3525,5 +3557,609 @@ a {
 @media (min-width: 640px) {
   .app-shell-driver .driver-complete-shell .driver-action-cta {
     min-height: 76px;
+  }
+}
+
+.app-shell-passenger {
+  --passenger-ink: #111827;
+  --passenger-ink-soft: #1f2937;
+  --passenger-muted: #475569;
+  --passenger-canvas: #f4f6f9;
+  --passenger-surface: #ffffff;
+  --passenger-line: #d7dee8;
+  --passenger-accent: #f5b82e;
+  --passenger-accent-ink: #713f12;
+  font-family: "Heebo", sans-serif;
+  color: var(--passenger-ink);
+}
+
+.app-shell-passenger :is(.passenger-auth, .passenger-home, .passenger-order-form, .passenger-tracking-screen, .passenger-profile, .passenger-public-page) {
+  font-family: "Heebo", "Inter", system-ui, sans-serif;
+}
+
+.app-shell-passenger :is(a, button, input, select, textarea):focus-visible {
+  outline: 3px solid #c77912;
+  outline-offset: 3px;
+}
+
+.app-shell-passenger .passenger-auth {
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--passenger-ink);
+  background:
+    radial-gradient(ellipse at 9% 85%, rgba(245, 184, 46, 0.13), transparent 34rem),
+    radial-gradient(ellipse at 92% 6%, rgba(15, 23, 42, 0.06), transparent 30rem),
+    var(--passenger-canvas);
+}
+
+.app-shell-passenger .passenger-welcome-shell {
+  width: min(1120px, 100%);
+  min-height: 100svh;
+  margin-inline: auto;
+  padding: clamp(20px, 4vw, 48px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.75fr);
+  align-items: stretch;
+  gap: clamp(18px, 3vw, 32px);
+}
+
+.app-shell-passenger .passenger-welcome-hero {
+  min-height: min(700px, calc(100svh - 96px));
+  padding: clamp(28px, 5vw, 64px);
+  border-radius: 32px;
+  color: #fff;
+  background:
+    radial-gradient(ellipse at 85% 20%, rgba(245, 184, 46, 0.22), transparent 27rem),
+    linear-gradient(145deg, #172033 0%, #090d16 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 42px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.2);
+}
+
+.app-shell-passenger .passenger-welcome-hero::after {
+  content: "";
+  width: 340px;
+  height: 340px;
+  position: absolute;
+  bottom: -180px;
+  left: -100px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 50%;
+  box-shadow: 0 0 0 36px rgba(255, 255, 255, 0.025), 0 0 0 76px rgba(255, 255, 255, 0.02);
+  pointer-events: none;
+}
+
+.app-shell-passenger .passenger-welcome-brand,
+.app-shell-passenger .passenger-welcome-brand > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.app-shell-passenger .passenger-welcome-brand {
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.app-shell-passenger .passenger-brand-mark,
+.app-shell-passenger .passenger-login-mark {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background: var(--passenger-accent);
+  color: #111827;
+}
+
+.app-shell-passenger .passenger-brand-separator {
+  color: #fbbf24;
+}
+
+.app-shell-passenger .passenger-welcome-copy {
+  max-width: 590px;
+}
+
+.app-shell-passenger .passenger-kicker {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #fcd878;
+  font-size: 13px;
+  font-weight: 800;
+  margin-bottom: 20px;
+}
+
+.app-shell-passenger .passenger-kicker span {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f5b82e;
+  box-shadow: 0 0 0 5px rgba(245, 184, 46, 0.14);
+}
+
+.app-shell-passenger .passenger-welcome-copy h1 {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(2.6rem, 6vw, 5rem);
+  line-height: 1.06;
+  font-weight: 900;
+  letter-spacing: -0.045em;
+}
+
+.app-shell-passenger .passenger-welcome-copy h1 span {
+  color: #f7c447;
+}
+
+.app-shell-passenger .passenger-welcome-description {
+  max-width: 500px;
+  margin-top: 20px;
+  color: #d1d5db;
+  font-size: clamp(15px, 1.6vw, 18px);
+  line-height: 1.75;
+}
+
+.app-shell-passenger .passenger-benefit-list {
+  display: grid;
+  gap: 13px;
+  margin-top: 26px;
+}
+
+.app-shell-passenger .passenger-benefit-list > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #f3f4f6;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.app-shell-passenger .passenger-benefit-list svg {
+  flex: 0 0 auto;
+  color: #f7c447;
+}
+
+.app-shell-passenger .passenger-route-visual {
+  width: min(430px, 100%);
+  padding: 18px 22px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.055);
+  backdrop-filter: blur(12px);
+  position: relative;
+  z-index: 1;
+}
+
+.app-shell-passenger .passenger-route-heading {
+  display: flex;
+  justify-content: space-between;
+  color: #d1d5db;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  margin-bottom: 16px;
+}
+
+.app-shell-passenger .passenger-route-stop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #f7c447;
+}
+
+.app-shell-passenger .passenger-route-stop > div {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+}
+
+.app-shell-passenger .passenger-route-stop small {
+  color: #cbd5e1;
+  font-size: 11px;
+}
+
+.app-shell-passenger .passenger-route-stop strong {
+  color: #fff;
+  font-size: 14px;
+}
+
+.app-shell-passenger .passenger-route-dot {
+  width: 11px;
+  height: 11px;
+  border: 2px solid #facc15;
+  border-radius: 50%;
+}
+
+.app-shell-passenger .passenger-route-dot-end {
+  background: #facc15;
+}
+
+.app-shell-passenger .passenger-route-connector {
+  height: 20px;
+  width: 1px;
+  border-left: 1px dashed rgba(255, 255, 255, 0.42);
+  margin: 3px 5px;
+}
+
+.app-shell-passenger .passenger-auth-card {
+  align-self: center;
+  width: 100%;
+  padding: clamp(25px, 3.2vw, 42px);
+  border: 1px solid var(--passenger-line);
+  border-radius: 28px;
+  background: var(--passenger-surface);
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.09);
+}
+
+.app-shell-passenger .passenger-auth-card-icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: #fff5d6;
+  color: #8a4b08;
+  margin-bottom: 25px;
+}
+
+.app-shell-passenger .passenger-auth-card-eyebrow {
+  color: #80500f;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  margin: 0 0 9px;
+}
+
+.app-shell-passenger .passenger-auth-card h2,
+.app-shell-passenger .passenger-login-card h2 {
+  color: #111827;
+  font-size: clamp(1.55rem, 3vw, 2rem);
+  font-weight: 900;
+  line-height: 1.2;
+  margin: 0 0 10px;
+}
+
+.app-shell-passenger .passenger-auth-card-copy {
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.7;
+  margin: 0;
+}
+
+.app-shell-passenger .passenger-auth-actions {
+  display: grid;
+  gap: 11px;
+  margin-top: 28px;
+}
+
+.app-shell-passenger .passenger-primary-button,
+.app-shell-passenger .passenger-secondary-button {
+  min-height: 52px;
+  width: 100%;
+  padding: 12px 18px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  border-radius: 14px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 850;
+  transition: background-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.app-shell-passenger .passenger-primary-button {
+  border: 1px solid #111827;
+  background: #111827;
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.16);
+}
+
+.app-shell-passenger .passenger-primary-button:hover:not(:disabled) {
+  background: #030712;
+  transform: translateY(-1px);
+}
+
+.app-shell-passenger .passenger-secondary-button {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #1f2937;
+}
+
+.app-shell-passenger .passenger-secondary-button:hover {
+  border-color: #9ca3af;
+  background: #f8fafc;
+}
+
+.app-shell-passenger .passenger-auth-note {
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+  margin: 22px 0 0;
+}
+
+.app-shell-passenger .passenger-auth-footer-links {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 16px;
+}
+
+.app-shell-passenger .passenger-auth-footer-links a {
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.app-shell-passenger .passenger-auth-footer-links a:hover {
+  color: #111827;
+}
+
+.app-shell-passenger .passenger-login-shell {
+  width: min(540px, 100%);
+  min-height: 100svh;
+  padding: clamp(20px, 5vw, 44px);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.app-shell-passenger .passenger-back-button {
+  width: 46px;
+  height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #d7dee8;
+  border-radius: 15px;
+  background: #fff;
+  color: #1f2937;
+  margin-bottom: 14px;
+}
+
+.app-shell-passenger .passenger-login-card {
+  padding: clamp(24px, 5vw, 40px);
+  border: 1px solid var(--passenger-line);
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.09);
+}
+
+.app-shell-passenger .passenger-login-mark {
+  margin-bottom: 18px;
+}
+
+.app-shell-passenger .passenger-auth-input {
+  border-radius: 13px;
+  color: #111827;
+}
+
+.app-shell-passenger .passenger-auth-input::placeholder {
+  color: #64748b;
+  opacity: 1;
+}
+
+.app-shell-passenger .passenger-auth-input:focus {
+  border-color: #9a5a08;
+  box-shadow: 0 0 0 3px rgba(245, 184, 46, 0.2);
+}
+
+.app-shell-passenger .passenger-home {
+  background: var(--passenger-canvas);
+  padding-bottom: max(6rem, env(safe-area-inset-bottom));
+}
+
+.app-shell-passenger .passenger-home-header {
+  border-radius: 0 0 36px 36px;
+  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.15);
+}
+
+.app-shell-passenger .passenger-home-inner {
+  max-width: 1100px;
+  margin-inline: auto;
+}
+
+.app-shell-passenger .passenger-home-content,
+.app-shell-passenger .passenger-home-secondary {
+  width: 100%;
+}
+
+.app-shell-passenger .passenger-home-content > a:first-child {
+  min-height: 132px;
+  border: 1px solid rgba(120, 53, 15, 0.15);
+  color: #111827;
+}
+
+.app-shell-passenger .passenger-home-content > a:first-child p {
+  color: #3f3f46;
+}
+
+.app-shell-passenger .passenger-home-content > div > a {
+  min-height: 132px;
+  justify-content: center;
+  border-color: #d7dee8;
+  color: #111827;
+}
+
+.app-shell-passenger .passenger-order-next-button {
+  min-height: 60px;
+  border: 1px solid #111827;
+  background: #111827;
+  color: #fff;
+  font-weight: 850;
+  box-shadow: 0 12px 25px rgba(15, 23, 42, 0.18);
+}
+
+.app-shell-passenger .passenger-order-next-button:hover:not(:disabled) {
+  background: #030712;
+}
+
+.app-shell-passenger .passenger-order-next-button:disabled {
+  background: #475569;
+  color: #fff;
+  opacity: 1;
+}
+
+.app-shell-passenger .passenger-bottom-nav {
+  padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.07);
+}
+
+.app-shell-passenger .passenger-public-page {
+  font-family: "Heebo", sans-serif;
+}
+
+.app-shell-passenger .passenger-map-fallback {
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(245, 184, 46, 0.18), transparent 24rem),
+    #f1f5f9;
+}
+
+.app-shell-passenger .passenger-tracking-screen {
+  height: 100dvh;
+  min-height: 100svh;
+}
+
+.app-shell-passenger .passenger-tracking-map {
+  flex: 0 0 52%;
+  min-height: 260px;
+}
+
+.app-shell-passenger .passenger-tracking-details {
+  min-height: 0;
+  flex: 1 1 0;
+}
+
+@media (max-width: 760px) {
+  .app-shell-passenger .passenger-welcome-shell {
+    min-height: 100svh;
+    padding: 14px;
+    grid-template-columns: 1fr;
+    gap: 12px;
+    align-content: center;
+  }
+
+  .app-shell-passenger .passenger-welcome-hero {
+    min-height: 0;
+    padding: 22px;
+    border-radius: 24px;
+    gap: 25px;
+  }
+
+  .app-shell-passenger .passenger-welcome-brand {
+    font-size: 12px;
+  }
+
+  .app-shell-passenger .passenger-welcome-copy h1 {
+    font-size: clamp(2.3rem, 11vw, 3.3rem);
+  }
+
+  .app-shell-passenger .passenger-welcome-description {
+    font-size: 14px;
+    margin-top: 12px;
+  }
+
+  .app-shell-passenger .passenger-benefit-list {
+    gap: 9px;
+    margin-top: 15px;
+  }
+
+  .app-shell-passenger .passenger-benefit-list > div {
+    font-size: 12px;
+  }
+
+  .app-shell-passenger .passenger-route-visual {
+    padding: 11px 14px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .app-shell-passenger .passenger-route-heading,
+  .app-shell-passenger .passenger-route-connector {
+    display: none;
+  }
+
+  .app-shell-passenger .passenger-route-stop {
+    gap: 7px;
+  }
+
+  .app-shell-passenger .passenger-route-stop strong {
+    font-size: 12px;
+  }
+
+  .app-shell-passenger .passenger-route-stop > svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .app-shell-passenger .passenger-auth-card {
+    padding: 18px;
+    border-radius: 24px;
+  }
+
+  .app-shell-passenger .passenger-auth-card-icon {
+    display: none;
+  }
+
+  .app-shell-passenger .passenger-auth-actions {
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .app-shell-passenger .passenger-auth-note {
+    margin-top: 10px;
+  }
+
+  .app-shell-passenger .passenger-auth-card-copy {
+    font-size: 13px;
+  }
+
+  .app-shell-passenger .passenger-auth-actions :is(.passenger-primary-button, .passenger-secondary-button) {
+    min-height: 48px;
+  }
+
+  .app-shell-passenger .passenger-home-header {
+    padding-bottom: 44px;
+    border-radius: 0 0 28px 28px;
+  }
+
+  .app-shell-passenger .passenger-tracking-map {
+    flex-basis: 48%;
+    min-height: 230px;
+  }
+
+  .app-shell-passenger .passenger-tracking-status {
+    max-width: calc(100% - 130px);
+    padding: 9px 14px;
+  }
+
+  .app-shell-passenger .passenger-tracking-status > span {
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell-passenger *,
+  .app-shell-passenger *::before,
+  .app-shell-passenger *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

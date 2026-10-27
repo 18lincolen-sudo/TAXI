@@ -7,6 +7,8 @@ export const PASSENGER_ROUTES = {
   rateRide: '/rate-ride',
   rideDetails: '/ride/:orderId',
   privacyPolicy: '/privacy-policy',
+  about: '/about',
+  services: '/services',
   smartPreview: '/smart-preview',
   compare: '/compare',
   faq: '/faq',

@@ -599,7 +599,15 @@ export const CompleteRide: React.FC = () => {
                              <button
                                  onClick={getPrimaryActionHandler()}
                                  disabled={isSubmitting}
-                                 className="driver-action-cta flex min-h-[68px] items-center justify-center gap-2 rounded-xl bg-gold-500 px-3 text-center text-sm font-bold leading-tight text-midnight-950 transition hover:bg-gold-400 disabled:opacity-50 sm:min-h-[76px] sm:text-lg"
+                                 className={`driver-action-cta flex min-h-[68px] items-center justify-center gap-2 rounded-xl px-3 text-center text-sm font-bold leading-tight transition disabled:opacity-50 sm:min-h-[76px] sm:text-lg ${
+                                     orderStatus.toLowerCase() === 'paid'
+                                         ? 'driver-action-arrived'
+                                         : orderStatus.toLowerCase() === 'arrived'
+                                             ? 'driver-action-started'
+                                             : orderStatus.toLowerCase() === 'in_progress'
+                                                 ? 'driver-action-completed'
+                                                 : 'bg-gold-500 text-midnight-950 hover:bg-gold-400'
+                                 }`}
                              >
                                  {isSubmitting ? (
                                      <><Loader2 size={20} className="animate-spin" /> מעדכנים...</>

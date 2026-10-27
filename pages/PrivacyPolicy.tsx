@@ -1,171 +1,132 @@
-
 import React from 'react';
-import { Shield, CheckCircle, AlertTriangle, ArrowRight, X, FileText, Ban, Scale, ArrowLeft } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Database, MapPin, ShieldCheck, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+
+const informationGroups = [
+    {
+        icon: UserRound,
+        title: 'פרטי נוסע וחשבון',
+        details: 'שם, מספר טלפון, פרטי פרופיל וקוד אימות חד-פעמי בתהליך הכניסה. פרטי טלפון, פרופיל ואסימון התחברות נשמרים גם בדפדפן כדי לאפשר שימוש חוזר בפרטים.'
+    },
+    {
+        icon: MapPin,
+        title: 'פרטי נסיעה ומיקום',
+        details: 'כתובות איסוף ויעד, קואורדינטות שנבחרו או התקבלו ממיקום המכשיר, מועד הנסיעה, הערות, מספר נוסעים ומטען, מספר טיסה ואמצעי תשלום שנבחר.'
+    },
+    {
+        icon: Database,
+        title: 'מידע על השירות',
+        details: 'בקשות להצעת מחיר וליצירת הזמנה, מזהה וסטטוס הזמנה, היסטוריית נסיעות, ודירוג או משוב שנשלחו דרך הממשק.'
+    }
+];
 
 export const PrivacyPolicy: React.FC = () => {
     const navigate = useNavigate();
 
     return (
-        <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8 font-sans" dir="rtl">
-            <div className="max-w-4xl mx-auto bg-white rounded-[2.5rem] shadow-xl overflow-hidden border border-gray-100">
-
-                {/* Header */}
-                <div className="bg-slate-900 p-12 text-white text-center relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/20 rounded-full blur-3xl -mr-16 -mt-16"></div>
-                    <div className="absolute bottom-0 left-0 w-64 h-64 bg-yellow-400/10 rounded-full blur-3xl -ml-16 -mb-16"></div>
-
-                    <div className="relative z-10">
-                        <div className="w-20 h-20 bg-yellow-400 rounded-2xl flex items-center justify-center mx-auto mb-6 text-slate-900 shadow-lg transform rotate-3">
-                            <Scale size={40} />
+        <div className="passenger-public-page min-h-screen bg-slate-50 px-4 py-8 sm:px-6 sm:py-12" dir="rtl">
+            <div className="mx-auto max-w-4xl overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-xl shadow-slate-900/5">
+                <header className="relative overflow-hidden bg-slate-950 px-6 py-10 text-white sm:px-10 sm:py-14">
+                    <div className="absolute -left-16 -top-20 h-56 w-56 rounded-full bg-cyan-400/10 blur-3xl" />
+                    <div className="absolute -bottom-24 -right-10 h-64 w-64 rounded-full bg-amber-300/10 blur-3xl" />
+                    <div className="relative mx-auto max-w-2xl text-center">
+                        <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-cyan-200">
+                            <ShieldCheck size={32} aria-hidden="true" />
                         </div>
-                        <h1 className="text-3xl md:text-4xl font-black mb-3">תנאי שימוש ומדיניות פרטיות</h1>
-                        <p className="text-slate-400 text-sm md:text-base max-w-lg mx-auto">
-                            מסמך זה מהווה הסכם משפטי מחייב בין הנהג/המשתמש לבין חברת Taxi Express. אנא קרא בעיון.
+                        <span className="inline-flex items-center gap-2 rounded-full border border-amber-200/30 bg-amber-200/10 px-4 py-2 text-sm font-bold text-amber-100">
+                            <AlertTriangle size={16} aria-hidden="true" />
+                            טיוטה לעיון ולאישור משפטי
+                        </span>
+                        <h1 className="mt-5 text-3xl font-black tracking-tight sm:text-4xl">פרטיות נוסעים</h1>
+                        <p className="mt-4 text-base leading-7 text-slate-300 sm:text-lg">
+                            מידע ראשוני על הפרטים שהממשק מבקש לצורך הזמנה, התחברות ושימוש בשירות.
                         </p>
                     </div>
-                </div>
+                </header>
 
-                <div className="p-8 md:p-12 space-y-10 text-gray-700 leading-relaxed text-right">
-
-                    {/* Section 1: Introduction */}
-                    <section>
-                        <h2 className="text-xl font-bold text-slate-900 mb-4 flex items-center gap-3">
-                            <span className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-sm font-black">1</span>
-                            מבוא והסכמה לתנאים
+                <main className="space-y-8 px-5 py-7 text-right text-slate-700 sm:px-10 sm:py-10">
+                    <section role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-amber-950 sm:p-6">
+                        <h2 className="flex items-center gap-2 text-base font-extrabold sm:text-lg">
+                            <AlertTriangle size={20} aria-hidden="true" />
+                            חשוב: זו אינה מדיניות מאושרת
                         </h2>
-                        <div className="pr-11">
-                            <p className="mb-3">
-                                מערכת Taxi Express משמשת כפלטפורמה טכנולוגית לקישור בין נהגי מוניות מורשים לבין נוסעים. השימוש באפליקציה, באתר או בבוט הטלגרם מהווה הסכמה מלאה, בלתי מסויגת ובלתי הפיכה לכל התנאים המפורטים במסמך זה.
-                            </p>
-                            <p className="text-sm bg-blue-50 p-4 rounded-xl border border-blue-100 text-blue-800">
-                                <strong>שים לב:</strong> אם אינך מסכים לאחד או יותר מהתנאים, עליך לחדול מיד משימוש במערכת.
-                            </p>
-                        </div>
-                    </section>
-
-                    {/* Section 2: Commission & Payments */}
-                    <section>
-                        <h2 className="text-xl font-bold text-slate-900 mb-4 flex items-center gap-3">
-                            <span className="w-8 h-8 rounded-full bg-yellow-100 text-yellow-600 flex items-center justify-center text-sm font-black">2</span>
-                            מדיניות תשלומים ועמלות
-                        </h2>
-                        <div className="pr-11 space-y-4">
-                            <div className="bg-yellow-50 p-6 rounded-2xl border border-yellow-100 relative overflow-hidden">
-                                <div className="absolute top-0 left-0 w-2 h-full bg-yellow-400"></div>
-                                <h3 className="font-bold text-slate-900 mb-2 flex items-center gap-2">
-                                    <AlertTriangle size={18} className="text-yellow-600" />
-                                    חובת תשלום עמלה
-                                </h3>
-                                <p className="mb-3 font-medium text-slate-800">
-                                    נהג המקבל הזמנה דרך המערכת מתחייב לשלם "דמי תיווך" (להלן: "עמלה") עבור כל נסיעה שבוצעה.
-                                </p>
-                                <ul className="list-disc list-inside space-y-1 text-sm text-slate-700">
-                                    <li>גובה העמלה נקבע מראש ומוצג לנהג לפני או עם קבלת פרטי הנסיעה.</li>
-                                    <li>חובה להעביר את תשלום העמלה בתוך זמן סביר (עד 24 שעות) מסיום הנסיעה.</li>
-                                    <li>המערכת תומכת בתשלום באמצעות: Bit, Paybox, PayPal וכרטיסי אשראי.</li>
-                                </ul>
-                            </div>
-                        </div>
-                    </section>
-
-                    {/* Section 3: Refunds & Cancellations */}
-                    <section>
-                        <h2 className="text-xl font-bold text-slate-900 mb-4 flex items-center gap-3">
-                            <span className="w-8 h-8 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-sm font-black">3</span>
-                            מדיניות ביטולים והחזרים (Refund Policy)
-                        </h2>
-                        <div className="pr-11 space-y-4">
-                            <p>מדיניות ההחזרים של Taxi Express היא קפדנית וברורה למניעת ניצול לרעה:</p>
-
-                            <div className="grid md:grid-cols-2 gap-4">
-                                <div className="border border-slate-200 p-4 rounded-xl">
-                                    <div className="flex items-center gap-2 mb-2 text-red-600 font-bold text-sm">
-                                        <Ban size={16} /> אין החזר על נסיעה שבוצעה
-                                    </div>
-                                    <p className="text-xs text-slate-500">עמלה ששולמה עבור נסיעה שהושלמה בהצלחה (הנוסע הגיע ליעדו ושילם לנהג) אינה ניתנת להחזר בשום מקרה.</p>
-                                </div>
-
-                                <div className="border border-slate-200 p-4 rounded-xl">
-                                    <div className="flex items-center gap-2 mb-2 text-green-600 font-bold text-sm">
-                                        <CheckCircle size={16} /> ביטול מוצדק
-                                    </div>
-                                    <p className="text-xs text-slate-500">במקרה של "ביטול פרש" (נוסע לא הגיע / ביטל ברגע האחרון), הנהג זכאי לזיכוי העמלה בחשבונו לנסיעה הבאה, בכפוף להצגת הוכחות (צילום מסך שיחה/מיקום).</p>
-                                </div>
-                            </div>
-
-                            <p className="text-sm text-slate-500 italic mt-2">
-                                * כל בקשה להחזר כספי תיבחן לגופה תוך 7 ימי עסקים. החלטת הנהלת התחנה הינה סופית.
-                            </p>
-                        </div>
-                    </section>
-
-                    {/* Section 4: Privacy */}
-                    <section>
-                        <h2 className="text-xl font-bold text-slate-900 mb-4 flex items-center gap-3">
-                            <span className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-sm font-black">4</span>
-                            פרטיות ואבטחת מידע
-                        </h2>
-                        <div className="pr-11">
-                            <p className="mb-3">
-                                אנו מכבדים את פרטיותך ופועלים בהתאם לחוק הגנת הפרטיות. המידע הנאסף (שם, טלפון, מיקום GPS, היסטוריית נסיעות) משמש אך ורק לצורך תפעול השירות, שיפור השירות והתחשבנות כספית.
-                            </p>
-                            <p className="text-sm text-slate-600">
-                                המערכת אינה מעבירה את פרטיך לצד שלישי ללא הסכמתך, למעט במקרים של דרישה חוקית (צו בית משפט / משטרה).
-                            </p>
-                        </div>
-                    </section>
-
-                    {/* Section 5: Driver Responsibilities */}
-                    <section>
-                        <h2 className="text-xl font-bold text-slate-900 mb-4 flex items-center gap-3">
-                            <span className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-black">5</span>
-                            אחריות הנהג
-                        </h2>
-                        <div className="pr-11">
-                            <ul className="space-y-3 text-sm">
-                                <li className="flex items-start gap-2">
-                                    <CheckCircle size={16} className="text-green-500 mt-0.5 shrink-0" />
-                                    <span>הנהג מתחייב להחזיק בכל הרישיונות, הביטוחים וההיתרים הנדרשים כחוק להפעלת מונית.</span>
-                                </li>
-                                <li className="flex items-start gap-2">
-                                    <CheckCircle size={16} className="text-green-500 mt-0.5 shrink-0" />
-                                    <span>הנהג אחראי בלעדית לכל נזק, ישיר או עקיף, שייגרם לנוסע או לרכושו במהלך הנסיעה. לחברה אין יחסי עובד-מעביד עם הנהגים.</span>
-                                </li>
-                                <li className="flex items-start gap-2">
-                                    <CheckCircle size={16} className="text-green-500 mt-0.5 shrink-0" />
-                                    <span>התנהגות לא הולמת, הטרדה או גביית יתר יובילו להרחקה לצמיתות.</span>
-                                </li>
-                            </ul>
-                        </div>
-                    </section>
-
-                    <div className="h-px bg-slate-200 mt-8 mb-8"></div>
-
-                    <div className="bg-slate-50 p-6 rounded-2xl text-center">
-                        <p className="font-bold text-slate-800 mb-4">
-                            תאריך עדכון אחרון: 26/01/2026
+                        <p className="mt-2 text-sm leading-6 sm:text-base">
+                            הטקסט הוא טיוטה שנבנתה לפי המידע הגלוי בממשק בלבד. יש לאמת ולהשלים את הפרטים מול מפעיל השירות וייעוץ משפטי לפני פרסום או הסתמכות עליו.
                         </p>
-                        <p className="text-sm text-slate-500 mb-6">
-                            צוות Taxi Express עומד לרשותך בכל שאלה בבוט התמיכה בטלגרם.
+                    </section>
+
+                    <section aria-labelledby="privacy-data-title">
+                        <h2 id="privacy-data-title" className="text-xl font-black text-slate-950 sm:text-2xl">
+                            איזה מידע הממשק עשוי לעבד?
+                        </h2>
+                        <div className="mt-4 grid gap-4 md:grid-cols-3">
+                            {informationGroups.map(({ icon: Icon, title, details }) => (
+                                <article key={title} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                                    <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-50 text-cyan-800">
+                                        <Icon size={22} aria-hidden="true" />
+                                    </div>
+                                    <h3 className="font-extrabold text-slate-950">{title}</h3>
+                                    <p className="mt-2 text-sm leading-6 text-slate-600">{details}</p>
+                                </article>
+                            ))}
+                        </div>
+                    </section>
+
+                    <section className="rounded-2xl border border-slate-200 bg-slate-50 p-5 sm:p-6">
+                        <h2 className="text-xl font-black text-slate-950">לשם מה נדרש המידע?</h2>
+                        <ul className="mt-3 list-disc space-y-2 pr-5 text-sm leading-6 sm:text-base">
+                            <li>אימות מספר הטלפון וניהול פרטי פרופיל הנוסע.</li>
+                            <li>חישוב מחיר, שליחת בקשת נסיעה, תיאום ועדכון סטטוס ההזמנה.</li>
+                            <li>הצגת היסטוריית נסיעות וקבלת דירוג או משוב, כאשר נעשה בהם שימוש.</li>
+                        </ul>
+                    </section>
+
+                    <section>
+                        <h2 className="text-xl font-black text-slate-950">מיקום ושירותים חיצוניים</h2>
+                        <p className="mt-3 text-sm leading-6 sm:text-base">
+                            בטופס ההזמנה ניתן לבחור כתובות ולהשתמש בפעולת איתור המיקום הנוכחי. בעת בחירת כתובת נעשה שימוש בשירות Google Maps/Places כפי שמוטמע בממשק. יש לאמת אילו נתונים מועברים לספקי המפות, לשרת המערכת ולספקי הודעות או תשלומים, ולפרט זאת במדיניות המאושרת.
                         </p>
-                        <div className="flex justify-center flex-wrap gap-4">
+                    </section>
+
+                    <section>
+                        <h2 className="text-xl font-black text-slate-950">שמירה, גישה ובקשות בנושא מידע</h2>
+                        <p className="mt-3 text-sm leading-6 sm:text-base">
+                            פרטי טלפון, פרופיל ואסימון התחברות נשמרים בדפדפן של המכשיר. הממשק שולח בקשות הקשורות לחשבון ולהזמנות לשרת השירות; מהקוד של הממשק לבדו אי אפשר לקבוע את תקופת השמירה בשרת, הרשאות הגישה, אופן המחיקה או הליך הטיפול בבקשות נוסעים.
+                        </p>
+                    </section>
+
+                    <section className="rounded-2xl border border-slate-200 p-5 sm:p-6">
+                        <h2 className="text-xl font-black text-slate-950">להשלמה לפני פרסום</h2>
+                        <ul className="mt-3 list-disc space-y-2 pr-5 text-sm leading-6 sm:text-base">
+                            <li>שם מפעיל השירות ופרטי קשר לפניות בנושא פרטיות.</li>
+                            <li>תקופות שמירה ומחיקה, אופן הטיפול בבקשות נוסעים והגורמים המורשים לגשת למידע.</li>
+                            <li>רשימת ספקי השירות והמידע שמועבר אליהם, לרבות פרטי נסיעה המועברים לנהג שהוקצה.</li>
+                            <li>בדיקה משפטית של מטרות העיבוד, זכויות הנוסעים, נוסח ההסכמה והדין החל.</li>
+                        </ul>
+                    </section>
+
+                    <footer className="flex flex-col gap-4 border-t border-slate-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-sm font-semibold text-slate-500">טיוטה — מועד אישור יתווסף לאחר השלמת הבדיקה.</p>
+                        <div className="flex flex-wrap gap-3">
                             <button
+                                type="button"
                                 onClick={() => navigate(-1)}
-                                className="px-8 py-3 bg-white border border-slate-200 text-slate-700 rounded-xl font-bold flex items-center gap-2 hover:bg-slate-50 transition shadow-sm"
+                                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 font-bold text-slate-800 transition hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700"
                             >
-                                <ArrowLeft size={18} /> חזרה אחורה
+                                <ArrowRight size={18} aria-hidden="true" />
+                                חזרה
                             </button>
                             <button
-                                onClick={() => navigate('/register-driver')}
-                                className="px-8 py-3 bg-slate-900 text-white rounded-xl font-bold flex items-center gap-2 hover:bg-slate-800 transition shadow-lg"
+                                type="button"
+                                onClick={() => navigate('/')}
+                                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3 font-bold text-white transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-700"
                             >
-                                <CheckCircle size={18} /> אני מאשר ורוצה להירשם
+                                לדף הבית
+                                <ArrowLeft size={18} aria-hidden="true" />
                             </button>
                         </div>
-                    </div>
-
-                </div>
+                    </footer>
+                </main>
             </div>
         </div>
     );

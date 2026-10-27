@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import isEqual from 'lodash/isEqual';
+import { MapPin } from 'lucide-react';
 import { MapContainer, TileLayer, Marker, Popup, useMap, ZoomControl, Polyline, Tooltip } from 'react-leaflet';
 import * as L from 'leaflet';
 import MarkerClusterGroup from 'react-leaflet-markercluster';
@@ -128,6 +129,7 @@ interface LiveMapProps {
     showHeatmap?: boolean;
     globalMode?:  boolean;
     className?:   string;
+    showTileErrorFallback?: boolean;
     onSmartAssignClick?: (orderId: string) => void;
 }
 
@@ -338,8 +340,10 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
     orders, drivers, passengers,
     heatmapData, showHeatmap,
     globalMode, className,
+    showTileErrorFallback = false,
     onSmartAssignClick,
 }) => {
+    const [hasTileError, setHasTileError] = useState(false);
     const safeOrders = orders?.filter(order => order != null) ?? [];
     const safeDrivers = drivers?.filter(item => item != null) ?? [];
     const safePassengers = passengers?.filter(passenger => passenger != null) ?? [];
@@ -387,6 +391,14 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
     const center: L.LatLngExpression =
         (pickup && pickup.lat) ? [pickup.lat, pickup.lng] : [32.0853, 34.7818];
 
+    useEffect(() => {
+        setHasTileError(false);
+    }, [pickup?.lat, pickup?.lng, destination?.lat, destination?.lng]);
+
+    const handleTileError = () => {
+        if (showTileErrorFallback) setHasTileError(true);
+    };
+
     return (
         <div className={`w-full h-full rounded-2xl overflow-hidden shadow-[inset_0_2px_10px_rgba(0,0,0,0.04)] border border-slate-100 surface ${className ?? ''} relative z-0`}>
             <MapContainer
@@ -399,6 +411,7 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
                     url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
                     errorTileUrl="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    eventHandlers={{ tileerror: handleTileError }}
                 />
 
                 {/* Heatmap */}
@@ -510,6 +523,20 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
                     <LiveOverlay orders={safeOrders} drivers={safeDrivers} passengers={safePassengers} />
                 )}
             </MapContainer>
+
+            {showTileErrorFallback && hasTileError && (
+                <div role="status" className="passenger-map-fallback absolute inset-0 z-[500] flex items-center justify-center p-6 text-center">
+                    <div className="max-w-sm">
+                        <MapPin className="mx-auto mb-3 text-amber-700" size={30} aria-hidden="true" />
+                        <strong className="block text-lg font-black text-slate-950">המפה אינה זמינה כרגע</strong>
+                        <p className="mt-2 text-sm leading-relaxed text-slate-700">
+                            {pickup?.address && destination?.address
+                                ? `${pickup.address} ← ${destination.address}`
+                                : 'פרטי המסלול והסטטוס נשארים זמינים למטה.'}
+                        </p>
+                    </div>
+                </div>
+            )}
 
             <div className="absolute bottom-4 left-4 text-[9px] font-mono text-slate-500 surface px-3 py-1 rounded-full border border-slate-100 z-[1000] tracking-widest uppercase">
                 &copy; OpenStreetMap | CartoDB Dark

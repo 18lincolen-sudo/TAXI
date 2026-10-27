@@ -2,7 +2,7 @@ import React from 'react';
 import { SeoMeta } from '../components/SeoMeta';
 import { blogArticles } from '../data/blogArticles';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Clock, Calendar, User, ChevronLeft } from 'lucide-react';
+import { ArrowLeft, Clock, Calendar, User, ChevronLeft, CarFront } from 'lucide-react';
 
 export const Blog: React.FC = () => {
   const navigate = useNavigate();
@@ -59,10 +59,14 @@ export const Blog: React.FC = () => {
               className="group bg-white rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 border border-slate-100 flex flex-col"
             >
               <div className="relative h-48 overflow-hidden bg-slate-200">
+                <div className="absolute inset-0 flex items-center justify-center text-slate-400">
+                  <CarFront size={40} aria-hidden="true" />
+                </div>
                 <img 
                   src={article.imageUrl} 
                   alt={article.title} 
                   loading="lazy"
+                  onError={event => { event.currentTarget.style.visibility = 'hidden'; }}
                   className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
                 <div className="absolute top-4 right-4 bg-yellow-400 text-slate-900 text-xs font-bold px-3 py-1 rounded-full shadow-lg">

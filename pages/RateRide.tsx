@@ -30,30 +30,36 @@ export const RateRide: React.FC = () => {
         setStatus('loading');
         setErrorMsg('');
 
-        const res = await submitRating({
-            orderId: orderId!,
-            ratingToken,
-            rating,
-            comment
-        });
+        try {
+            const res = await submitRating({
+                orderId: orderId!,
+                ratingToken,
+                rating,
+                comment
+            });
 
-        if (res.ok) {
-            setStatus('success');
-        } else {
+            if (res.ok) {
+                setStatus('success');
+            } else {
+                setStatus('error');
+                setErrorMsg(res.error || 'שגיאה בשליחת הדירוג.');
+            }
+        } catch (submitError) {
+            console.error('[RateRide] Rating submission failed', submitError);
             setStatus('error');
-            setErrorMsg(res.error || 'שגיאה בשליחת הדירוג.');
+            setErrorMsg('לא ניתן לשלוח את הדירוג כרגע. אפשר לנסות שוב מאוחר יותר.');
         }
     };
 
     if (!orderId) {
         return (
-            <div className="min-h-screen bg-slate-50 flex items-center justify-center text-center p-6 font-sans" dir="rtl">
+            <div className="passenger-public-page min-h-screen bg-slate-50 flex items-center justify-center text-center p-6 font-sans" dir="rtl">
                 <div className="bg-white p-10 rounded-3xl shadow-lg border border-slate-100 max-w-sm w-full">
                     <div className="w-14 h-14 bg-red-100 rounded-2xl flex items-center justify-center mx-auto mb-5">
                         <AlertCircle className="text-red-500" size={28} />
                     </div>
                     <h2 className="text-xl font-black text-slate-800 mb-2">קישור שגוי</h2>
-                    <p className="text-slate-400 text-sm mb-8 font-medium">מזהה ההזמנה חסר. לא ניתן לדרג נסיעה ללא קישור תקין.</p>
+                    <p className="text-slate-600 text-sm mb-8 font-medium">מזהה ההזמנה חסר. לא ניתן לדרג נסיעה ללא קישור תקין.</p>
                     <Link to="/" className="btn-premium w-full block text-center py-4 rounded-2xl text-lg">
                         חזור לדף הבית
                     </Link>
@@ -64,7 +70,7 @@ export const RateRide: React.FC = () => {
 
     if (status === 'success') {
         return (
-            <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans" dir="rtl">
+            <div className="passenger-public-page min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans" dir="rtl">
                 <div className="max-w-sm w-full text-center">
                     <div className="w-32 h-32 bg-gradient-to-br from-amber-300 to-amber-500 rounded-full flex items-center justify-center mx-auto mb-8 shadow-2xl shadow-amber-200 ring-8 ring-amber-50">
                         <CheckCircle className="text-white drop-shadow-lg" size={52} strokeWidth={2.5} />
@@ -87,7 +93,7 @@ export const RateRide: React.FC = () => {
     const displayRating = hoverRating || rating;
 
     return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans" dir="rtl">
+        <div className="passenger-public-page min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans" dir="rtl">
             <div className="max-w-md w-full">
                 {/* Header */}
                 <div className="text-center mb-8">
@@ -95,13 +101,13 @@ export const RateRide: React.FC = () => {
                         <Star size={36} className="text-white drop-shadow" fill="white" strokeWidth={0} />
                     </div>
                     <h1 className="text-3xl font-black text-slate-900 tracking-tight mb-1">דרג את הנסיעה</h1>
-                    <p className="text-slate-400 font-medium text-sm">הזמנה <span className="font-mono font-black text-slate-600">#{orderId}</span></p>
+                    <p className="text-slate-600 font-medium text-sm">הזמנה <span className="font-mono font-black text-slate-600">#{orderId}</span></p>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-6">
                     {/* Star Rating Card */}
                     <div className="bg-white rounded-3xl p-8 shadow-sm border border-slate-100 text-center">
-                        <p className="text-sm font-black text-slate-400 uppercase tracking-widest mb-6">איך הייתה הנסיעה?</p>
+                        <p className="text-sm font-black text-slate-600 uppercase tracking-widest mb-6">איך הייתה הנסיעה?</p>
                         <div
                             className="flex justify-center gap-3 mb-5"
                             onMouseLeave={() => setHoverRating(0)}
@@ -112,6 +118,8 @@ export const RateRide: React.FC = () => {
                                     type="button"
                                     onMouseEnter={() => setHoverRating(star)}
                                     onClick={() => setRating(star)}
+                                    aria-label={`דירוג ${star} מתוך 5`}
+                                    aria-pressed={rating === star}
                                     className="transition-all duration-150 hover:scale-125 active:scale-95"
                                 >
                                     <Star
@@ -127,7 +135,7 @@ export const RateRide: React.FC = () => {
                             ))}
                         </div>
                         {displayRating > 0 && (
-                            <p className="text-amber-500 font-black text-lg animate-in fade-in duration-200">
+                            <p className="text-amber-700 font-black text-lg animate-in fade-in duration-200">
                                 {ratingLabels[displayRating]}
                             </p>
                         )}
@@ -135,15 +143,16 @@ export const RateRide: React.FC = () => {
 
                     {/* Comment Card */}
                     <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
-                        <label className="flex items-center gap-2 text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">
+                        <label htmlFor="ride-rating-comment" className="flex items-center gap-2 text-[10px] font-black text-slate-700 uppercase tracking-widest mb-3">
                             <MessageSquare size={12} />
                             הערות נוספות (אופציונלי)
                         </label>
                         <textarea
+                            id="ride-rating-comment"
                             value={comment}
                             onChange={e => setComment(e.target.value)}
                             placeholder="ספר לנו עוד על החוויה שלך..."
-                            className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl h-28 focus:ring-4 focus:ring-amber-400/20 outline-none transition font-medium text-sm text-slate-700 resize-none placeholder:text-slate-300"
+                            className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl h-28 focus:ring-4 focus:ring-amber-400/20 outline-none transition font-medium text-sm text-slate-700 resize-none placeholder:text-slate-500"
                         />
                     </div>
 
@@ -159,7 +168,7 @@ export const RateRide: React.FC = () => {
                         disabled={status === 'loading' || rating === 0}
                         className={`w-full py-5 rounded-2xl font-black text-lg flex items-center justify-center gap-3 transition-all duration-300 ${rating > 0
                                 ? 'bg-gradient-to-br from-amber-400 to-amber-500 text-slate-900 shadow-xl shadow-amber-200 hover:shadow-amber-300 hover:-translate-y-0.5 active:scale-95'
-                                : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                                : 'bg-slate-100 text-slate-600 cursor-not-allowed'
                             } disabled:opacity-60`}
                     >
                         {status === 'loading'
@@ -168,7 +177,7 @@ export const RateRide: React.FC = () => {
                         }
                     </button>
 
-                    <Link to="/" className="block text-center py-3 text-sm font-bold text-slate-400 hover:text-slate-600 transition-colors">
+                    <Link to="/" className="block text-center py-3 text-sm font-bold text-slate-600 hover:text-slate-700 transition-colors">
                         דלג בינתיים
                     </Link>
                 </form>

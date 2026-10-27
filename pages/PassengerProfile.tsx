@@ -32,8 +32,9 @@ export const PassengerProfile: React.FC = () => {
     const [editName, setEditName] = useState('');
     const [editEmail, setEditEmail] = useState('');
     const [error, setError] = useState('');
+    const passengerPhone = localStorage.getItem('taxi_passenger_phone') || passenger?.phone || '';
 
-    const handleGoogleCallback = async (response: any) => {
+    const handleGoogleCallback = useCallback(async (response: any) => {
         setIsLoading(true);
         setError('');
         try {
@@ -67,7 +68,7 @@ export const PassengerProfile: React.FC = () => {
         } finally {
             setIsLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         const stored = localStorage.getItem('taxi_passenger_profile');
@@ -103,44 +104,84 @@ export const PassengerProfile: React.FC = () => {
             }, 500);
             return () => clearInterval(interval);
         }
-
-        const loadHistory = async () => {
-            setIsLoading(true);
-            const phone = localStorage.getItem('taxi_passenger_phone');
-            const token = localStorage.getItem('taxi_passenger_token') || '';
-            if (phone && token) {
-                const res = await sendToBackend<{ items: Order[]; completedRides: number; totalSpent: number }>(
-                    'getPassengerHistory', { phone, page: 1, limit: 50 }, { token }
-                );
-                if (res.ok && res.data) {
-                    setRides(res.data.items || []);
-                    setRideStats({
-                        completedRides: Number(res.data.completedRides || 0),
-                        totalSpent: Number(res.data.totalSpent || 0)
-                    });
-                }
-            }
-            const notifStr = localStorage.getItem('taxi_passenger_notifications');
-            if (notifStr) {
-                try { setNotifications(JSON.parse(notifStr)); } catch { }
-            }
-            setIsLoading(false);
-        };
-
-        loadHistory();
-    }, [passenger?.phone]);
+    }, [handleGoogleCallback]);
 
     useEffect(() => {
-        const phone = localStorage.getItem('taxi_passenger_phone');
+        let cancelled = false;
+        const loadHistory = async () => {
+            setIsLoading(true);
+            const token = localStorage.getItem('taxi_passenger_token') || '';
+            try {
+                if (passengerPhone && token) {
+                    const res = await sendToBackend<{ items: Order[]; completedRides: number; totalSpent: number }>(
+                        'getPassengerHistory', { phone: passengerPhone, page: 1, limit: 50 }, { token }
+                    );
+                    if (!cancelled && res.ok && res.data) {
+                        setRides(res.data.items || []);
+                        setRideStats({
+                            completedRides: Number(res.data.completedRides || 0),
+                            totalSpent: Number(res.data.totalSpent || 0)
+                        });
+                    }
+                }
+                const notifStr = localStorage.getItem('taxi_passenger_notifications');
+                if (notifStr) {
+                    try {
+                        const parsedNotifications = JSON.parse(notifStr);
+                        if (!cancelled && Array.isArray(parsedNotifications)) setNotifications(parsedNotifications);
+                    } catch (parseError) {
+                        console.warn('[PassengerProfile] Notifications could not be loaded from local storage.', parseError);
+                    }
+                }
+            } catch (loadError) {
+                console.error('[PassengerProfile] Ride history load failed', loadError);
+                if (!cancelled) setError('לא ניתן לטעון את היסטוריית הנסיעות כרגע.');
+            } finally {
+                if (!cancelled) setIsLoading(false);
+            }
+        };
+
+        void loadHistory();
+        return () => { cancelled = true; };
+    }, [passengerPhone]);
+
+    useEffect(() => {
         const token = localStorage.getItem('taxi_passenger_token');
-        if (!phone || !token) return;
-        sendToBackend<PassengerData>('getPassengerProfile', { phone }, { token }).then(res => {
+        if (!passengerPhone || !token) return;
+        let cancelled = false;
+        sendToBackend<PassengerData>('getPassengerProfile', { phone: passengerPhone }, { token }).then(res => {
             if (!res.ok || !res.data) return;
-            setPassenger(res.data);
-            setEditName(res.data.name || '');
-            setEditEmail(res.data.email || '');
+            const nextPassenger: PassengerData = {
+                name: res.data.name || '',
+                phone: res.data.phone || passengerPhone,
+                email: res.data.email || '',
+                totalRides: Number(res.data.totalRides || 0),
+                memberSince: res.data.memberSince || ''
+            };
+            if (cancelled) return;
+            let profileUnchanged = false;
+            const storedProfile = localStorage.getItem('taxi_passenger_profile');
+            if (storedProfile) {
+                try {
+                    const currentProfile = JSON.parse(storedProfile) as PassengerData;
+                    profileUnchanged = currentProfile.name === nextPassenger.name
+                        && currentProfile.phone === nextPassenger.phone
+                        && currentProfile.email === nextPassenger.email
+                        && currentProfile.totalRides === nextPassenger.totalRides
+                        && currentProfile.memberSince === nextPassenger.memberSince;
+                } catch (parseError) {
+                    console.warn('[PassengerProfile] Stored profile could not be compared.', parseError);
+                }
+            }
+            if (!profileUnchanged) {
+                setPassenger(nextPassenger);
+                localStorage.setItem('taxi_passenger_profile', JSON.stringify(nextPassenger));
+            }
+            setEditName(nextPassenger.name);
+            setEditEmail(nextPassenger.email || '');
         }).catch(err => console.error('[PassengerProfile] Profile load failed', err));
-    }, [passenger?.phone]);
+        return () => { cancelled = true; };
+    }, [passengerPhone]);
 
     const handleSaveProfile = useCallback(async () => {
         const phone = localStorage.getItem('taxi_passenger_phone') || '';
@@ -186,7 +227,7 @@ export const PassengerProfile: React.FC = () => {
     ];
 
     return (
-        <div className="min-h-screen bg-slate-50 font-sans" dir="rtl">
+        <div className="passenger-profile min-h-screen bg-slate-50 font-sans" dir="rtl">
             {/* Premium Header */}
             <div className="sticky top-0 z-40 bg-white/90 backdrop-blur-2xl border-b border-slate-100/80 shadow-sm">
                 <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
@@ -212,7 +253,7 @@ export const PassengerProfile: React.FC = () => {
                     <div className="relative inline-flex flex-col items-center">
                         <div className="w-28 h-28 rounded-[2rem] bg-gradient-to-br from-amber-300 to-amber-500 flex items-center justify-center mx-auto mb-4 shadow-2xl shadow-amber-200 overflow-hidden ring-4 ring-white">
                             {passenger?.email ? (
-                                <img src={`https://ui-avatars.com/api/?name=${encodeURIComponent(passenger.name)}&background=F59E0B&color=fff&size=128&bold=true`} alt={passenger.name} className="w-full h-full object-cover" />
+                                <span aria-hidden="true">{passenger.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('')}</span>
                             ) : (
                                 <User size={44} className="text-white" strokeWidth={2.5} />
                             )}
@@ -249,8 +290,8 @@ export const PassengerProfile: React.FC = () => {
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id)}
                             className={`flex-1 flex flex-col items-center gap-1.5 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all duration-300 ${activeTab === tab.id
-                                ? 'bg-white text-amber-600 shadow-md scale-105'
-                                : 'text-slate-400 hover:text-slate-600'
+                                ? 'bg-white text-amber-700 shadow-md scale-105'
+                                : 'text-slate-600 hover:text-slate-700'
                                 }`}
                         >
                             <tab.icon size={17} />
@@ -266,7 +307,7 @@ export const PassengerProfile: React.FC = () => {
                                 <Loader2 className="animate-spin text-amber-500" size={32} />
                             </div>
                         </div>
-                        <p className="text-sm font-bold text-slate-400">טוען נתונים...</p>
+                        <p className="text-sm font-bold text-slate-600">טוען נתונים...</p>
                     </div>
                 ) : (
                     <>
@@ -300,16 +341,16 @@ export const PassengerProfile: React.FC = () => {
                                     <div className="flex items-center justify-between mb-4 px-1">
                                         <h3 className="font-black text-slate-900 text-base">נסיעות אחרונות</h3>
                                         {rides.length > 0 && (
-                                            <button onClick={() => setActiveTab('history')} className="text-xs font-black text-amber-600 hover:underline">
+                                            <button onClick={() => setActiveTab('history')} className="text-xs font-black text-amber-700 hover:underline">
                                                 הכל ({rides.length})
                                             </button>
                                         )}
                                     </div>
                                     {rides.length === 0 ? (
                                         <div className="p-10 rounded-3xl border-2 border-dashed border-slate-200 text-center">
-                                            <Car size={36} className="mx-auto mb-3 text-slate-300" />
-                                            <p className="text-sm text-slate-400 font-bold">אין נסיעות עדיין</p>
-                                            <Link to={PASSENGER_ROUTES.order} className="text-amber-500 text-sm font-black mt-3 inline-block hover:underline">
+                                            <Car size={36} className="mx-auto mb-3 text-slate-500" />
+                                            <p className="text-sm text-slate-600 font-bold">אין נסיעות עדיין</p>
+                                            <Link to={PASSENGER_ROUTES.order} className="text-amber-700 text-sm font-black mt-3 inline-block hover:underline">
                                                 הזמן את הנסיעה הראשונה שלך ←
                                             </Link>
                                         </div>
@@ -322,7 +363,7 @@ export const PassengerProfile: React.FC = () => {
                                                     className="block p-5 rounded-2xl bg-white border border-slate-100 hover:border-amber-200 hover:shadow-lg transition-all group"
                                                 >
                                                     <div className="flex items-center justify-between mb-3">
-                                                        <span className="text-[10px] font-mono text-slate-400 bg-slate-50 px-2 py-0.5 rounded-lg">#{ride.orderId}</span>
+                                                        <span className="text-[10px] font-mono text-slate-600 bg-slate-50 px-2 py-0.5 rounded-lg">#{ride.orderId}</span>
                                                         {getStatusBadge(ride.status)}
                                                     </div>
                                                     <div className="flex items-start gap-3">
@@ -332,8 +373,8 @@ export const PassengerProfile: React.FC = () => {
                                                             <div className="w-2.5 h-2.5 rounded-full bg-blue-400" />
                                                         </div>
                                                         <div className="flex-1 min-w-0">
-                                                            <p className="text-sm font-bold text-slate-800 truncate group-hover:text-amber-600 transition-colors">{ride.pickupAddress}</p>
-                                                            <p className="text-xs text-slate-400 truncate mt-2">{ride.destinationAddress}</p>
+                                                            <p className="text-sm font-bold text-slate-800 truncate group-hover:text-amber-700 transition-colors">{ride.pickupAddress}</p>
+                                                            <p className="text-xs text-slate-600 truncate mt-2">{ride.destinationAddress}</p>
                                                         </div>
                                                         <p className="font-black text-lg text-slate-900 shrink-0">₪{ride.price}</p>
                                                     </div>
@@ -356,8 +397,8 @@ export const PassengerProfile: React.FC = () => {
                                 </h3>
                                 {rides.length === 0 ? (
                                     <div className="p-14 rounded-3xl border-2 border-dashed border-slate-200 text-center">
-                                        <History size={40} className="mx-auto mb-4 text-slate-300" />
-                                        <p className="font-bold text-slate-400">אין היסטוריית נסיעות</p>
+                                        <History size={40} className="mx-auto mb-4 text-slate-500" />
+                                        <p className="font-bold text-slate-600">אין היסטוריית נסיעות</p>
                                     </div>
                                 ) : (
                                     rides.map((ride, i) => (
@@ -368,10 +409,10 @@ export const PassengerProfile: React.FC = () => {
                                         >
                                             <div className="flex items-center justify-between mb-3">
                                                 <div className="flex items-center gap-2">
-                                                    <span className="text-[10px] font-mono text-slate-400 bg-slate-50 px-2 py-0.5 rounded-lg">#{ride.orderId}</span>
+                                                    <span className="text-[10px] font-mono text-slate-600 bg-slate-50 px-2 py-0.5 rounded-lg">#{ride.orderId}</span>
                                                     {getStatusBadge(ride.status)}
                                                 </div>
-                                                <span className="text-[10px] text-slate-400 font-bold">{ride.pickupDatetime?.split('T')[0] || ''}</span>
+                                                <span className="text-[10px] text-slate-600 font-bold">{ride.pickupDatetime?.split('T')[0] || ''}</span>
                                             </div>
                                             <div className="flex items-start gap-3">
                                                 <div className="flex flex-col items-center gap-1 mt-1.5 shrink-0">
@@ -381,14 +422,14 @@ export const PassengerProfile: React.FC = () => {
                                                 </div>
                                                 <div className="flex-1 min-w-0">
                                                     <p className="text-sm font-bold text-slate-800 truncate">{ride.pickupAddress}</p>
-                                                    <p className="text-xs text-slate-400 truncate mt-1.5">{ride.destinationAddress}</p>
+                                                    <p className="text-xs text-slate-600 truncate mt-1.5">{ride.destinationAddress}</p>
                                                 </div>
                                                 <p className="font-black text-lg text-slate-900 shrink-0">₪{ride.price}</p>
                                             </div>
                                             {ride.driverName && (
                                                 <div className="mt-3 pt-3 border-t border-slate-50 flex items-center gap-2">
-                                                    <Car size={13} className="text-slate-400" />
-                                                    <span className="text-xs font-bold text-slate-400">נהג: {ride.driverName}</span>
+                                                    <Car size={13} className="text-slate-600" />
+                                                    <span className="text-xs font-bold text-slate-600">נהג: {ride.driverName}</span>
                                                 </div>
                                             )}
                                         </Link>
@@ -408,9 +449,9 @@ export const PassengerProfile: React.FC = () => {
                                 </h3>
                                 {notifications.length === 0 ? (
                                     <div className="p-14 rounded-3xl border-2 border-dashed border-slate-200 text-center">
-                                        <Bell size={40} className="mx-auto mb-4 text-slate-300" />
-                                        <p className="font-bold text-slate-400">אין התראות חדשות</p>
-                                        <p className="text-xs text-slate-300 mt-2">כל עדכוני הנסיעות יופיעו כאן</p>
+                                        <Bell size={40} className="mx-auto mb-4 text-slate-500" />
+                                        <p className="font-bold text-slate-600">אין התראות חדשות</p>
+                                        <p className="text-xs text-slate-500 mt-2">כל עדכוני הנסיעות יופיעו כאן</p>
                                     </div>
                                 ) : (
                                     notifications.map((notif, i) => (
@@ -423,8 +464,8 @@ export const PassengerProfile: React.FC = () => {
                                             </div>
                                             <div className="flex-1 min-w-0">
                                                 <p className="text-sm font-bold text-slate-800">{notif.title}</p>
-                                                <p className="text-xs text-slate-400 mt-1">{notif.message}</p>
-                                                <p className="text-[10px] text-slate-300 mt-2">{notif.time}</p>
+                                                <p className="text-xs text-slate-600 mt-1">{notif.message}</p>
+                                                <p className="text-[10px] text-slate-500 mt-2">{notif.time}</p>
                                             </div>
                                         </div>
                                     ))
@@ -447,14 +488,14 @@ export const PassengerProfile: React.FC = () => {
                                     <div className="p-5 border-b border-slate-50 flex items-center justify-between">
                                         <h4 className="font-black text-sm text-slate-800">פרטים אישיים</h4>
                                         {!editMode && (
-                                            <button onClick={() => setEditMode(true)} className="flex items-center gap-1.5 text-xs font-black text-amber-600 bg-amber-50 px-3 py-1.5 rounded-xl hover:bg-amber-100 transition-colors">
+                                            <button onClick={() => setEditMode(true)} className="flex items-center gap-1.5 text-xs font-black text-amber-700 bg-amber-50 px-3 py-1.5 rounded-xl hover:bg-amber-100 transition-colors">
                                                 <Edit3 size={12} /> ערוך
                                             </button>
                                         )}
                                     </div>
                                     <div className="p-5 space-y-4">
                                         <div>
-                                            <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest">שם מלא</label>
+                                            <label className="block text-[10px] font-black text-slate-600 mb-2 uppercase tracking-widest">שם מלא</label>
                                             <input
                                                 value={editName}
                                                 onChange={e => setEditName(e.target.value)}
@@ -463,7 +504,7 @@ export const PassengerProfile: React.FC = () => {
                                             />
                                         </div>
                                         <div>
-                                            <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest">אימייל</label>
+                                            <label className="block text-[10px] font-black text-slate-600 mb-2 uppercase tracking-widest">אימייל</label>
                                             <input
                                                 value={editEmail}
                                                 onChange={e => setEditEmail(e.target.value)}
@@ -508,9 +549,8 @@ export const PassengerProfile: React.FC = () => {
                                 {/* Company info */}
                                 <div className="bg-white p-6 rounded-3xl border border-slate-100 space-y-4 shadow-sm">
                                     <h4 className="font-black text-slate-900">אודות החברה</h4>
-                                    <p className="text-sm leading-relaxed text-slate-500">
-                                        מערכת הזמנת מוניות מתקדמת המציעה חוויית נסיעה ברמה הגבוהה ביותר,
-                                        עם שקיפות מלאה במחירים ושירות 24/7.
+                                    <p className="text-sm leading-relaxed text-slate-700">
+                                        TAXIPRO מרכזת את פרטי הזמנת הנסיעה, המידע על המסלול והעדכונים הזמינים בחשבון הנוסע.
                                     </p>
                                     <div className="space-y-3 pt-1">
                                         <div className="flex items-center gap-3 py-2">
@@ -519,23 +559,21 @@ export const PassengerProfile: React.FC = () => {
                                             </div>
                                             <span className="text-sm font-bold text-slate-700">מוקד שירות: *1515</span>
                                         </div>
-                                        <div className="flex items-center gap-3 py-2 border-t border-slate-50">
-                                            <div className="w-8 h-8 bg-blue-100 text-blue-600 rounded-xl flex items-center justify-center shrink-0">
-                                                <MapPin size={14} />
-                                            </div>
-                                            <span className="text-sm font-bold text-slate-700">ישראל, 24/7</span>
-                                        </div>
                                     </div>
                                 </div>
 
                                 {/* Links */}
                                 <div className="grid grid-cols-2 gap-3">
+                                    <Link to={PASSENGER_ROUTES.about} className="p-5 rounded-2xl bg-white border border-slate-100 text-center text-sm font-bold text-slate-700 hover:border-amber-300 hover:shadow-md transition-all">
+                                        <Info size={22} className="mx-auto mb-2 text-slate-700" />
+                                        אודות TAXIPRO
+                                    </Link>
                                     <Link to="/privacy-policy" className="p-5 rounded-2xl bg-white border border-slate-100 text-center text-sm font-bold text-slate-600 hover:border-amber-200 hover:shadow-md transition-all">
-                                        <Shield size={22} className="mx-auto mb-2 text-slate-400" />
+                                        <Shield size={22} className="mx-auto mb-2 text-slate-600" />
                                         מדיניות פרטיות
                                     </Link>
-                                    <Link to="/services" className="p-5 rounded-2xl bg-white border border-slate-100 text-center text-sm font-bold text-slate-600 hover:border-amber-200 hover:shadow-md transition-all">
-                                        <Star size={22} className="mx-auto mb-2 text-slate-400" />
+                                    <Link to={PASSENGER_ROUTES.services} className="p-5 rounded-2xl bg-white border border-slate-100 text-center text-sm font-bold text-slate-700 hover:border-amber-300 hover:shadow-md transition-all">
+                                        <Star size={22} className="mx-auto mb-2 text-slate-600" />
                                         השירותים שלנו
                                     </Link>
                                 </div>
@@ -548,19 +586,19 @@ export const PassengerProfile: React.FC = () => {
             {/* Bottom Navigation Bar */}
             <div className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-2xl border-t border-slate-100 pb-safe shadow-[0_-10px_30px_rgba(0,0,0,0.06)]">
                 <div className="max-w-4xl mx-auto flex flex-wrap justify-around gap-2 py-2 px-2">
-                    <Link to="/" className="flex flex-col items-center gap-1 py-2 px-4 text-slate-400 hover:text-amber-500 transition-colors">
+                    <Link to="/" className="flex flex-col items-center gap-1 py-2 px-4 text-slate-600 hover:text-amber-700 transition-colors">
                         <Car size={22} />
                         <span className="text-[9px] font-black uppercase tracking-widest">ראשי</span>
                     </Link>
-                    <Link to={PASSENGER_ROUTES.orderLegacy} className="flex flex-col items-center gap-1 py-2 px-4 text-slate-400 hover:text-amber-500 transition-colors">
+                    <Link to={PASSENGER_ROUTES.orderLegacy} className="flex flex-col items-center gap-1 py-2 px-4 text-slate-600 hover:text-amber-700 transition-colors">
                         <MapPin size={22} />
                         <span className="text-[9px] font-black uppercase tracking-widest">הזמנה</span>
                     </Link>
-                    <button onClick={() => setActiveTab('history')} className={`flex flex-col items-center gap-1 py-2 px-4 transition-colors ${activeTab === 'history' ? 'text-amber-500' : 'text-slate-400 hover:text-amber-500'}`}>
+                    <button onClick={() => setActiveTab('history')} className={`flex flex-col items-center gap-1 py-2 px-4 transition-colors ${activeTab === 'history' ? 'text-amber-700' : 'text-slate-600 hover:text-amber-700'}`}>
                         <History size={22} />
                         <span className="text-[9px] font-black uppercase tracking-widest">היסטוריה</span>
                     </button>
-                    <button onClick={() => setActiveTab('overview')} className={`flex flex-col items-center gap-1 py-2 px-4 transition-colors ${activeTab === 'overview' ? 'text-amber-500' : 'text-slate-400 hover:text-amber-500'}`}>
+                    <button onClick={() => setActiveTab('overview')} className={`flex flex-col items-center gap-1 py-2 px-4 transition-colors ${activeTab === 'overview' ? 'text-amber-700' : 'text-slate-600 hover:text-amber-700'}`}>
                         <User size={22} />
                         <span className="text-[9px] font-black uppercase tracking-widest">פרופיל</span>
                     </button>

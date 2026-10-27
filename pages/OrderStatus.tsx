@@ -46,7 +46,7 @@ const RideTimeline = ({ status }: { status: string }) => {
                 return (
                     <div key={step.id} className="relative z-10 flex flex-col items-center">
                         <div className={`w-3.5 h-3.5 rounded-full border-[3px] transition-all duration-700 ${stateClass}`} />
-                        <span className={`absolute -bottom-6 text-[10px] font-black whitespace-normal break-words text-center max-w-[5rem] transition-colors duration-500 tracking-tight ${isActive && status !== 'cancelled' ? 'text-success' : isCompleted ? 'text-slate-600' : 'text-slate-300'}`}>
+                        <span className={`absolute -bottom-6 text-[10px] font-black whitespace-normal break-words text-center max-w-[5rem] transition-colors duration-500 tracking-tight ${isActive && status !== 'cancelled' ? 'text-success' : isCompleted ? 'text-slate-600' : 'text-slate-600'}`}>
                             {status === 'cancelled' && isActive ? 'בוטל' : step.label}
                         </span>
                     </div>
@@ -187,9 +187,10 @@ export const OrderStatus: React.FC = () => {
 
     const st = data ? getStatusDisplay(data.status) : null;
     const isArrived = data?.status === 'arrived';
+    const driverRating = Number(data?.driver?.averageRating);
 
     return (
-        <div className="bg-customer h-screen flex flex-col overflow-hidden font-sans" dir="rtl">
+        <div className="passenger-tracking-screen bg-customer h-screen flex flex-col overflow-hidden font-sans" dir="rtl">
             {/* Header / Search (only if no data) */}
             {!data && (
                 <div className="flex-1 flex flex-col items-center justify-center p-6">
@@ -228,8 +229,8 @@ export const OrderStatus: React.FC = () => {
             {data && (
                 <>
                     {/* Top Section: Map */}
-                    <div className="relative h-[55%] bg-slate-200">
-                        <LiveMap {...mapProps} className="h-full w-full" />
+                    <div className="passenger-tracking-map relative h-[55%] bg-slate-200">
+                        <LiveMap {...mapProps} className="h-full w-full" showTileErrorFallback />
 
                         {/* Floating Status Badge */}
                         <motion.div
@@ -242,14 +243,14 @@ export const OrderStatus: React.FC = () => {
                             transition={{
                                 scale: isArrived ? { repeat: Infinity, duration: 2 } : { duration: 0.5 }
                             }}
-                            className={`absolute top-6 left-1/2 -translate-x-1/2 z-[500] flex items-center gap-3 px-6 py-3 rounded-full shadow-2xl ${st?.color} transition-all duration-500 ${isArrived ? 'ring-4 ring-orange-200/50' : ''}`}
+                            className={`passenger-tracking-status absolute top-16 left-1/2 -translate-x-1/2 z-[500] flex items-center gap-3 px-5 py-2.5 rounded-full shadow-2xl ${st?.color} transition-all duration-500 ${isArrived ? 'ring-4 ring-orange-200/50' : ''}`}
                         >
                             {st && <st.icon className={`w-5 h-5 ${st.animate ? 'animate-spin' : ''} ${st.pulse ? 'animate-pulse' : ''}`} />}
                             <span className="font-black text-lg tracking-wide">{st?.text}</span>
                         </motion.div>
 
                         {/* Order ID Badge */}
-                        <div className="absolute top-6 right-6 z-[500] glass-premium px-4 py-1.5 rounded-full text-xs font-black text-slate-600">
+                        <div className="absolute top-4 right-16 z-[500] bg-white/95 border border-slate-200 px-3 py-2 rounded-full text-xs font-black text-slate-950 shadow-md">
                             #{data.orderId}
                         </div>
 
@@ -263,7 +264,7 @@ export const OrderStatus: React.FC = () => {
                         initial={{ y: 100, opacity: 0 }}
                         animate={{ y: 0, opacity: 1 }}
                         transition={{ type: "spring", damping: 20, stiffness: 100 }}
-                        className="flex-1 bg-white border-t border-x border-slate-200 shadow-2xl rounded-t-2xl -mt-6 relative z-10 flex flex-col"
+                        className="passenger-tracking-details flex-1 bg-white border-t border-x border-slate-200 shadow-2xl rounded-t-2xl -mt-6 relative z-10 flex flex-col"
                     >
                         <div className="w-12 h-1.5 bg-slate-200/50 rounded-full mx-auto mt-4 mb-2"></div>
 
@@ -284,14 +285,16 @@ export const OrderStatus: React.FC = () => {
                                         <p className="text-sm text-slate-500 font-bold">
                                             {data.driver.carModel} • {data.driver.plateNumber}
                                         </p>
-                                        <div className="flex items-center gap-1 mt-1.5">
+                                        {Number.isFinite(driverRating) && driverRating > 0 && (
+                                        <div className="flex items-center gap-1 mt-1.5" aria-label={`דירוג הנהג ${driverRating.toFixed(1)} מתוך 5`}>
                                             <div className="flex gap-0.5">
                                                 {[1, 2, 3, 4, 5].map(i => (
-                                                    <span key={i} className={`${i <= Math.round(data.driver.averageRating || 5) ? 'text-accent' : 'text-slate-300'} text-[10px]`}>★</span>
+                                                        <span key={i} className={`${i <= Math.round(driverRating) ? 'text-accent' : 'text-slate-400'} text-[10px]`}>★</span>
                                                 ))}
                                             </div>
-                                            <span className="text-slate-400 text-[10px] font-black">({(data.driver.averageRating || 5).toFixed(1)})</span>
+                                                <span className="text-slate-700 text-[10px] font-black">({driverRating.toFixed(1)})</span>
                                         </div>
+                                        )}
                                     </div>
                                     {data.driver.phone && (
                                         <a href={`tel:${data.driver.phone}`} aria-label="התקשר לנהג" className="w-12 h-12 bg-success hover:bg-success/90 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-success/20 transition-all active:scale-95">
@@ -318,7 +321,7 @@ export const OrderStatus: React.FC = () => {
                                 <div className="flex gap-4 relative">
                                     <div className="w-4 h-4 rounded-full bg-success border-[3px] border-white ring-4 ring-success/10 mt-1 relative z-10 shadow-sm shrink-0"></div>
                                     <div>
-                                        <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest mb-0.5">איסוף</p>
+                                        <p className="text-[10px] text-slate-600 font-black uppercase tracking-widest mb-0.5">איסוף</p>
                                         <p className="font-black text-slate-800 text-lg leading-tight">{data.pickupAddress}</p>
                                         <p className="text-slate-500 text-xs font-bold mt-0.5">{data.pickupDatetime}</p>
                                     </div>
@@ -327,7 +330,7 @@ export const OrderStatus: React.FC = () => {
                                 <div className="flex gap-4 relative">
                                     <div className="w-4 h-4 rounded-full bg-danger border-[3px] border-white ring-4 ring-danger/10 mt-1 relative z-10 shadow-sm shrink-0"></div>
                                     <div>
-                                        <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest mb-0.5">יעד</p>
+                                        <p className="text-[10px] text-slate-600 font-black uppercase tracking-widest mb-0.5">יעד</p>
                                         <p className="font-black text-slate-800 text-lg leading-tight">{data.destinationAddress}</p>
                                         {data.price && (
                                             <div className="inline-flex items-center px-3 py-1 bg-white/50 border border-white/30 rounded-full text-xs font-black text-slate-700 mt-2 shadow-sm">
@@ -358,12 +361,12 @@ export const OrderStatus: React.FC = () => {
                                 >
                                     <Share2 size={18} /> שתף נסיעה
                                 </button>
-                                <a
-                                href="tel:0549946953"
-                                className="btn-outline py-4 rounded-2xl text-slate-600 flex items-center justify-center gap-2"
-                            >
-                                <Shield size={16} /> עזרה / תמיכה
-                            </a>
+                                <Link
+                                    to="/faq"
+                                    className="btn-outline py-4 rounded-2xl text-slate-700 flex items-center justify-center gap-2"
+                                >
+                                    <Shield size={16} /> מרכז עזרה
+                                </Link>
                             </div>
                             
                             {data.status === 'pending' && (

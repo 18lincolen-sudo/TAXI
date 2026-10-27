@@ -36,6 +36,25 @@ const customerOrderSchema = z.object({
 
 type CustomerOrderForm = z.infer<typeof customerOrderSchema>;
 
+const getSavedPassengerIdentity = () => {
+    let customerName = '';
+    const storedProfile = localStorage.getItem('taxi_passenger_profile');
+    if (storedProfile) {
+        try {
+            const profile: unknown = JSON.parse(storedProfile);
+            if (profile && typeof profile === 'object' && 'name' in profile && typeof profile.name === 'string') {
+                customerName = profile.name;
+            }
+        } catch (error) {
+            console.warn('[CustomerOrder] Saved passenger profile could not be read.', error);
+        }
+    }
+
+    const storedPhone = localStorage.getItem('taxi_passenger_phone') || '';
+    const customerPhone = /^05\d-?\d{7}$/.test(storedPhone) ? storedPhone : '';
+    return { customerName, customerPhone };
+};
+
 export const CustomerOrder: React.FC = () => {
     const navigate = useNavigate();
     const debounceTimer = useRef<number | null>(null);
@@ -83,12 +102,13 @@ export const CustomerOrder: React.FC = () => {
     };
 
     const timeDefaults = getIsraelTimeDefaults(2);
+    const passengerIdentity = getSavedPassengerIdentity();
 
     const { register, control, handleSubmit, watch, setValue, getValues, trigger, formState: { errors } } = useForm<CustomerOrderForm>({
         resolver: zodResolver(customerOrderSchema) as any,
         defaultValues: {
-            customerName: '',
-            customerPhone: '',
+            customerName: passengerIdentity.customerName,
+            customerPhone: passengerIdentity.customerPhone,
             pickupAddress: '',
             pickupExactAddress: '',
             pickupNotes: '',
@@ -289,7 +309,7 @@ export const CustomerOrder: React.FC = () => {
                     <h2 className="text-3xl font-black text-slate-900 mb-3 tracking-tight">הזמנתך הושלמה!</h2>
                     <p className="text-slate-500 mb-8 font-medium leading-relaxed">
                         מספר הזמנה: <span className="font-mono font-black text-slate-900 bg-slate-100 px-3 py-1 rounded-lg">{orderId}</span><br />
-                        <span className={orderStatus === 'waiting_approval' ? 'text-amber-600 font-bold' : ''}>
+                        <span className={orderStatus === 'waiting_approval' ? 'text-amber-700 font-bold' : ''}>
                             {orderStatus === 'waiting_approval'
                                 ? '🕐 ההזמנה ממתינה לאישור תשלום מהתחנה. נעקב ונדרג אותך אחרי האישור.'
                                 : 'נסיעה בדרך למציאת נהג. נשלח לך עדכון כשהיא תקובע.'}
@@ -302,7 +322,7 @@ export const CustomerOrder: React.FC = () => {
                         <button onClick={() => window.location.reload()} className="btn-premium-accent w-full text-lg shadow-xl">
                             הזמן נסיעה נוספת
                         </button>
-                        <Link to="/" className="w-full py-4 text-slate-400 font-bold hover:text-slate-900 transition text-center block">
+                        <Link to="/" className="w-full py-4 text-slate-600 font-bold hover:text-slate-900 transition text-center block">
                             חזור לדף הבית
                         </Link>
                     </div>
@@ -326,11 +346,11 @@ export const CustomerOrder: React.FC = () => {
     };
 
     return (
-        <div className="bg-customer pt-6 sm:pt-8 pb-20 sm:pb-24 px-4 font-sans" dir="rtl">
+        <div className="passenger-order-form bg-customer pt-6 sm:pt-8 pb-20 sm:pb-24 px-4 font-sans" dir="rtl">
             <div className={`mx-auto bg-white border border-slate-200 shadow-xl rounded-xl overflow-hidden transition-[max-width] duration-200 ${step === 3 ? 'max-w-5xl' : 'max-w-xl'}`}>
                 {/* Header & Progress Bar */}
                 <div className="pt-7 pb-8 px-5 sm:pt-8 sm:pb-8 sm:px-8 text-slate-900 relative">
-                    <Link to="/" className="absolute right-5 top-5 sm:right-6 sm:top-6 text-slate-400 hover:text-slate-900 transition bg-slate-50 p-2.5 rounded-full">
+                    <Link to="/" className="absolute right-5 top-5 sm:right-6 sm:top-6 text-slate-600 hover:text-slate-900 transition bg-slate-50 p-2.5 rounded-full">
                         <ArrowRight size={22} />
                     </Link>
                     <div className="text-center mt-4 mb-7">
@@ -342,8 +362,8 @@ export const CustomerOrder: React.FC = () => {
                     <div className="flex justify-between items-center relative z-10 px-4">
                         {/* Step 1 */}
                         <div className="flex flex-col items-center gap-3 z-10 relative">
-                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm transition-all duration-300 ${step >= 1 ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-400/30' : 'bg-slate-100 text-slate-400'}`}>1</div>
-                            <span className={`text-[11px] font-black uppercase tracking-widest ${step >= 1 ? 'text-slate-900' : 'text-slate-400'}`}>איפה?</span>
+                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm transition-all duration-300 ${step >= 1 ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-400/30' : 'bg-slate-100 text-slate-600'}`}>1</div>
+                            <span className={`text-[11px] font-black uppercase tracking-widest ${step >= 1 ? 'text-slate-900' : 'text-slate-600'}`}>איפה?</span>
                         </div>
                         {/* Line 1 */}
                         <div className="flex-1 px-4">
@@ -351,8 +371,8 @@ export const CustomerOrder: React.FC = () => {
                         </div>
                         {/* Step 2 */}
                         <div className="flex flex-col items-center gap-3 z-10 relative">
-                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm transition-all duration-300 ${step >= 2 ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-400/30' : 'bg-slate-100 text-slate-400'}`}>2</div>
-                            <span className={`text-[11px] font-black uppercase tracking-widest ${step >= 2 ? 'text-slate-900' : 'text-slate-400'}`}>מתי?</span>
+                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm transition-all duration-300 ${step >= 2 ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-400/30' : 'bg-slate-100 text-slate-600'}`}>2</div>
+                            <span className={`text-[11px] font-black uppercase tracking-widest ${step >= 2 ? 'text-slate-900' : 'text-slate-600'}`}>מתי?</span>
                         </div>
                         {/* Line 2 */}
                         <div className="flex-1 px-4">
@@ -360,8 +380,8 @@ export const CustomerOrder: React.FC = () => {
                         </div>
                         {/* Step 3 */}
                         <div className="flex flex-col items-center gap-3 z-10 relative">
-                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm transition-all duration-300 ${step >= 3 ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-400/30' : 'bg-slate-100 text-slate-400'}`}>3</div>
-                            <span className={`text-[11px] font-black uppercase tracking-widest ${step >= 3 ? 'text-slate-900' : 'text-slate-400'}`}>פרטים</span>
+                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm transition-all duration-300 ${step >= 3 ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-400/30' : 'bg-slate-100 text-slate-600'}`}>3</div>
+                            <span className={`text-[11px] font-black uppercase tracking-widest ${step >= 3 ? 'text-slate-900' : 'text-slate-600'}`}>פרטים</span>
                         </div>
                     </div>
                 </div>
@@ -436,7 +456,7 @@ export const CustomerOrder: React.FC = () => {
                                             />
                                             {errors.pickupAddress && <p className="text-red-500 text-xs font-bold">{errors.pickupAddress?.message}</p>}
                                             {!watch('pickupAddress') && watch('pickupLat') && (
-                                                <p className="text-amber-500 text-[11px] font-bold animate-pulse">🔍 מזהה עיר... נא לבחור עיר ידנית אם אוטומטיה לא הצליחה</p>
+                                                <p className="text-amber-700 text-[11px] font-bold animate-pulse">🔍 מזהה עיר... נא לבחור עיר ידנית אם אוטומטיה לא הצליחה</p>
                                             )}
                                             <Controller
                                                 name="pickupExactAddress"
@@ -617,7 +637,7 @@ export const CustomerOrder: React.FC = () => {
                                             </div>
                                         )}
                                         {price <= 0 && !isLoading && !isCalculating && (
-                                            <p className="text-amber-600 text-xs font-bold text-center mb-4">לא חושב מחיר אוטומטי — לחץ על "צפה במחיר סופי" לחישוב ידני</p>
+                                            <p className="text-amber-700 text-xs font-bold text-center mb-4">לא חושב מחיר אוטומטי — לחץ על "צפה במחיר סופי" לחישוב ידני</p>
                                         )}
                                         {price > 0 ? (
                                             <motion.div
@@ -673,14 +693,14 @@ export const CustomerOrder: React.FC = () => {
                                     </div>
                                 )}
 
-                                <div className="grid grid-cols-[minmax(96px,0.75fr)_minmax(0,2.25fr)] gap-3 mt-6 sm:flex sm:gap-4 sm:mt-8">
+                                <div className="passenger-order-actions grid grid-cols-[minmax(96px,0.75fr)_minmax(0,2.25fr)] gap-3 mt-6 sm:flex sm:gap-4 sm:mt-8">
                                     <button type="button" onClick={prevStep} className="btn-outline min-h-14 rounded-lg py-3.5 text-sm font-semibold sm:w-1/4">
                                         חזור
                                     </button>
                                     <button
                                         type="submit"
                                         disabled={isLoading || isSubmitting || isCalculating || price <= 0}
-                                        className={`btn-premium min-h-14 w-full rounded-lg text-base sm:w-3/4 sm:text-lg ${isLoading || isSubmitting || isCalculating || price <= 0 ? 'opacity-60 cursor-not-allowed' : 'shadow-[0_12px_24px_-12px_rgba(37,99,235,0.3)]'}`}
+                                        className={`passenger-order-next-button btn-premium min-h-14 w-full rounded-lg text-base sm:w-3/4 sm:text-lg ${isLoading || isSubmitting || isCalculating || price <= 0 ? 'opacity-60 cursor-not-allowed' : 'shadow-[0_12px_24px_-12px_rgba(37,99,235,0.3)]'}`}
                                     >
                                         {isLoading || isSubmitting
                                             ? <><Loader2 className="animate-spin" size={20} /> שולח את ההזמנה...</>
@@ -697,21 +717,21 @@ export const CustomerOrder: React.FC = () => {
                 {/* E-E-A-T & Trust Signals Section */}
                 <div className="border-t border-slate-200 bg-slate-50 p-6 text-center rounded-b-2xl mt-2 relative z-10">
                     <div className="flex flex-wrap justify-center gap-4 mb-4">
-                        <div className="flex items-center gap-1.5 text-xs text-slate-600 font-bold bg-white px-3 py-1.5 rounded-xl shadow-sm border border-slate-100">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-700 font-bold bg-white px-3 py-1.5 rounded-xl shadow-sm border border-slate-200">
                             <CheckCircle size={14} className="text-emerald-500" />
-                            <span>נהגים מורשים בלבד</span>
+                            <span>פרטי מסלול לפני שליחה</span>
                         </div>
-                        <div className="flex items-center gap-1.5 text-xs text-slate-600 font-bold bg-white px-3 py-1.5 rounded-xl shadow-sm border border-slate-100">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-700 font-bold bg-white px-3 py-1.5 rounded-xl shadow-sm border border-slate-200">
                             <Search size={14} className="text-blue-500" />
-                            <span>שקיפות מחיר מלאה</span>
+                            <span>צפייה בפרטי מחיר</span>
                         </div>
-                        <div className="flex items-center gap-1.5 text-xs text-slate-600 font-bold bg-white px-3 py-1.5 rounded-xl shadow-sm border border-slate-100">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-700 font-bold bg-white px-3 py-1.5 rounded-xl shadow-sm border border-slate-200">
                             <Clock size={14} className="text-amber-500" />
-                            <span>זמינות וחיפוש ב-360°</span>
+                            <span>בחירת מועד נסיעה</span>
                         </div>
                     </div>
-                    <p className="text-slate-400 text-[11px] max-w-sm mx-auto leading-relaxed font-medium">
-                        TAXIPRO מחויבת לאמנת השירות בישראל. כל נהגי הרשת מסומנים ומפוקחים למען ביטחונך. <Link to="/about" className="text-blue-500 font-bold hover:underline">קרא עוד אודותינו</Link>.
+                    <p className="text-slate-700 text-[11px] max-w-sm mx-auto leading-relaxed font-medium">
+                        פרטי המחיר, הנהג והנסיעה הזמינים יוצגו בהתאם להזמנה. <Link to="/about" className="text-blue-800 font-bold hover:underline">קרא עוד אודותינו</Link>.
                     </p>
                 </div>
             </div>

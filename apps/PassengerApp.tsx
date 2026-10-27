@@ -1,11 +1,11 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate, useParams } from 'react-router-dom';
-import { HelmetProvider } from 'react-helmet-async';
+import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate, useParams, useLocation } from 'react-router-dom';
+import { Helmet, HelmetProvider } from 'react-helmet-async';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { requestOTP, verifyOTP, sendToBackend } from '../services/passengerApi';
 import { normalizePhone, isValidPhone } from '../utils/phone';
 import { PASSENGER_ROUTES } from '../config/routes';
-import { Car, User, MapPin, Bell, ArrowLeft, Loader2, LogIn, UserPlus, AlertCircle, LogOut, RefreshCw, Star, Clock, ShieldCheck, MapIcon, ChevronLeft } from 'lucide-react';
+import { Car, User, MapPin, Bell, ArrowLeft, Loader2, AlertCircle, LogOut, Clock, ShieldCheck, MapIcon, ChevronLeft, ArrowUpLeft, CircleDollarSign, Route as RouteIcon, CarFront } from 'lucide-react';
 import { RateRide } from '../pages/RateRide';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
 
@@ -19,7 +19,46 @@ const CompareTaxis = lazy(() => import('../pages/CompareTaxis').then(m => ({ def
 const FAQ = lazy(() => import('../pages/FAQ').then(m => ({ default: m.FAQ })));
 const Blog = lazy(() => import('../pages/Blog').then(m => ({ default: m.Blog })));
 const BlogPost = lazy(() => import('../pages/BlogPost').then(m => ({ default: m.BlogPost })));
+const About = lazy(() => import('../pages/About').then(m => ({ default: m.About })));
+const Services = lazy(() => import('../pages/Services').then(m => ({ default: m.Services })));
+const NotFound = lazy(() => import('../pages/NotFound').then(m => ({ default: m.NotFound })));
 const LoadingSpinner = () => <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF...'} theme="light" dir="rtl" />;
+
+const PassengerRouteEffects: React.FC = () => {
+    const { pathname } = useLocation();
+
+    useEffect(() => {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+    }, [pathname]);
+
+    const title = pathname.startsWith('/blog/')
+        ? 'מגזין TAXIPRO'
+        : pathname === PASSENGER_ROUTES.order
+            ? 'הזמנת מונית'
+            : pathname === PASSENGER_ROUTES.trackOrder
+                ? 'מעקב נסיעה'
+                : pathname === PASSENGER_ROUTES.profile
+                    ? 'הפרופיל שלי'
+                    : pathname === PASSENGER_ROUTES.rateRide
+                        ? 'דירוג נסיעה'
+                        : pathname === PASSENGER_ROUTES.privacyPolicy
+                            ? 'פרטיות נוסעים'
+                            : pathname === PASSENGER_ROUTES.about
+                                ? 'אודות TAXIPRO'
+                                : pathname === PASSENGER_ROUTES.services
+                                    ? 'השירותים שלנו'
+                                    : pathname === PASSENGER_ROUTES.faq
+                                        ? 'שאלות נפוצות'
+                                        : pathname === PASSENGER_ROUTES.compare
+                                            ? 'אפשרויות הנסיעה'
+                                            : pathname === PASSENGER_ROUTES.blog
+                                                ? 'מגזין המוניות'
+                                                : pathname === PASSENGER_ROUTES.home
+                                                    ? 'הזמנת מונית'
+                                                    : 'העמוד לא נמצא';
+
+    return <Helmet><title>{title} | TAXIPRO</title></Helmet>;
+};
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
@@ -167,63 +206,63 @@ const PassengerLanding: React.FC = () => {
         let profile = { name: "נוסע", totalRides: 0 };
         if (profileRaw) {
             try {
-                profile = JSON.parse(profileRaw);
+                const savedProfile = JSON.parse(profileRaw);
+                profile = {
+                    name: typeof savedProfile.name === 'string' && savedProfile.name.trim() ? savedProfile.name : 'נוסע',
+                    totalRides: Number.isFinite(Number(savedProfile.totalRides)) ? Number(savedProfile.totalRides) : 0
+                };
             } catch {
                 profile = { name: 'נוסע', totalRides: 0 };
             }
         }
         return (
             <div className="passenger-home min-h-screen pb-24 font-sans text-slate-900" dir="rtl">
-                {/* Status Bar Spacer */}
-                <div className="h-10 bg-slate-900"></div>
+                <div className="passenger-home-statusbar h-10 bg-slate-900" aria-hidden="true"></div>
 
-                {/* Header */}
-                <div className="bg-slate-900 text-white px-6 pb-12 pt-4 rounded-b-[2.5rem] shadow-2xl relative overflow-hidden">
+                <header className="passenger-home-header bg-slate-900 text-white px-6 pb-12 pt-4 rounded-b-[2.5rem] shadow-2xl relative overflow-hidden">
                     <div className="absolute -top-10 -right-10 w-40 h-40 bg-yellow-400 opacity-10 rounded-full blur-3xl"></div>
-                    <div className="relative z-10">
-                        <div className="flex justify-between items-center mb-6">
+                    <div className="passenger-home-inner relative z-10">
+                        <div className="flex justify-between items-center mb-6 gap-4">
                             <div className="flex items-center gap-3">
-                                <div className="w-12 h-12 bg-yellow-400 rounded-2xl flex items-center justify-center text-slate-900 shadow-lg">
+                                <div className="w-12 h-12 bg-yellow-400 rounded-2xl flex items-center justify-center text-slate-900 shadow-lg shrink-0">
                                     <Car size={24} strokeWidth={2.5} />
                                 </div>
                                 <div>
-                                    <p className="text-slate-400 text-xs font-bold uppercase tracking-widest">TAXIPRO</p>
-                                    <h1 className="text-xl font-black">שלום, {profile.name.split(' ')[0]}</h1>
+                                    <p className="text-slate-300 text-xs font-bold uppercase tracking-widest">TAXIPRO</p>
+                                    <h1 className="text-xl sm:text-2xl font-black">שלום, {profile.name.trim().split(/\s+/)[0] || 'נוסע'}</h1>
                                 </div>
                             </div>
-                            <div className="flex gap-2">
-                                <button className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center">
+                            <div className="flex gap-2 shrink-0">
+                                <Link to={PASSENGER_ROUTES.profile} aria-label="מעבר לפרופיל ולהתראות" className="w-11 h-11 bg-white/10 hover:bg-white/15 rounded-full flex items-center justify-center transition-colors">
                                     <Bell size={18} />
-                                </button>
-                                <button onClick={handleLogout} className="w-10 h-10 bg-red-500/20 text-red-400 rounded-full flex items-center justify-center">
+                                </Link>
+                                <button onClick={handleLogout} aria-label="התנתקות" className="w-11 h-11 bg-red-500/20 text-red-300 hover:bg-red-500/30 rounded-full flex items-center justify-center transition-colors">
                                     <LogOut size={18} />
                                 </button>
                             </div>
                         </div>
 
-                        <div className="bg-white/5 border border-white/10 rounded-2xl p-4 flex items-center justify-between">
+                        <div className="passenger-home-summary bg-white/5 border border-white/10 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
                             <div className="flex items-center gap-3">
-                                <Star className="text-yellow-400" size={18} fill="currentColor" />
-                                <span className="text-sm font-bold">4.9 דירוג אישי</span>
+                                <Clock className="text-yellow-400" size={18} />
+                                <span className="text-sm font-bold">הנסיעות שלך במקום אחד</span>
                             </div>
-                            <div className="h-4 w-[1px] bg-white/10"></div>
-                            <div className="flex items-center gap-3">
-                                <Clock className="text-blue-400" size={18} />
-                                <span className="text-sm font-bold">{profile.totalRides || 0} נסיעות</span>
+                            <div className="flex items-center gap-2 text-sm font-bold text-slate-200">
+                                <span className="text-xl font-black text-white">{profile.totalRides}</span>
+                                <span>נסיעות בחשבון</span>
                             </div>
                         </div>
                     </div>
-                </div>
+                </header>
 
-                {/* Main Actions */}
-                <div className="px-6 -mt-8 relative z-20 space-y-4">
+                <main className="passenger-home-content max-w-6xl mx-auto px-4 sm:px-6 -mt-8 relative z-20 space-y-4">
                     <Link to={PASSENGER_ROUTES.order} className="group bg-yellow-400 p-6 rounded-3xl shadow-xl shadow-yellow-400/20 flex items-center gap-5 active:scale-95 transition-all">
                         <div className="w-16 h-16 bg-slate-900 rounded-2xl flex items-center justify-center text-yellow-400 shadow-inner">
                             <MapPin size={32} strokeWidth={2.5} />
                         </div>
                         <div className="flex-1">
                             <h2 className="text-2xl font-black text-slate-900 leading-tight">לאן נוסעים?</h2>
-                            <p className="text-slate-700 text-sm font-bold">הזמן מונית עכשיו בקליק</p>
+                            <p className="text-slate-700 text-sm font-bold">ממשיכים להזמנת נסיעה</p>
                         </div>
                         <div className="w-10 h-10 bg-white/30 rounded-full flex items-center justify-center text-slate-900 group-hover:translate-x-[-5px] transition-transform">
                             <ChevronLeft size={24} strokeWidth={3} />
@@ -236,83 +275,119 @@ const PassengerLanding: React.FC = () => {
                                 <Clock size={24} />
                             </div>
                             <span className="font-black text-sm">מעקב נסיעה</span>
-                            <span className="text-[10px] text-slate-400 font-bold">צפה בהזמנות פעילות</span>
+                            <span className="text-[10px] text-slate-600 font-bold">צפה בהזמנות פעילות</span>
                         </Link>
                         <Link to={PASSENGER_ROUTES.profile} className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center gap-2 active:scale-95 transition-all">
                             <div className="w-12 h-12 bg-purple-50 text-purple-500 rounded-xl flex items-center justify-center mb-1">
                                 <User size={24} />
                             </div>
                             <span className="font-black text-sm">הפרופיל שלי</span>
-                            <span className="text-[10px] text-slate-400 font-bold">הגדרות והיסטוריה</span>
+                            <span className="text-[10px] text-slate-600 font-bold">הגדרות והיסטוריה</span>
                         </Link>
                     </div>
-                </div>
+                </main>
 
-                {/* Secondary Section */}
-                <div className="px-6 mt-8">
-                    <h3 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4">מבצעים בשבילך</h3>
-                    <div className="bg-gradient-to-br from-indigo-600 to-purple-700 rounded-3xl p-6 text-white relative overflow-hidden shadow-lg shadow-indigo-500/20">
+                <section className="passenger-home-secondary max-w-6xl mx-auto px-4 sm:px-6 mt-8">
+                    <div className="bg-slate-900 rounded-3xl p-6 sm:p-8 text-white relative overflow-hidden shadow-lg">
                         <div className="relative z-10">
-                            <h4 className="text-xl font-black mb-1">הפץ את הבשורה!</h4>
-                            <p className="text-white/70 text-sm font-medium mb-4">שתף את האפליקציה עם חברים וקבל 20% הנחה בנסיעה הבאה</p>
-                            <button className="bg-white text-indigo-600 px-5 py-2 rounded-xl text-sm font-black shadow-lg">שתף עכשיו</button>
+                            <p className="text-amber-300 text-xs font-black tracking-widest mb-2">TAXIPRO · הדרך הפשוטה להזמין</p>
+                            <h2 className="text-xl sm:text-2xl font-black mb-2">יודעים לאן? אנחנו נעזור עם הדרך.</h2>
+                            <p className="text-slate-200 text-sm leading-relaxed mb-5 max-w-2xl">מזינים נקודת איסוף ויעד, בודקים את פרטי הנסיעה וממשיכים להזמנה.</p>
+                            <Link to={PASSENGER_ROUTES.faq} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-400 px-5 py-2 text-sm font-black text-slate-950 hover:bg-amber-300 transition-colors">
+                                איך זה עובד?
+                                <ArrowUpLeft size={16} aria-hidden="true" />
+                            </Link>
                         </div>
-                        <ShieldCheck className="absolute -bottom-6 -left-6 w-32 h-32 text-white/10 rotate-12" />
+                        <RouteIcon className="absolute -bottom-8 left-4 h-32 w-32 text-white/10 rotate-12" aria-hidden="true" />
                     </div>
-                </div>
+                </section>
 
-                {/* Bottom Nav */}
-                <div className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-xl border-t border-slate-100 pb-safe z-50 px-6">
-                    <div className="flex justify-between py-4">
-                        <button className="flex flex-col items-center gap-1 text-yellow-500">
+                <nav aria-label="ניווט ראשי לנוסע" className="passenger-bottom-nav fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-xl border-t border-slate-200 pb-safe z-50 px-6">
+                    <div className="max-w-3xl mx-auto flex justify-between py-3">
+                        <Link to={PASSENGER_ROUTES.home} aria-current="page" className="flex flex-col items-center gap-1 text-amber-800">
                             <div className="w-12 h-6 bg-yellow-100 rounded-full flex items-center justify-center mb-0.5">
                                 <Car size={20} strokeWidth={2.5} />
                             </div>
-                            <span className="text-[10px] font-black uppercase tracking-wider">ראשי</span>
-                        </button>
-                        <Link to={PASSENGER_ROUTES.order} className="flex flex-col items-center gap-1 text-slate-400 hover:text-yellow-500 transition-colors">
-                            <MapIcon size={20} />
-                            <span className="text-[10px] font-bold uppercase tracking-wider">הזמנה</span>
+                            <span className="text-xs font-black uppercase tracking-wider">ראשי</span>
                         </Link>
-                        <Link to={PASSENGER_ROUTES.profile} className="flex flex-col items-center gap-1 text-slate-400 hover:text-yellow-500 transition-colors">
+                        <Link to={PASSENGER_ROUTES.order} className="flex flex-col items-center gap-1 text-slate-700 hover:text-amber-800 transition-colors">
+                            <MapIcon size={20} />
+                            <span className="text-xs font-bold uppercase tracking-wider">הזמנה</span>
+                        </Link>
+                        <Link to={PASSENGER_ROUTES.profile} className="flex flex-col items-center gap-1 text-slate-700 hover:text-amber-800 transition-colors">
                             <User size={20} />
-                            <span className="text-[10px] font-bold uppercase tracking-wider">פרופיל</span>
+                            <span className="text-xs font-bold uppercase tracking-wider">פרופיל</span>
                         </Link>
                     </div>
-                </div>
+                </nav>
             </div>
         );
     }
 
     // Auth Flow (Native App Style)
     return (
-        <div className="passenger-auth min-h-screen font-sans flex flex-col p-8 overflow-hidden relative" dir="rtl">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-yellow-400/10 rounded-full blur-[100px]"></div>
-            <div className="absolute bottom-0 left-0 w-80 h-80 bg-blue-500/10 rounded-full blur-[120px]"></div>
+        <div className={`passenger-auth min-h-screen font-sans relative ${authStep === 'welcome' ? 'passenger-auth-welcome' : ''}`} dir="rtl">
 
             {authStep === 'welcome' && (
-                <div className="flex-1 flex flex-col justify-between relative z-10">
-                    <div className="pt-20">
-                        <div className="w-14 h-14 bg-yellow-400 rounded-lg flex items-center justify-center text-slate-900 mb-6">
-                            <Car size={28} strokeWidth={2} />
+                <main className="passenger-welcome-shell">
+                    <section className="passenger-welcome-hero">
+                        <div className="passenger-welcome-brand">
+                            <div className="passenger-brand-mark"><CarFront size={22} aria-hidden="true" /></div>
+                            <span>TAXIPRO <span className="passenger-brand-separator">/</span> נסיעה בראש שקט</span>
                         </div>
-                        <h1 className="text-[28px] sm:text-[32px] font-bold mb-4 leading-tight">הצטרפו למהפכת <br /><span className="text-yellow-400">הנסיעות</span>.</h1>
-                        <p className="text-slate-500 text-base font-normal">הזמנת מונית נוחה, בטוחה ומהירה <br />ישר מהוואטסאפ שלך.</p>
-                    </div>
-                    <div className="space-y-3 pb-10">
-                        <button onClick={() => { setAuthMode('login'); setAuthStep('phone'); }} className="w-full min-h-12 py-3 bg-yellow-400 text-slate-900 rounded-md font-semibold text-base hover:bg-gold-400 transition-colors">התחברות כמנוי</button>
-                        <button onClick={() => { setAuthMode('register'); setAuthStep('phone'); }} className="w-full min-h-12 py-3 bg-white border border-slate-200 text-slate-700 rounded-md font-medium text-base hover:bg-slate-50 transition-colors">הירשם כנוסע חדש</button>
-                    </div>
-                </div>
+                        <div className="passenger-welcome-copy">
+                            <p className="passenger-kicker"><span></span> הדרך שלך מתחילה כאן</p>
+                            <h1>מונית בדרך.<br /><span>המחיר ברור.</span></h1>
+                            <p className="passenger-welcome-description">מזינים איסוף ויעד, בודקים את פרטי הנסיעה וממשיכים להזמנה — בתהליך פשוט וברור.</p>
+                            <div className="passenger-benefit-list">
+                                <div><CircleDollarSign size={18} aria-hidden="true" /><span>פרטי מחיר לפני שליחת ההזמנה</span></div>
+                                <div><MapPin size={18} aria-hidden="true" /><span>איסוף ויעד במקום אחד</span></div>
+                                <div><ShieldCheck size={18} aria-hidden="true" /><span>מעקב ועדכונים על מצב הנסיעה</span></div>
+                            </div>
+                        </div>
+                        <div className="passenger-route-visual" aria-hidden="true">
+                            <div className="passenger-route-heading"><span>המסלול שלך</span><span>01 — 02</span></div>
+                            <div className="passenger-route-stop"><i className="passenger-route-dot passenger-route-dot-start"></i><div><small>איסוף</small><strong>הנקודה שלך</strong></div><MapPin size={18} /></div>
+                            <div className="passenger-route-connector"></div>
+                            <div className="passenger-route-stop"><i className="passenger-route-dot passenger-route-dot-end"></i><div><small>יעד</small><strong>הדרך פתוחה</strong></div><Car size={18} /></div>
+                        </div>
+                    </section>
+
+                    <section className="passenger-auth-card">
+                        <div className="passenger-auth-card-icon"><ArrowUpLeft size={22} aria-hidden="true" /></div>
+                        <p className="passenger-auth-card-eyebrow">מתחילים לנסוע</p>
+                        <h2>איך תרצו להמשיך?</h2>
+                        <p className="passenger-auth-card-copy">התחברו לחשבון קיים או צרו חשבון חדש בכמה צעדים.</p>
+                        <div className="passenger-auth-actions">
+                            <button onClick={() => { setAuthMode('login'); setAuthStep('phone'); }} className="passenger-primary-button">
+                                התחברות לחשבון
+                                <ArrowLeft size={18} aria-hidden="true" />
+                            </button>
+                            <button onClick={() => { setAuthMode('register'); setAuthStep('phone'); }} className="passenger-secondary-button">
+                                <User size={18} aria-hidden="true" />
+                                יצירת חשבון חדש
+                            </button>
+                        </div>
+                        <p className="passenger-auth-note">הכניסה מאובטחת באמצעות קוד חד־פעמי לוואטסאפ.</p>
+                        <nav aria-label="מידע ושירות לנוסעים" className="passenger-auth-footer-links">
+                            <Link to={PASSENGER_ROUTES.faq}>שאלות נפוצות</Link>
+                            <Link to={PASSENGER_ROUTES.about}>אודות</Link>
+                            <Link to={PASSENGER_ROUTES.services}>שירותים</Link>
+                            <Link to={PASSENGER_ROUTES.privacyPolicy}>פרטיות</Link>
+                        </nav>
+                    </section>
+                </main>
             )}
 
             {(authStep === 'phone' || authStep === 'otp') && (
-                <div className="flex-1 flex flex-col relative z-10 w-full max-w-md mx-auto">
-                    <button onClick={() => setAuthStep(authStep === 'otp' ? 'phone' : 'welcome')} className="w-11 h-11 bg-white border border-slate-200 text-slate-700 rounded-md flex items-center justify-center mb-8" aria-label="חזרה">
+                <main className="passenger-login-shell">
+                    <button onClick={() => setAuthStep(authStep === 'otp' ? 'phone' : 'welcome')} className="passenger-back-button" aria-label="חזרה">
                         <ArrowLeft className="rotate-180" size={24} />
                     </button>
 
-                    <div className="flex-1">
+                    <section className="passenger-login-card">
+                        <div className="passenger-login-mark"><CarFront size={21} aria-hidden="true" /></div>
+                        <p className="passenger-auth-card-eyebrow">TAXIPRO · כניסה מאובטחת</p>
                         <h2 className="text-2xl font-semibold mb-2 leading-tight">
                             {authStep === 'phone' ? (authMode === 'register' ? 'בואו נכיר!' : 'ברוכים השבים!') : 'אימות קוד'}
                         </h2>
@@ -323,42 +398,41 @@ const PassengerLanding: React.FC = () => {
                         <div className="space-y-6">
                             {authStep === 'phone' && authMode === 'register' && (
                                 <div>
-                                    <label className="block text-[13px] font-medium text-slate-700 mb-1.5">שם מלא</label>
-                                    <input value={name} onChange={e => setName(e.target.value)} placeholder="ישראל ישראלי" className="w-full h-11 bg-white border border-slate-200 rounded-md px-3 text-base font-normal outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/15 transition-colors placeholder-slate-400" />
+                                    <label htmlFor="passenger-register-name" className="block text-sm font-bold text-slate-700 mb-2">שם מלא</label>
+                                    <input id="passenger-register-name" value={name} onChange={e => setName(e.target.value)} placeholder="ישראל ישראלי" autoComplete="name" className="passenger-auth-input w-full h-12 bg-white border border-slate-200 px-3 text-base font-normal outline-none transition-colors placeholder-slate-500" />
                                 </div>
                             )}
 
                             {authStep === 'phone' && (
                                 <div>
-                                    <label className="block text-[13px] font-medium text-slate-700 mb-1.5">מספר טלפון</label>
-                                    <input value={phone} onChange={e => setPhone(e.target.value)} type="tel" dir="ltr" placeholder="05X-XXXXXXX" className="w-full h-11 bg-white border border-slate-200 rounded-md px-3 text-base font-medium outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/15 transition-colors text-center tracking-wider placeholder-slate-400" />
+                                    <label htmlFor="passenger-login-phone" className="block text-sm font-bold text-slate-700 mb-2">מספר טלפון</label>
+                                    <input id="passenger-login-phone" value={phone} onChange={e => setPhone(e.target.value)} type="tel" dir="ltr" autoComplete="tel" inputMode="tel" placeholder="05X-XXXXXXX" className="passenger-auth-input w-full h-12 bg-white border border-slate-200 px-3 text-base font-medium outline-none transition-colors text-center tracking-wider placeholder-slate-500" />
                                 </div>
                             )}
 
                             {authStep === 'otp' && (
                                 <div>
-                                    <label className="block text-[13px] font-medium text-slate-700 mb-1.5">קוד אימות (6 ספרות)</label>
-                                    <input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} maxLength={6} type="tel" dir="ltr" autoFocus className="w-full h-11 bg-white border border-slate-200 rounded-md px-3 text-base font-medium outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/15 transition-colors text-center tracking-widest placeholder-slate-400" />
+                                    <label htmlFor="passenger-login-otp" className="block text-sm font-bold text-slate-700 mb-2">קוד אימות (6 ספרות)</label>
+                                    <input id="passenger-login-otp" value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} maxLength={6} type="tel" inputMode="numeric" autoComplete="one-time-code" dir="ltr" autoFocus className="passenger-auth-input w-full h-12 bg-white border border-slate-200 px-3 text-base font-medium outline-none transition-colors text-center tracking-widest placeholder-slate-500" />
                                 </div>
                             )}
 
-                            {error && <div className="bg-red-500/10 border border-red-500/20 text-red-400 p-4 rounded-xl text-sm font-bold flex items-center gap-3"><AlertCircle size={18} /> {error}</div>}
+                            {error && <div role="alert" className="bg-red-50 border border-red-200 text-red-800 p-4 rounded-xl text-sm font-bold flex items-center gap-3"><AlertCircle size={18} /> {error}</div>}
                         </div>
-                    </div>
-
-                    <div className="pb-10 space-y-3">
+                    <div className="pt-8 space-y-3">
                         <button
                             onClick={authStep === 'phone' ? handleSendCode : handleVerifyCode}
                             disabled={isLoading}
-                            className="w-full min-h-12 py-3 bg-yellow-400 text-slate-900 rounded-md font-semibold text-base hover:bg-gold-400 transition-colors flex items-center justify-center gap-3 disabled:opacity-50"
+                            className="passenger-primary-button w-full min-h-12 py-3 disabled:opacity-50"
                         >
                             {isLoading ? <Loader2 className="animate-spin" /> : (authStep === 'phone' ? 'המשך לוואטסאפ' : 'אמת והמשך')}
                         </button>
                         {authStep === 'otp' && (
-                            <button onClick={handleLogout} className="w-full min-h-11 py-2 text-slate-500 font-medium hover:text-slate-900 transition-colors">שינוי מספר טלפון</button>
+                            <button onClick={handleLogout} className="w-full min-h-11 py-2 text-slate-600 font-bold hover:text-slate-900 transition-colors">שינוי מספר טלפון</button>
                         )}
                     </div>
-                </div>
+                    </section>
+                </main>
             )}
         </div>
     );
@@ -373,6 +447,7 @@ export const PassengerApp: React.FC = () => {
             <HelmetProvider>
                 <ErrorBoundary>
                     <BrowserRouter>
+                        <PassengerRouteEffects />
                         <Suspense fallback={<LoadingSpinner />}>
                             <Routes>
                                 <Route path={PASSENGER_ROUTES.home} element={<PassengerLanding />} />
@@ -383,13 +458,15 @@ export const PassengerApp: React.FC = () => {
                                 <Route path={PASSENGER_ROUTES.rateRide} element={<RateRide />} />
                                 <Route path={PASSENGER_ROUTES.rideDetails} element={<ProtectedRoute><PassengerRideDetailsRedirect /></ProtectedRoute>} />
                                 <Route path={PASSENGER_ROUTES.privacyPolicy} element={<PrivacyPolicy />} />
-                                <Route path={PASSENGER_ROUTES.smartPreview} element={<SmartUIPreview />} />
+                                <Route path={PASSENGER_ROUTES.about} element={<Suspense fallback={<LoadingSpinner />}><About /></Suspense>} />
+                                <Route path={PASSENGER_ROUTES.services} element={<Suspense fallback={<LoadingSpinner />}><Services /></Suspense>} />
+                                <Route path={PASSENGER_ROUTES.smartPreview} element={import.meta.env.DEV ? <SmartUIPreview /> : <NotFound />} />
                                 {/* SEO Public Routes */}
                                 <Route path={PASSENGER_ROUTES.compare} element={<Suspense fallback={<LoadingSpinner />}><CompareTaxis /></Suspense>} />
                                 <Route path={PASSENGER_ROUTES.faq} element={<Suspense fallback={<LoadingSpinner />}><FAQ /></Suspense>} />
                                 <Route path={PASSENGER_ROUTES.blog} element={<Suspense fallback={<LoadingSpinner />}><Blog /></Suspense>} />
                                 <Route path={PASSENGER_ROUTES.blogPost} element={<Suspense fallback={<LoadingSpinner />}><BlogPost /></Suspense>} />
-                                <Route path="*" element={<Navigate to={PASSENGER_ROUTES.home} replace />} />
+                                <Route path="*" element={<NotFound />} />
                             </Routes>
                         </Suspense>
                     </BrowserRouter>

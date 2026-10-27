@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { SeoMeta } from '../components/SeoMeta';
 import { faqData } from '../data/faqData';
-import { ChevronDown, MessageSquare, PhoneCall } from 'lucide-react';
+import { ChevronDown, MessageSquare } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 export const FAQ: React.FC = () => {
@@ -30,7 +30,7 @@ export const FAQ: React.FC = () => {
     <div className="min-h-screen bg-slate-50 rtl text-slate-900 pb-20">
       <SeoMeta
         title="שאלות ותשובות נפוצות | TAXIPRO מרכז תמיכה"
-        description="יש לכם שאלה בנוגע להזמנת מונית, מחירים, או שירות הלקוחות? קראו את תשובות המומחים שלנו ותקבלו את כל התמיכה הנדרשת."
+        description="תשובות לשאלות נפוצות על הזמנת נסיעה, פרטי מחיר, תשלום, מעקב ופרופיל נוסע."
         schemaData={schema}
       />
 
@@ -43,7 +43,7 @@ export const FAQ: React.FC = () => {
           </div>
           <h1 className="text-4xl md:text-5xl font-black mb-6">איך נוכל לעזור? 🤔</h1>
           <p className="text-slate-300 text-lg md:text-xl font-light">
-            ריכזנו עבורכם את כל השאלות הנפוצות ביותר שעולות משיתופי הפעולה והנוסעים המתמידים שלנו.
+            תשובות קצרות לשאלות על הזמנה, תשלום, מעקב ופרטי החשבון.
           </p>
         </div>
       </div>
@@ -88,10 +88,10 @@ export const FAQ: React.FC = () => {
         {/* Support Section */}
         <div className="bg-slate-900 rounded-[2rem] p-10 flex flex-col items-center text-center text-white relative overflow-hidden shadow-2xl">
           <div className="absolute left-0 bottom-0 w-64 h-64 bg-yellow-500/10 blur-3xl rounded-full"></div>
-          <PhoneCall className="w-12 h-12 text-yellow-500 mb-6" />
-          <h2 className="text-2xl font-black mb-3">עדיין צריכים עזרה טלפונית?</h2>
+          <MessageSquare className="w-12 h-12 text-yellow-500 mb-6" />
+          <h2 className="text-2xl font-black mb-3">רוצים להמשיך להזמנה?</h2>
           <p className="text-slate-400 mb-8 max-w-md mx-auto">
-            מוקד שירות הלקוחות שלנו זמין באפליקציה למענה אנושי מהיר בכל שעות העבודה השוטפת, וכן צ'אט אוטומטי.
+            אפשר לחזור לעמוד הראשי ולהמשיך להזמנה או להתחבר לחשבון הנוסע.
           </p>
           <button 
             onClick={() => navigate('/')}
