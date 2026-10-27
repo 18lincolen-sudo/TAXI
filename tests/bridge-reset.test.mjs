@@ -13,13 +13,24 @@ const gasSource = await readFile(new URL('../GS/integrations/BridgeActionHelpers
 const bridgeSource = await readFile(new URL('../bridge/multi-bot.js', import.meta.url), 'utf8');
 
 test('bridge CORS configuration handles wildcard and explicit origins', () => {
-  assert.equal(parseCorsOrigins(undefined), '*');
+  assert.deepEqual(parseCorsOrigins(undefined), [
+    'https://taxi-pro-il.netlify.app',
+    'https://taxipro-il.netlify.app',
+    'https://admenachem-il.netlify.app'
+  ]);
   assert.equal(parseCorsOrigins(' * '), '*');
   assert.deepEqual(parseCorsOrigins('https://taxi.example, https://admin.example'), [
+    'https://taxi-pro-il.netlify.app',
+    'https://taxipro-il.netlify.app',
+    'https://admenachem-il.netlify.app',
     'https://taxi.example',
     'https://admin.example'
   ]);
-  assert.equal(parseCorsOrigins(' , '), '*');
+  assert.deepEqual(parseCorsOrigins(' , '), [
+    'https://taxi-pro-il.netlify.app',
+    'https://taxipro-il.netlify.app',
+    'https://admenachem-il.netlify.app'
+  ]);
 });
 
 function extractFunction(source, functionName) {

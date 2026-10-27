@@ -1,10 +1,17 @@
+const PRODUCTION_ORIGINS = [
+    'https://taxi-pro-il.netlify.app',
+    'https://taxipro-il.netlify.app',
+    'https://admenachem-il.netlify.app'
+];
+
 function parseCorsOrigins(value) {
     const origins = String(value || '')
         .split(',')
         .map(origin => origin.trim())
         .filter(Boolean);
 
-    return origins.length === 0 || origins.includes('*') ? '*' : origins;
+    if (origins.includes('*')) return '*';
+    return [...new Set([...PRODUCTION_ORIGINS, ...origins])];
 }
 
 module.exports = { parseCorsOrigins };

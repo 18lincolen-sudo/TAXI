@@ -21,7 +21,7 @@ services:
       - key: GAS_SCRIPT_URL
         sync: false
       - key: CORS_ORIGINS
-        sync: false
+        value: "https://taxi-pro-il.netlify.app,https://taxipro-il.netlify.app,https://admenachem-il.netlify.app"
       - key: ENABLE_RATING_URL_BUTTON
         value: "true"
       - key: RENDER_URL
