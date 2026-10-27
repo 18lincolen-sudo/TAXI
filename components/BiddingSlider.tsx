@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { cn } from '../utils/ui';
+import { usePassengerI18n } from '../config/passengerI18n';
 
 interface BiddingSliderProps {
   basePrice: number;
@@ -17,6 +18,7 @@ export const BiddingSlider: React.FC<BiddingSliderProps> = ({
   showTotal = true,
   reducedMotion = false
 }) => {
+  const { t, direction } = usePassengerI18n();
   const steps = [0, 5, 10, 20];
   const [selectedStep, setSelectedStep] = useState(0);
 
@@ -27,20 +29,20 @@ export const BiddingSlider: React.FC<BiddingSliderProps> = ({
 
   return (
     <div className={cn("p-4 bg-slate-50 border border-slate-200 rounded-lg", className)}>
-      <div className="flex justify-between items-end mb-5" dir="rtl">
+      <div className="flex justify-between items-end mb-5" dir={direction}>
         <div>
-          <h3 className="font-semibold text-slate-800 tracking-wide text-base">תמריץ עידוד מיוחד</h3>
-          <p className="text-xs text-slate-500 font-medium">הקפץ את הנסיעה לראש התור</p>
+          <h3 className="font-semibold text-slate-800 tracking-wide text-base">{t('תמריץ עידוד מיוחד')}</h3>
+          <p className="text-xs text-slate-500 font-medium">{t('הקפיצו את הנסיעה לראש התור')}</p>
         </div>
         {showTotal && (
           <div className="text-left" dir="ltr">
-            <span className="text-[10px] text-slate-400 font-bold block mb-[-4px]">סה״כ</span>
+            <span className="text-[10px] text-slate-400 font-bold block mb-[-4px]">{t('סה״כ')}</span>
             <span className="text-3xl font-black text-primary-600 block leading-none">₪{basePrice + selectedStep}</span>
           </div>
         )}
       </div>
 
-      <div className="relative flex justify-between items-center px-4 py-2" dir="rtl">
+      <div className="relative flex justify-between items-center px-4 py-2" dir={direction}>
         {/* Background Track */}
         <div className="absolute left-4 right-4 h-3 bg-slate-200 rounded-full top-1/2 -translate-y-1/2 shadow-inner" />
         
@@ -77,7 +79,7 @@ export const BiddingSlider: React.FC<BiddingSliderProps> = ({
                   "text-xs font-black relative z-20", 
                   isSelected ? "text-primary-700 text-sm" : isActive ? "text-primary-600" : "text-slate-400"
                 )}>
-                  {val === 0 ? 'ללא' : `+${val}`}
+                  {val === 0 ? t('ללא') : `+${val}`}
                 </span>
               </motion.div>
             </button>

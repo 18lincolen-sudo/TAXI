@@ -7,14 +7,16 @@ import { LiveMap } from '../components/LiveMap';
 import { Loader2, Car, User, Clock, CheckCircle, Search, MapPin, XCircle, Home, Phone, Shield, Share2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { RadarScanner } from '../components/RadarScanner';
+import { usePassengerI18n } from '../config/passengerI18n';
 
 const RideTimeline = ({ status }: { status: string }) => {
+    const { t, direction } = usePassengerI18n();
     const steps = [
-        { id: 'pending', label: 'מחפש' },
-        { id: 'assigned', label: 'בדרך אליך' },
-        { id: 'arrived', label: 'הגיע' },
-        { id: 'in_progress', label: 'בנסיעה' },
-        { id: 'completed', label: 'הושלם' },
+        { id: 'pending', label: t('מחפש') },
+        { id: 'assigned', label: t('בדרך אליך') },
+        { id: 'arrived', label: t('הגיע') },
+        { id: 'in_progress', label: t('בנסיעה') },
+        { id: 'completed', label: t('הושלם') },
     ];
 
     // Normalize status terminology for the timeline
@@ -25,7 +27,7 @@ const RideTimeline = ({ status }: { status: string }) => {
     const activeIndex = currentIndex >= 0 ? currentIndex : 0;
 
     return (
-        <div className="flex justify-between items-center relative w-full pt-2 pb-6 px-4" dir="rtl">
+        <div className="flex justify-between items-center relative w-full pt-2 pb-6 px-4" dir={direction}>
             {/* Background Line */}
             <div className="absolute top-[14px] left-6 right-6 h-1.5 bg-slate-100 rounded-full z-0"></div>
             {/* Active Progress Line */}
@@ -47,7 +49,7 @@ const RideTimeline = ({ status }: { status: string }) => {
                     <div key={step.id} className="relative z-10 flex flex-col items-center">
                         <div className={`w-3.5 h-3.5 rounded-full border-[3px] transition-all duration-700 ${stateClass}`} />
                         <span className={`absolute -bottom-6 text-[10px] font-black whitespace-normal break-words text-center max-w-[5rem] transition-colors duration-500 tracking-tight ${isActive && status !== 'cancelled' ? 'text-success' : isCompleted ? 'text-slate-600' : 'text-slate-600'}`}>
-                            {status === 'cancelled' && isActive ? 'בוטל' : step.label}
+                            {status === 'cancelled' && isActive ? t('בוטל') : step.label}
                         </span>
                     </div>
                 )
@@ -56,22 +58,23 @@ const RideTimeline = ({ status }: { status: string }) => {
     );
 };
 
-const getPaymentMethodLabel = (method: unknown) => {
+const getPaymentMethodLabel = (method: unknown, t: (source: string) => string) => {
     switch (String(method || '').trim().toLowerCase()) {
         case 'cash':
-            return 'מזומן לנהג';
+            return t('מזומן לנהג');
         case 'bit':
         case 'paybox':
-            return 'ביט / פייבוקס';
+            return t('ביט / פייבוקס');
         case 'credit':
         case 'credit_card':
-            return 'כרטיס אשראי';
+            return t('כרטיס אשראי');
         default:
-            return 'אמצעי תשלום לא צוין';
+            return t('אמצעי תשלום לא צוין');
     }
 };
 
 export const OrderStatus: React.FC = () => {
+    const { t, direction } = usePassengerI18n();
     const [searchParams, setSearchParams] = useSearchParams();
     const urlOrderId = searchParams.get('orderId');
     const [orderId, setOrderId] = useState(urlOrderId || '');
@@ -94,13 +97,13 @@ export const OrderStatus: React.FC = () => {
             } else {
                 if (!silent) {
                     setStatus('error');
-                    setErrorMsg(res.error || 'הזמנה לא נמצאה');
+                    setErrorMsg(res.error || t('הזמנה לא נמצאה'));
                 }
             }
         } catch (e) {
             if (!silent) {
                 setStatus('error');
-                setErrorMsg('שגיאת תקשורת');
+                setErrorMsg(t('שגיאת תקשורת'));
             }
         }
         return null;
@@ -142,7 +145,7 @@ export const OrderStatus: React.FC = () => {
 
     const handleCancelOrder = async () => {
         if (!data?.orderId) return;
-        const confirmCancel = window.confirm('האם לבטל את ההזמנה?');
+        const confirmCancel = window.confirm(t('האם לבטל את ההזמנה?'));
         if (!confirmCancel) return;
 
         setIsCancelling(true);
@@ -153,11 +156,11 @@ export const OrderStatus: React.FC = () => {
                 setStatus('idle');
             } else {
                 setStatus('error');
-                setErrorMsg(res.error || 'שגיאה בביטול');
+                setErrorMsg(res.error || t('שגיאה בביטול'));
             }
         } catch (e) {
             setStatus('error');
-            setErrorMsg('שגיאה בביטול ההזמנה');
+            setErrorMsg(t('שגיאה בביטול ההזמנה'));
         } finally {
             setIsCancelling(false);
         }
@@ -165,15 +168,15 @@ export const OrderStatus: React.FC = () => {
 
     const getStatusDisplay = (s: string) => {
         switch (s) {
-            case 'pending': return { text: 'מחפש נהג...', color: 'bg-accent text-slate-900', icon: Loader2, animate: true };
+            case 'pending': return { text: t('מחפש נהג...'), color: 'bg-accent text-slate-900', icon: Loader2, animate: true };
             case 'confirmed':
-            case 'assigned': return { text: 'נהג בדרך', color: 'bg-primary text-white', icon: Car, animate: false };
-            case 'arrived': return { text: 'נהג ממתין', color: 'bg-orange-500 text-white', icon: MapPin, animate: true, pulse: true };
+            case 'assigned': return { text: t('נהג בדרך'), color: 'bg-primary text-white', icon: Car, animate: false };
+            case 'arrived': return { text: t('נהג ממתין'), color: 'bg-orange-500 text-white', icon: MapPin, animate: true, pulse: true };
             case 'on_route':
-            case 'in_progress': return { text: 'בנסיעה', color: 'bg-indigo-600 text-white', icon: MapPin, animate: false };
-            case 'completed': return { text: 'הושלם', color: 'bg-success text-white', icon: CheckCircle, animate: false };
-            case 'cancelled': return { text: 'בוטל', color: 'bg-danger text-white', icon: XCircle, animate: false };
-            default: return { text: 'ממתין', color: 'bg-slate-500 text-white', icon: Clock, animate: false };
+            case 'in_progress': return { text: t('בנסיעה'), color: 'bg-indigo-600 text-white', icon: MapPin, animate: false };
+            case 'completed': return { text: t('הושלם'), color: 'bg-success text-white', icon: CheckCircle, animate: false };
+            case 'cancelled': return { text: t('בוטל'), color: 'bg-danger text-white', icon: XCircle, animate: false };
+            default: return { text: t('ממתין'), color: 'bg-slate-500 text-white', icon: Clock, animate: false };
         }
     };
 
@@ -190,7 +193,7 @@ export const OrderStatus: React.FC = () => {
     const driverRating = Number(data?.driver?.averageRating);
 
     return (
-        <div className="passenger-tracking-screen bg-customer h-screen flex flex-col overflow-hidden font-sans" dir="rtl">
+        <div className="passenger-tracking-screen bg-customer h-screen flex flex-col overflow-hidden font-sans" dir={direction}>
             {/* Header / Search (only if no data) */}
             {!data && (
                 <div className="flex-1 flex flex-col items-center justify-center p-6">
@@ -198,26 +201,26 @@ export const OrderStatus: React.FC = () => {
                         <div className="w-16 h-16 bg-amber-100 rounded-2xl flex items-center justify-center text-amber-700 mb-6 mx-auto shadow-xl shadow-amber-200">
                             <Search size={32} />
                         </div>
-                        <h1 className="text-2xl font-black text-center text-slate-800 mb-2">מעקב הזמנה</h1>
-                        <p className="text-center text-slate-500 mb-8">הזן את מספר ההזמנה לצפייה בסטטוס</p>
+                        <h1 className="text-2xl font-black text-center text-slate-800 mb-2">{t('מעקב הזמנה')}</h1>
+                        <p className="text-center text-slate-500 mb-8">{t('הזן את מספר ההזמנה לצפייה בסטטוס')}</p>
 
                         <form onSubmit={handleManualSearch} className="space-y-4">
                             <input
                                 className="w-full px-4 py-3.5 bg-slate-50 border border-slate-300 rounded-xl outline-none focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition font-bold text-center text-base text-slate-900"
-                                placeholder="מספר הזמנה (לדוגמה 1020)"
+                                placeholder={t('מספר הזמנה (לדוגמה 1020)')}
                                 value={orderId}
                                 onChange={e => setOrderId(e.target.value)}
                             />
                             <input
                                 className="w-full px-4 py-3.5 bg-slate-50 border border-slate-300 rounded-xl outline-none focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition font-bold text-center text-base text-slate-900"
-                                placeholder="טלפון שהוזן בהזמנה"
+                                placeholder={t('טלפון שהוזן בהזמנה')}
                                 inputMode="tel"
                                 autoComplete="tel"
                                 value={trackingPhone}
                                 onChange={e => setTrackingPhone(e.target.value)}
                             />
                             <button type="submit" className="btn-primary w-full py-3.5 text-base font-semibold shadow-md">
-                                {status === 'loading' ? <Loader2 className="animate-spin mx-auto" /> : 'חפש הזמנה'}
+                                {status === 'loading' ? <Loader2 className="animate-spin mx-auto" /> : t('חפש הזמנה')}
                             </button>
                         </form>
                         {status === 'error' && <p className="text-danger mt-4 text-center font-bold bg-danger/5 p-2 rounded-lg">{errorMsg}</p>}
@@ -286,7 +289,7 @@ export const OrderStatus: React.FC = () => {
                                             {data.driver.carModel} • {data.driver.plateNumber}
                                         </p>
                                         {Number.isFinite(driverRating) && driverRating > 0 && (
-                                        <div className="flex items-center gap-1 mt-1.5" aria-label={`דירוג הנהג ${driverRating.toFixed(1)} מתוך 5`}>
+                                        <div className="flex items-center gap-1 mt-1.5" aria-label={`${t('דירוג הנהג')} ${driverRating.toFixed(1)} ${t('מתוך')} 5`}>
                                             <div className="flex gap-0.5">
                                                 {[1, 2, 3, 4, 5].map(i => (
                                                         <span key={i} className={`${i <= Math.round(driverRating) ? 'text-accent' : 'text-slate-400'} text-[10px]`}>★</span>
@@ -297,14 +300,14 @@ export const OrderStatus: React.FC = () => {
                                         )}
                                     </div>
                                     {data.driver.phone && (
-                                        <a href={`tel:${data.driver.phone}`} aria-label="התקשר לנהג" className="w-12 h-12 bg-success hover:bg-success/90 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-success/20 transition-all active:scale-95">
+                                        <a href={`tel:${data.driver.phone}`} aria-label={t('התקשר לנהג')} className="w-12 h-12 bg-success hover:bg-success/90 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-success/20 transition-all active:scale-95">
                                             <Phone size={22} />
                                         </a>
                                     )}
                                 </div>
                             ) : (
                                 <div className="mb-6">
-                                    <RadarScanner text="מאתר נהגים באזורך..." className="p-4" />
+                                    <RadarScanner text={t('מאתר נהגים באזורך...')} className="p-4" />
                                 </div>
                             )}
 
@@ -314,14 +317,14 @@ export const OrderStatus: React.FC = () => {
                             </div>
 
                             {/* Trip Route */}
-                            <div className="space-y-6 relative pl-3">
+                            <div className="space-y-6 relative ps-3">
                                 {/* Dotted Line */}
                                 <div className="absolute top-2 right-[7px] bottom-10 w-0.5 bg-slate-200 border-l border-dashed border-slate-300 opacity-50"></div>
 
                                 <div className="flex gap-4 relative">
                                     <div className="w-4 h-4 rounded-full bg-success border-[3px] border-white ring-4 ring-success/10 mt-1 relative z-10 shadow-sm shrink-0"></div>
                                     <div>
-                                        <p className="text-[10px] text-slate-600 font-black uppercase tracking-widest mb-0.5">איסוף</p>
+                                        <p className="text-[10px] text-slate-600 font-black uppercase tracking-widest mb-0.5">{t('איסוף')}</p>
                                         <p className="font-black text-slate-800 text-lg leading-tight">{data.pickupAddress}</p>
                                         <p className="text-slate-500 text-xs font-bold mt-0.5">{data.pickupDatetime}</p>
                                     </div>
@@ -330,11 +333,11 @@ export const OrderStatus: React.FC = () => {
                                 <div className="flex gap-4 relative">
                                     <div className="w-4 h-4 rounded-full bg-danger border-[3px] border-white ring-4 ring-danger/10 mt-1 relative z-10 shadow-sm shrink-0"></div>
                                     <div>
-                                        <p className="text-[10px] text-slate-600 font-black uppercase tracking-widest mb-0.5">יעד</p>
+                                        <p className="text-[10px] text-slate-600 font-black uppercase tracking-widest mb-0.5">{t('יעד')}</p>
                                         <p className="font-black text-slate-800 text-lg leading-tight">{data.destinationAddress}</p>
                                         {data.price && (
                                             <div className="inline-flex items-center px-3 py-1 bg-white/50 border border-white/30 rounded-full text-xs font-black text-slate-700 mt-2 shadow-sm">
-                                                ₪{data.price} <span className="opacity-30 mx-2">|</span> {getPaymentMethodLabel(data.paymentMethod ?? data.payment_method)}
+                                                ₪{data.price} <span className="opacity-30 mx-2">|</span> {getPaymentMethodLabel(data.paymentMethod ?? data.payment_method, t)}
                                             </div>
                                         )}
                                     </div>
@@ -347,25 +350,25 @@ export const OrderStatus: React.FC = () => {
                                     onClick={() => {
                                         if (navigator.share) {
                                             navigator.share({
-                                                title: 'המונית שלי בדרך!',
-                                                text: `הזמנתי מונית ב-TAXIPRO, עקבו אחרי כאן:`,
+                                                title: t('המונית שלי בדרך!'),
+                                                text: t('הזמנתי מונית ב-TAXIPRO, עקבו אחרי כאן:'),
                                                 url: window.location.href
                                             });
                                         } else {
                                             // Fallback to clipboard
                                             navigator.clipboard.writeText(window.location.href);
-                                            alert('הקישור הועתק ללוח!');
+                                            alert(t('הקישור הועתק ללוח!'));
                                         }
                                     }}
                                     className="btn-premium py-4 rounded-2xl text-slate-900 flex items-center justify-center gap-2 shadow-lg shadow-yellow-500/10"
                                 >
-                                    <Share2 size={18} /> שתף נסיעה
+                                    <Share2 size={18} /> {t('שתף נסיעה')}
                                 </button>
                                 <Link
                                     to="/faq"
                                     className="btn-outline py-4 rounded-2xl text-slate-700 flex items-center justify-center gap-2"
                                 >
-                                    <Shield size={16} /> מרכז עזרה
+                                    <Shield size={16} /> {t('מרכז עזרה')}
                                 </Link>
                             </div>
                             
@@ -376,7 +379,7 @@ export const OrderStatus: React.FC = () => {
                                         disabled={isCancelling}
                                         className="text-danger font-bold text-xs hover:text-danger/80 px-4 py-2 disabled:opacity-50"
                                     >
-                                        {isCancelling ? 'מבטל...' : 'ביטול הזמנה'}
+                                        {isCancelling ? t('מבטל...') : t('ביטול הזמנה')}
                                     </button>
                                 </div>
                             )}

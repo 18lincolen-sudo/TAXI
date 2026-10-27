@@ -2,8 +2,13 @@ require('dotenv').config();
 const {
     makeWASocket,
     DisconnectReason,
-    fetchLatestBaileysVersion
+    fetchLatestBaileysVersion,
+    generateMessageIDV2
 } = require('@whiskeysockets/baileys');
+const {
+    sendQueuedMessage,
+    prepareQueuedMessage
+} = require('./rating-url-button');
 const { MongoClient } = require('mongodb');
 const { useMongoDBAuthState } = require('./mongo-auth-state');
 const { clearSessionAuthState } = require('./session-storage');
@@ -55,6 +60,7 @@ const CONFIG = {
     GAS_SCRIPT_URL: process.env.GAS_SCRIPT_URL || '',
     RENDER_URL: process.env.RENDER_URL || '', // URL used for self-pings
     CORS_ORIGINS: parseCorsOrigins(process.env.CORS_ORIGINS),
+    ENABLE_RATING_URL_BUTTON: process.env.ENABLE_RATING_URL_BUTTON === 'true',
     MAX_TEXT_LENGTH: 4096,
     RETRY: { ATTEMPTS: 3, BASE_DELAY: 1500 },
     CONCURRENCY_LIMIT: 3
@@ -328,21 +334,24 @@ async function processQueue(role) {
         const promises = chunk.map(async (task) => {
             const { jid, text, attempt, resolve } = task;
             try {
-                const msgPayload = typeof text === 'object' ? text : { text };
-                const sent = await sock.sendMessage(jid, msgPayload);
-                console.log(`✅ [${role}] Sent to ${jid} | id: ${sent?.key?.id}`);
+                if (text && typeof text === 'object' && text.messageType === 'url_button' && !text.messageId) {
+                    text.messageId = generateMessageIDV2(sock.user?.id);
+                }
+                const sent = await sendQueuedMessage(sock, jid, text);
+                console.log(`✅ [${role}] Sent | id: ${sent?.key?.id}`);
                 if (resolve) resolve({ ok: true, id: sent?.key?.id });
             } catch (err) {
-                console.error(`❌ [${role}] Send failed for ${jid}: ${err.message}`);
+                const errorMessage = String(err?.message || err).replace(/https?:\/\/\S+/gi, '[url]').slice(0, 200);
+                console.error(`❌ [${role}] Send failed: ${errorMessage}`);
                 if (attempt < CONFIG.RETRY.ATTEMPTS) {
                     const delay = CONFIG.RETRY.BASE_DELAY * Math.pow(2, attempt);
-                    console.log(`⏳ [${role}] Retrying ${jid} in ${delay}ms (attempt ${attempt + 1})`);
+                    console.log(`⏳ [${role}] Retrying in ${delay}ms (attempt ${attempt + 1})`);
                     setTimeout(() => {
-                        state.queue.push({ jid, text, attempt: attempt + 1, resolve });
+                        state.queue.push({ ...task, attempt: attempt + 1, resolve });
                         if (!state.isProcessing) processQueue(role);
                     }, delay);
                 } else {
-                    console.error(`☠️ [${role}] Permanent failure for ${jid} after ${attempt} attempts.`);
+                    console.error(`☠️ [${role}] Permanent failure after ${attempt} attempts.`);
                     if (resolve) resolve({ ok: false, error: err.message });
                 }
             }
@@ -571,7 +580,7 @@ app.post('/reset-session', authMiddleware, async (req, res) => {
 
 // Broadcast / Send Message
 async function handleBroadcast(req, res) {
-    const { text, targetGroupJid, jid, role } = req.body || {};
+    const { text, targetGroupJid, jid, role, messageType, buttonText, url, footer } = req.body || {};
     let { jids } = req.body || {};
 
     if (!jids) jids = [];
@@ -581,9 +590,15 @@ async function handleBroadcast(req, res) {
     if (jids.length === 0) {
         return res.status(400).json({ success: false, error: 'Missing jid(s) or targetGroupJid' });
     }
-    if (!text || typeof text !== 'string' || text.length > CONFIG.MAX_TEXT_LENGTH) {
-        return res.status(400).json({ success: false, error: 'Invalid or too long text content' });
+    const preparedMessage = prepareQueuedMessage(
+        { messageType, text, buttonText, url, footer },
+        CONFIG.ENABLE_RATING_URL_BUTTON,
+        CONFIG.MAX_TEXT_LENGTH
+    );
+    if (!preparedMessage.valid) {
+        return res.status(400).json({ success: false, error: preparedMessage.error });
     }
+    const queuedMessage = preparedMessage.message;
 
     const results = [];
     for (const targetJid of jids) {
@@ -592,7 +607,7 @@ async function handleBroadcast(req, res) {
             continue;
         }
         const targetRole = Object.values(ROLES).includes(role) ? role : ROLES.DISPATCHER;
-        const queueRes = await queueMessageAsync(targetRole, targetJid, text);
+        const queueRes = await queueMessageAsync(targetRole, targetJid, queuedMessage);
         results.push({ jid: targetJid, ...queueRes });
     }
 

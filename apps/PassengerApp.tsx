@@ -5,6 +5,8 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { requestOTP, verifyOTP, sendToBackend } from '../services/passengerApi';
 import { normalizePhone, isValidPhone } from '../utils/phone';
 import { PASSENGER_ROUTES } from '../config/routes';
+import { PassengerI18nProvider, usePassengerI18n } from '../config/passengerI18n';
+import { PassengerLanguageSwitcher } from '../components/PassengerLanguageSwitcher';
 import { Car, User, MapPin, Bell, ArrowLeft, Loader2, AlertCircle, LogOut, Clock, ShieldCheck, MapIcon, ChevronLeft, ArrowUpLeft, CircleDollarSign, Route as RouteIcon, CarFront } from 'lucide-react';
 import { RateRide } from '../pages/RateRide';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
@@ -22,40 +24,44 @@ const BlogPost = lazy(() => import('../pages/BlogPost').then(m => ({ default: m.
 const About = lazy(() => import('../pages/About').then(m => ({ default: m.About })));
 const Services = lazy(() => import('../pages/Services').then(m => ({ default: m.Services })));
 const NotFound = lazy(() => import('../pages/NotFound').then(m => ({ default: m.NotFound })));
-const LoadingSpinner = () => <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF...'} theme="light" dir="rtl" />;
+const LoadingSpinner: React.FC = () => {
+    const { t, direction } = usePassengerI18n();
+    return <TaxiLoadingScreen label={t('טוען...')} theme="light" dir={direction} />;
+};
 
 const PassengerRouteEffects: React.FC = () => {
     const { pathname } = useLocation();
+    const { t } = usePassengerI18n();
 
     useEffect(() => {
         window.scrollTo({ top: 0, behavior: 'instant' });
     }, [pathname]);
 
     const title = pathname.startsWith('/blog/')
-        ? 'מגזין TAXIPRO'
+        ? t('מגזין TAXIPRO')
         : pathname === PASSENGER_ROUTES.order
-            ? 'הזמנת מונית'
+            ? t('הזמנת מונית')
             : pathname === PASSENGER_ROUTES.trackOrder
-                ? 'מעקב נסיעה'
+                ? t('מעקב נסיעה')
                 : pathname === PASSENGER_ROUTES.profile
-                    ? 'הפרופיל שלי'
+                    ? t('הפרופיל שלי')
                     : pathname === PASSENGER_ROUTES.rateRide
-                        ? 'דירוג נסיעה'
+                        ? t('דירוג נסיעה')
                         : pathname === PASSENGER_ROUTES.privacyPolicy
-                            ? 'פרטיות נוסעים'
+                            ? t('פרטיות נוסעים')
                             : pathname === PASSENGER_ROUTES.about
-                                ? 'אודות TAXIPRO'
+                                ? t('אודות TAXIPRO')
                                 : pathname === PASSENGER_ROUTES.services
-                                    ? 'השירותים שלנו'
+                                    ? t('השירותים שלנו')
                                     : pathname === PASSENGER_ROUTES.faq
-                                        ? 'שאלות נפוצות'
+                                        ? t('שאלות נפוצות')
                                         : pathname === PASSENGER_ROUTES.compare
-                                            ? 'אפשרויות הנסיעה'
+                                            ? t('אפשרויות הנסיעה')
                                             : pathname === PASSENGER_ROUTES.blog
-                                                ? 'מגזין המוניות'
+                                                ? t('מגזין המוניות')
                                                 : pathname === PASSENGER_ROUTES.home
-                                                    ? 'הזמנת מונית'
-                                                    : 'העמוד לא נמצא';
+                                                    ? t('הזמנת מונית')
+                                                    : t('העמוד לא נמצא');
 
     return <Helmet><title>{title} | TAXIPRO</title></Helmet>;
 };
@@ -111,6 +117,7 @@ const PassengerRideDetailsRedirect: React.FC = () => {
 // ==========================================
 const PassengerLanding: React.FC = () => {
     const navigate = useNavigate();
+    const { t, direction } = usePassengerI18n();
     const [isLoggedIn, setIsLoggedIn] = useState(false);
     const [authStep, setAuthStep] = useState<'welcome' | 'phone' | 'otp'>('welcome');
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -134,11 +141,11 @@ const PassengerLanding: React.FC = () => {
 
     const handleSendCode = async () => {
         if (authMode === 'register' && (!name || name.length < 2)) {
-            setError('נא להזין שם מלא');
+            setError(t('נא להזין שם מלא'));
             return;
         }
         if (!isValidPhone(phone)) {
-            setError('מספר טלפון לא תקין');
+            setError(t('מספר טלפון לא תקין'));
             return;
         }
         setIsLoading(true);
@@ -149,10 +156,10 @@ const PassengerLanding: React.FC = () => {
                 setAuthStep('otp');
                 setResendCooldown(60);
             } else {
-                setError(resp.error || 'שגיאה בשליחת הקוד');
+                setError(resp.error || t('שגיאה בשליחת הקוד'));
             }
         } catch {
-            setError('שגיאה בתקשורת לשליחת קוד');
+            setError(t('שגיאה בתקשורת לשליחת קוד'));
         } finally {
             setIsLoading(false);
         }
@@ -160,7 +167,7 @@ const PassengerLanding: React.FC = () => {
 
     const handleVerifyCode = async () => {
         if (otp.length !== 6) {
-            setError('נא להזין קוד בן 6 ספרות');
+            setError(t('נא להזין קוד בן 6 ספרות'));
             return;
         }
         setIsLoading(true);
@@ -181,10 +188,10 @@ const PassengerLanding: React.FC = () => {
                 setIsLoggedIn(true);
                 navigate(PASSENGER_ROUTES.order);
             } else {
-                setError(resp.error || 'קוד שגוי');
+                setError(resp.error || t('קוד שגוי'));
             }
         } catch {
-            setError('שגיאה באימות קוד');
+            setError(t('שגיאה באימות קוד'));
         } finally {
             setIsLoading(false);
         }
@@ -216,7 +223,7 @@ const PassengerLanding: React.FC = () => {
             }
         }
         return (
-            <div className="passenger-home min-h-screen pb-24 font-sans text-slate-900" dir="rtl">
+            <div className="passenger-home min-h-screen pb-24 font-sans text-slate-900" dir={direction}>
                 <div className="passenger-home-statusbar h-10 bg-slate-900" aria-hidden="true"></div>
 
                 <header className="passenger-home-header bg-slate-900 text-white px-6 pb-12 pt-4 rounded-b-[2.5rem] shadow-2xl relative overflow-hidden">
@@ -229,14 +236,14 @@ const PassengerLanding: React.FC = () => {
                                 </div>
                                 <div>
                                     <p className="text-slate-300 text-xs font-bold uppercase tracking-widest">TAXIPRO</p>
-                                    <h1 className="text-xl sm:text-2xl font-black">שלום, {profile.name.trim().split(/\s+/)[0] || 'נוסע'}</h1>
+                                    <h1 className="text-xl sm:text-2xl font-black">{t('שלום')}, {profile.name.trim().split(/\s+/)[0] || t('נוסע')}</h1>
                                 </div>
                             </div>
                             <div className="flex gap-2 shrink-0">
-                                <Link to={PASSENGER_ROUTES.profile} aria-label="מעבר לפרופיל ולהתראות" className="w-11 h-11 bg-white/10 hover:bg-white/15 rounded-full flex items-center justify-center transition-colors">
+                                <Link to={PASSENGER_ROUTES.profile} aria-label={t('מעבר לפרופיל ולהתראות')} className="w-11 h-11 bg-white/10 hover:bg-white/15 rounded-full flex items-center justify-center transition-colors">
                                     <Bell size={18} />
                                 </Link>
-                                <button onClick={handleLogout} aria-label="התנתקות" className="w-11 h-11 bg-red-500/20 text-red-300 hover:bg-red-500/30 rounded-full flex items-center justify-center transition-colors">
+                                <button onClick={handleLogout} aria-label={t('התנתקות')} className="w-11 h-11 bg-red-500/20 text-red-300 hover:bg-red-500/30 rounded-full flex items-center justify-center transition-colors">
                                     <LogOut size={18} />
                                 </button>
                             </div>
@@ -245,11 +252,11 @@ const PassengerLanding: React.FC = () => {
                         <div className="passenger-home-summary bg-white/5 border border-white/10 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
                             <div className="flex items-center gap-3">
                                 <Clock className="text-yellow-400" size={18} />
-                                <span className="text-sm font-bold">הנסיעות שלך במקום אחד</span>
+                                <span className="text-sm font-bold">{t('הנסיעות שלך במקום אחד')}</span>
                             </div>
                             <div className="flex items-center gap-2 text-sm font-bold text-slate-200">
                                 <span className="text-xl font-black text-white">{profile.totalRides}</span>
-                                <span>נסיעות בחשבון</span>
+                                <span>{t('נסיעות בחשבון')}</span>
                             </div>
                         </div>
                     </div>
@@ -261,8 +268,8 @@ const PassengerLanding: React.FC = () => {
                             <MapPin size={32} strokeWidth={2.5} />
                         </div>
                         <div className="flex-1">
-                            <h2 className="text-2xl font-black text-slate-900 leading-tight">לאן נוסעים?</h2>
-                            <p className="text-slate-700 text-sm font-bold">ממשיכים להזמנת נסיעה</p>
+                            <h2 className="text-2xl font-black text-slate-900 leading-tight">{t('לאן נוסעים?')}</h2>
+                            <p className="text-slate-700 text-sm font-bold">{t('ממשיכים להזמנת נסיעה')}</p>
                         </div>
                         <div className="w-10 h-10 bg-white/30 rounded-full flex items-center justify-center text-slate-900 group-hover:translate-x-[-5px] transition-transform">
                             <ChevronLeft size={24} strokeWidth={3} />
@@ -274,15 +281,15 @@ const PassengerLanding: React.FC = () => {
                             <div className="w-12 h-12 bg-blue-50 text-blue-500 rounded-xl flex items-center justify-center mb-1">
                                 <Clock size={24} />
                             </div>
-                            <span className="font-black text-sm">מעקב נסיעה</span>
-                            <span className="text-[10px] text-slate-600 font-bold">צפה בהזמנות פעילות</span>
+                            <span className="font-black text-sm">{t('מעקב נסיעה')}</span>
+                            <span className="text-[10px] text-slate-600 font-bold">{t('צפה בהזמנות פעילות')}</span>
                         </Link>
                         <Link to={PASSENGER_ROUTES.profile} className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center gap-2 active:scale-95 transition-all">
                             <div className="w-12 h-12 bg-purple-50 text-purple-500 rounded-xl flex items-center justify-center mb-1">
                                 <User size={24} />
                             </div>
-                            <span className="font-black text-sm">הפרופיל שלי</span>
-                            <span className="text-[10px] text-slate-600 font-bold">הגדרות והיסטוריה</span>
+                            <span className="font-black text-sm">{t('הפרופיל שלי')}</span>
+                            <span className="text-[10px] text-slate-600 font-bold">{t('הגדרות והיסטוריה')}</span>
                         </Link>
                     </div>
                 </main>
@@ -290,11 +297,11 @@ const PassengerLanding: React.FC = () => {
                 <section className="passenger-home-secondary max-w-6xl mx-auto px-4 sm:px-6 mt-8">
                     <div className="bg-slate-900 rounded-3xl p-6 sm:p-8 text-white relative overflow-hidden shadow-lg">
                         <div className="relative z-10">
-                            <p className="text-amber-300 text-xs font-black tracking-widest mb-2">TAXIPRO · הדרך הפשוטה להזמין</p>
-                            <h2 className="text-xl sm:text-2xl font-black mb-2">יודעים לאן? אנחנו נעזור עם הדרך.</h2>
-                            <p className="text-slate-200 text-sm leading-relaxed mb-5 max-w-2xl">מזינים נקודת איסוף ויעד, בודקים את פרטי הנסיעה וממשיכים להזמנה.</p>
+                            <p className="text-amber-300 text-xs font-black tracking-widest mb-2">{t('TAXIPRO · הדרך הפשוטה להזמין')}</p>
+                            <h2 className="text-xl sm:text-2xl font-black mb-2">{t('יודעים לאן? אנחנו נעזור עם הדרך.')}</h2>
+                            <p className="text-slate-200 text-sm leading-relaxed mb-5 max-w-2xl">{t('מזינים נקודת איסוף ויעד, בודקים את פרטי הנסיעה וממשיכים להזמנה.')}</p>
                             <Link to={PASSENGER_ROUTES.faq} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-400 px-5 py-2 text-sm font-black text-slate-950 hover:bg-amber-300 transition-colors">
-                                איך זה עובד?
+                                {t('איך זה עובד?')}
                                 <ArrowUpLeft size={16} aria-hidden="true" />
                             </Link>
                         </div>
@@ -302,21 +309,21 @@ const PassengerLanding: React.FC = () => {
                     </div>
                 </section>
 
-                <nav aria-label="ניווט ראשי לנוסע" className="passenger-bottom-nav fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-xl border-t border-slate-200 pb-safe z-50 px-6">
+                <nav aria-label={t('ניווט ראשי לנוסע')} className="passenger-bottom-nav fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-xl border-t border-slate-200 pb-safe z-50 px-6">
                     <div className="max-w-3xl mx-auto flex justify-between py-3">
                         <Link to={PASSENGER_ROUTES.home} aria-current="page" className="flex flex-col items-center gap-1 text-amber-800">
                             <div className="w-12 h-6 bg-yellow-100 rounded-full flex items-center justify-center mb-0.5">
                                 <Car size={20} strokeWidth={2.5} />
                             </div>
-                            <span className="text-xs font-black uppercase tracking-wider">ראשי</span>
+                            <span className="text-xs font-black uppercase tracking-wider">{t('ראשי')}</span>
                         </Link>
                         <Link to={PASSENGER_ROUTES.order} className="flex flex-col items-center gap-1 text-slate-700 hover:text-amber-800 transition-colors">
                             <MapIcon size={20} />
-                            <span className="text-xs font-bold uppercase tracking-wider">הזמנה</span>
+                            <span className="text-xs font-bold uppercase tracking-wider">{t('הזמנה')}</span>
                         </Link>
                         <Link to={PASSENGER_ROUTES.profile} className="flex flex-col items-center gap-1 text-slate-700 hover:text-amber-800 transition-colors">
                             <User size={20} />
-                            <span className="text-xs font-bold uppercase tracking-wider">פרופיל</span>
+                            <span className="text-xs font-bold uppercase tracking-wider">{t('פרופיל')}</span>
                         </Link>
                     </div>
                 </nav>
@@ -326,54 +333,54 @@ const PassengerLanding: React.FC = () => {
 
     // Auth Flow (Native App Style)
     return (
-        <div className={`passenger-auth min-h-screen font-sans relative ${authStep === 'welcome' ? 'passenger-auth-welcome' : ''}`} dir="rtl">
+        <div className={`passenger-auth min-h-screen font-sans relative ${authStep === 'welcome' ? 'passenger-auth-welcome' : ''}`} dir={direction}>
 
             {authStep === 'welcome' && (
                 <main className="passenger-welcome-shell">
                     <section className="passenger-welcome-hero">
                         <div className="passenger-welcome-brand">
                             <div className="passenger-brand-mark"><CarFront size={22} aria-hidden="true" /></div>
-                            <span>TAXIPRO <span className="passenger-brand-separator">/</span> נסיעה בראש שקט</span>
+                            <span>TAXIPRO <span className="passenger-brand-separator">/</span> {t('נסיעה בראש שקט')}</span>
                         </div>
                         <div className="passenger-welcome-copy">
-                            <p className="passenger-kicker"><span></span> הדרך שלך מתחילה כאן</p>
-                            <h1>מונית בדרך.<br /><span>המחיר ברור.</span></h1>
-                            <p className="passenger-welcome-description">מזינים איסוף ויעד, בודקים את פרטי הנסיעה וממשיכים להזמנה — בתהליך פשוט וברור.</p>
+                            <p className="passenger-kicker"><span></span> {t('הדרך שלך מתחילה כאן')}</p>
+                            <h1>{t('מונית בדרך.')}<br /><span>{t('המחיר ברור.')}</span></h1>
+                            <p className="passenger-welcome-description">{t('מזינים איסוף ויעד, בודקים את פרטי הנסיעה וממשיכים להזמנה — בתהליך פשוט וברור.')}</p>
                             <div className="passenger-benefit-list">
-                                <div><CircleDollarSign size={18} aria-hidden="true" /><span>פרטי מחיר לפני שליחת ההזמנה</span></div>
-                                <div><MapPin size={18} aria-hidden="true" /><span>איסוף ויעד במקום אחד</span></div>
-                                <div><ShieldCheck size={18} aria-hidden="true" /><span>מעקב ועדכונים על מצב הנסיעה</span></div>
+                                <div><CircleDollarSign size={18} aria-hidden="true" /><span>{t('פרטי מחיר לפני שליחת ההזמנה')}</span></div>
+                                <div><MapPin size={18} aria-hidden="true" /><span>{t('איסוף ויעד במקום אחד')}</span></div>
+                                <div><ShieldCheck size={18} aria-hidden="true" /><span>{t('מעקב ועדכונים על מצב הנסיעה')}</span></div>
                             </div>
                         </div>
                         <div className="passenger-route-visual" aria-hidden="true">
-                            <div className="passenger-route-heading"><span>המסלול שלך</span><span>01 — 02</span></div>
-                            <div className="passenger-route-stop"><i className="passenger-route-dot passenger-route-dot-start"></i><div><small>איסוף</small><strong>הנקודה שלך</strong></div><MapPin size={18} /></div>
+                            <div className="passenger-route-heading"><span>{t('המסלול שלך')}</span><span>01 — 02</span></div>
+                            <div className="passenger-route-stop"><i className="passenger-route-dot passenger-route-dot-start"></i><div><small>{t('איסוף')}</small><strong>{t('הנקודה שלך')}</strong></div><MapPin size={18} /></div>
                             <div className="passenger-route-connector"></div>
-                            <div className="passenger-route-stop"><i className="passenger-route-dot passenger-route-dot-end"></i><div><small>יעד</small><strong>הדרך פתוחה</strong></div><Car size={18} /></div>
+                            <div className="passenger-route-stop"><i className="passenger-route-dot passenger-route-dot-end"></i><div><small>{t('יעד')}</small><strong>{t('הדרך פתוחה')}</strong></div><Car size={18} /></div>
                         </div>
                     </section>
 
                     <section className="passenger-auth-card">
                         <div className="passenger-auth-card-icon"><ArrowUpLeft size={22} aria-hidden="true" /></div>
-                        <p className="passenger-auth-card-eyebrow">מתחילים לנסוע</p>
-                        <h2>איך תרצו להמשיך?</h2>
-                        <p className="passenger-auth-card-copy">התחברו לחשבון קיים או צרו חשבון חדש בכמה צעדים.</p>
+                        <p className="passenger-auth-card-eyebrow">{t('מתחילים לנסוע')}</p>
+                        <h2>{t('איך תרצו להמשיך?')}</h2>
+                        <p className="passenger-auth-card-copy">{t('התחברו לחשבון קיים או צרו חשבון חדש בכמה צעדים.')}</p>
                         <div className="passenger-auth-actions">
                             <button onClick={() => { setAuthMode('login'); setAuthStep('phone'); }} className="passenger-primary-button">
-                                התחברות לחשבון
+                                {t('התחברות לחשבון')}
                                 <ArrowLeft size={18} aria-hidden="true" />
                             </button>
                             <button onClick={() => { setAuthMode('register'); setAuthStep('phone'); }} className="passenger-secondary-button">
                                 <User size={18} aria-hidden="true" />
-                                יצירת חשבון חדש
+                                {t('יצירת חשבון חדש')}
                             </button>
                         </div>
-                        <p className="passenger-auth-note">הכניסה מאובטחת באמצעות קוד חד־פעמי לוואטסאפ.</p>
-                        <nav aria-label="מידע ושירות לנוסעים" className="passenger-auth-footer-links">
-                            <Link to={PASSENGER_ROUTES.faq}>שאלות נפוצות</Link>
-                            <Link to={PASSENGER_ROUTES.about}>אודות</Link>
-                            <Link to={PASSENGER_ROUTES.services}>שירותים</Link>
-                            <Link to={PASSENGER_ROUTES.privacyPolicy}>פרטיות</Link>
+                        <p className="passenger-auth-note">{t('הכניסה מאובטחת באמצעות קוד חד־פעמי לוואטסאפ.')}</p>
+                        <nav aria-label={t('מידע ושירות לנוסעים')} className="passenger-auth-footer-links">
+                            <Link to={PASSENGER_ROUTES.faq}>{t('שאלות נפוצות')}</Link>
+                            <Link to={PASSENGER_ROUTES.about}>{t('אודות')}</Link>
+                            <Link to={PASSENGER_ROUTES.services}>{t('שירותים')}</Link>
+                            <Link to={PASSENGER_ROUTES.privacyPolicy}>{t('פרטיות')}</Link>
                         </nav>
                     </section>
                 </main>
@@ -381,38 +388,38 @@ const PassengerLanding: React.FC = () => {
 
             {(authStep === 'phone' || authStep === 'otp') && (
                 <main className="passenger-login-shell">
-                    <button onClick={() => setAuthStep(authStep === 'otp' ? 'phone' : 'welcome')} className="passenger-back-button" aria-label="חזרה">
-                        <ArrowLeft className="rotate-180" size={24} />
+                    <button onClick={() => setAuthStep(authStep === 'otp' ? 'phone' : 'welcome')} className="passenger-back-button" aria-label={t('חזרה')}>
+                        <ArrowLeft className={direction === 'rtl' ? 'rotate-180' : ''} size={24} />
                     </button>
 
                     <section className="passenger-login-card">
                         <div className="passenger-login-mark"><CarFront size={21} aria-hidden="true" /></div>
-                        <p className="passenger-auth-card-eyebrow">TAXIPRO · כניסה מאובטחת</p>
+                        <p className="passenger-auth-card-eyebrow">{t('TAXIPRO · כניסה מאובטחת')}</p>
                         <h2 className="text-2xl font-semibold mb-2 leading-tight">
-                            {authStep === 'phone' ? (authMode === 'register' ? 'בואו נכיר!' : 'ברוכים השבים!') : 'אימות קוד'}
+                            {authStep === 'phone' ? (authMode === 'register' ? t('בואו נכיר!') : t('ברוכים השבים!')) : t('אימות קוד')}
                         </h2>
                         <p className="text-slate-500 text-sm font-normal mb-8">
-                            {authStep === 'phone' ? 'הזינו את מספר הטלפון להמשך' : `נשלח עבורכם קוד לוואטסאפ: ${phone}`}
+                            {authStep === 'phone' ? t('הזינו את מספר הטלפון להמשך') : `${t('נשלח עבורכם קוד לוואטסאפ:')} ${phone}`}
                         </p>
 
                         <div className="space-y-6">
                             {authStep === 'phone' && authMode === 'register' && (
                                 <div>
-                                    <label htmlFor="passenger-register-name" className="block text-sm font-bold text-slate-700 mb-2">שם מלא</label>
-                                    <input id="passenger-register-name" value={name} onChange={e => setName(e.target.value)} placeholder="ישראל ישראלי" autoComplete="name" className="passenger-auth-input w-full h-12 bg-white border border-slate-200 px-3 text-base font-normal outline-none transition-colors placeholder-slate-500" />
+                                    <label htmlFor="passenger-register-name" className="block text-sm font-bold text-slate-700 mb-2">{t('שם מלא')}</label>
+                                    <input id="passenger-register-name" value={name} onChange={e => setName(e.target.value)} placeholder={t('ישראל ישראלי')} autoComplete="name" className="passenger-auth-input w-full h-12 bg-white border border-slate-200 px-3 text-base font-normal outline-none transition-colors placeholder-slate-500" />
                                 </div>
                             )}
 
                             {authStep === 'phone' && (
                                 <div>
-                                    <label htmlFor="passenger-login-phone" className="block text-sm font-bold text-slate-700 mb-2">מספר טלפון</label>
+                                    <label htmlFor="passenger-login-phone" className="block text-sm font-bold text-slate-700 mb-2">{t('מספר טלפון')}</label>
                                     <input id="passenger-login-phone" value={phone} onChange={e => setPhone(e.target.value)} type="tel" dir="ltr" autoComplete="tel" inputMode="tel" placeholder="05X-XXXXXXX" className="passenger-auth-input w-full h-12 bg-white border border-slate-200 px-3 text-base font-medium outline-none transition-colors text-center tracking-wider placeholder-slate-500" />
                                 </div>
                             )}
 
                             {authStep === 'otp' && (
                                 <div>
-                                    <label htmlFor="passenger-login-otp" className="block text-sm font-bold text-slate-700 mb-2">קוד אימות (6 ספרות)</label>
+                                    <label htmlFor="passenger-login-otp" className="block text-sm font-bold text-slate-700 mb-2">{t('קוד אימות (6 ספרות)')}</label>
                                     <input id="passenger-login-otp" value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} maxLength={6} type="tel" inputMode="numeric" autoComplete="one-time-code" dir="ltr" autoFocus className="passenger-auth-input w-full h-12 bg-white border border-slate-200 px-3 text-base font-medium outline-none transition-colors text-center tracking-widest placeholder-slate-500" />
                                 </div>
                             )}
@@ -425,10 +432,10 @@ const PassengerLanding: React.FC = () => {
                             disabled={isLoading}
                             className="passenger-primary-button w-full min-h-12 py-3 disabled:opacity-50"
                         >
-                            {isLoading ? <Loader2 className="animate-spin" /> : (authStep === 'phone' ? 'המשך לוואטסאפ' : 'אמת והמשך')}
+                            {isLoading ? <Loader2 className="animate-spin" /> : (authStep === 'phone' ? t('המשך לוואטסאפ') : t('אמת והמשך'))}
                         </button>
                         {authStep === 'otp' && (
-                            <button onClick={handleLogout} className="w-full min-h-11 py-2 text-slate-600 font-bold hover:text-slate-900 transition-colors">שינוי מספר טלפון</button>
+                            <button onClick={handleLogout} className="w-full min-h-11 py-2 text-slate-600 font-bold hover:text-slate-900 transition-colors">{t('שינוי מספר טלפון')}</button>
                         )}
                     </div>
                     </section>
@@ -441,13 +448,15 @@ const PassengerLanding: React.FC = () => {
 // ==========================================
 // Main Passenger App Shell
 // ==========================================
-export const PassengerApp: React.FC = () => {
+const PassengerAppContent: React.FC = () => {
+    const { direction } = usePassengerI18n();
     return (
-        <div className="app-shell app-shell-passenger relative" dir="rtl">
+        <div className="app-shell app-shell-passenger relative" dir={direction}>
             <HelmetProvider>
                 <ErrorBoundary>
                     <BrowserRouter>
                         <PassengerRouteEffects />
+                        <PassengerLanguageSwitcher />
                         <Suspense fallback={<LoadingSpinner />}>
                             <Routes>
                                 <Route path={PASSENGER_ROUTES.home} element={<PassengerLanding />} />
@@ -475,3 +484,9 @@ export const PassengerApp: React.FC = () => {
         </div>
     );
 };
+
+export const PassengerApp: React.FC = () => (
+    <PassengerI18nProvider>
+        <PassengerAppContent />
+    </PassengerI18nProvider>
+);

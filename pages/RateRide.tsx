@@ -3,8 +3,10 @@ import React, { useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Star, Send, Loader2, CheckCircle, AlertCircle, Home, MessageSquare } from 'lucide-react';
 import { submitRating } from '../services/passengerApi';
+import { usePassengerI18n } from '../config/passengerI18n';
 
 export const RateRide: React.FC = () => {
+    const { t, direction } = usePassengerI18n();
     const [searchParams] = useSearchParams();
     const orderId = searchParams.get('orderId');
     const ratingToken = searchParams.get('token') || '';
@@ -18,12 +20,12 @@ export const RateRide: React.FC = () => {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (rating === 0) {
-            setErrorMsg('נא לבחור דירוג (לפחות כוכב אחד).');
+            setErrorMsg(t('נא לבחור דירוג (לפחות כוכב אחד).'));
             setStatus('error');
             return;
         }
         if (!ratingToken) {
-            setErrorMsg('קישור חוות הדעת אינו תקין. יש לפתוח את הקישור מהודעת הנסיעה.');
+            setErrorMsg(t('קישור חוות הדעת אינו תקין. יש לפתוח את הקישור מהודעת הנסיעה.'));
             setStatus('error');
             return;
         }
@@ -42,26 +44,26 @@ export const RateRide: React.FC = () => {
                 setStatus('success');
             } else {
                 setStatus('error');
-                setErrorMsg(res.error || 'שגיאה בשליחת הדירוג.');
+                setErrorMsg(res.error || t('שגיאה בשליחת הדירוג.'));
             }
         } catch (submitError) {
             console.error('[RateRide] Rating submission failed', submitError);
             setStatus('error');
-            setErrorMsg('לא ניתן לשלוח את הדירוג כרגע. אפשר לנסות שוב מאוחר יותר.');
+            setErrorMsg(t('לא ניתן לשלוח את הדירוג כרגע. אפשר לנסות שוב מאוחר יותר.'));
         }
     };
 
     if (!orderId) {
         return (
-            <div className="passenger-public-page min-h-screen bg-slate-50 flex items-center justify-center text-center p-6 font-sans" dir="rtl">
+            <div className="passenger-public-page min-h-screen bg-slate-50 flex items-center justify-center text-center p-6 font-sans" dir={direction}>
                 <div className="bg-white p-10 rounded-3xl shadow-lg border border-slate-100 max-w-sm w-full">
                     <div className="w-14 h-14 bg-red-100 rounded-2xl flex items-center justify-center mx-auto mb-5">
                         <AlertCircle className="text-red-500" size={28} />
                     </div>
-                    <h2 className="text-xl font-black text-slate-800 mb-2">קישור שגוי</h2>
-                    <p className="text-slate-600 text-sm mb-8 font-medium">מזהה ההזמנה חסר. לא ניתן לדרג נסיעה ללא קישור תקין.</p>
+                    <h2 className="text-xl font-black text-slate-800 mb-2">{t('קישור שגוי')}</h2>
+                    <p className="text-slate-600 text-sm mb-8 font-medium">{t('מזהה ההזמנה חסר. לא ניתן לדרג נסיעה ללא קישור תקין.')}</p>
                     <Link to="/" className="btn-premium w-full block text-center py-4 rounded-2xl text-lg">
-                        חזור לדף הבית
+                        {t('חזרה לדף הבית')}
                     </Link>
                 </div>
             </div>
@@ -70,44 +72,44 @@ export const RateRide: React.FC = () => {
 
     if (status === 'success') {
         return (
-            <div className="passenger-public-page min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans" dir="rtl">
+            <div className="passenger-public-page min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans" dir={direction}>
                 <div className="max-w-sm w-full text-center">
                     <div className="w-32 h-32 bg-gradient-to-br from-amber-300 to-amber-500 rounded-full flex items-center justify-center mx-auto mb-8 shadow-2xl shadow-amber-200 ring-8 ring-amber-50">
                         <CheckCircle className="text-white drop-shadow-lg" size={52} strokeWidth={2.5} />
                     </div>
-                    <h2 className="text-3xl font-black text-slate-900 mb-3 tracking-tight">תודה!</h2>
-                    <p className="text-slate-500 font-medium mb-10">המשוב שלך עוזר לנו להשתפר ולהציע שירות טוב יותר.</p>
+                    <h2 className="text-3xl font-black text-slate-900 mb-3 tracking-tight">{t('תודה!')}</h2>
+                    <p className="text-slate-500 font-medium mb-10">{t('המשוב שלך עוזר לנו להשתפר ולהציע שירות טוב יותר.')}</p>
                     <Link
                         to="/"
                         className="inline-flex items-center justify-center gap-2 bg-slate-900 text-white font-black py-4 px-10 rounded-2xl shadow-xl hover:bg-slate-800 transition-all active:scale-95"
                     >
                         <Home size={20} />
-                        חזור לדף הבית
+                        {t('חזרה לדף הבית')}
                     </Link>
                 </div>
             </div>
         );
     }
 
-    const ratingLabels = ['', 'גרוע', 'לא טוב', 'בסדר', 'טוב', 'מצוין!'];
+    const ratingLabels = ['', t('גרוע'), t('לא טוב'), t('בסדר'), t('טוב'), t('מצוין!')];
     const displayRating = hoverRating || rating;
 
     return (
-        <div className="passenger-public-page min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans" dir="rtl">
+        <div className="passenger-public-page min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans" dir={direction}>
             <div className="max-w-md w-full">
                 {/* Header */}
                 <div className="text-center mb-8">
                     <div className="w-20 h-20 bg-gradient-to-br from-amber-300 to-amber-500 rounded-3xl flex items-center justify-center mx-auto mb-5 shadow-xl shadow-amber-200 rotate-3">
                         <Star size={36} className="text-white drop-shadow" fill="white" strokeWidth={0} />
                     </div>
-                    <h1 className="text-3xl font-black text-slate-900 tracking-tight mb-1">דרג את הנסיעה</h1>
-                    <p className="text-slate-600 font-medium text-sm">הזמנה <span className="font-mono font-black text-slate-600">#{orderId}</span></p>
+                    <h1 className="text-3xl font-black text-slate-900 tracking-tight mb-1">{t('דרג את הנסיעה')}</h1>
+                    <p className="text-slate-600 font-medium text-sm">{t('הזמנה')} <span className="font-mono font-black text-slate-600">#{orderId}</span></p>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-6">
                     {/* Star Rating Card */}
                     <div className="bg-white rounded-3xl p-8 shadow-sm border border-slate-100 text-center">
-                        <p className="text-sm font-black text-slate-600 uppercase tracking-widest mb-6">איך הייתה הנסיעה?</p>
+                        <p className="text-sm font-black text-slate-600 uppercase tracking-widest mb-6">{t('איך הייתה הנסיעה?')}</p>
                         <div
                             className="flex justify-center gap-3 mb-5"
                             onMouseLeave={() => setHoverRating(0)}
@@ -118,7 +120,7 @@ export const RateRide: React.FC = () => {
                                     type="button"
                                     onMouseEnter={() => setHoverRating(star)}
                                     onClick={() => setRating(star)}
-                                    aria-label={`דירוג ${star} מתוך 5`}
+                                    aria-label={`${t('דירוג')} ${star} ${t('מתוך')} 5`}
                                     aria-pressed={rating === star}
                                     className="transition-all duration-150 hover:scale-125 active:scale-95"
                                 >
@@ -145,13 +147,13 @@ export const RateRide: React.FC = () => {
                     <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
                         <label htmlFor="ride-rating-comment" className="flex items-center gap-2 text-[10px] font-black text-slate-700 uppercase tracking-widest mb-3">
                             <MessageSquare size={12} />
-                            הערות נוספות (אופציונלי)
+                            {t('הערות נוספות (אופציונלי)')}
                         </label>
                         <textarea
                             id="ride-rating-comment"
                             value={comment}
                             onChange={e => setComment(e.target.value)}
-                            placeholder="ספר לנו עוד על החוויה שלך..."
+                            placeholder={t('ספר לנו עוד על החוויה שלך...')}
                             className="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl h-28 focus:ring-4 focus:ring-amber-400/20 outline-none transition font-medium text-sm text-slate-700 resize-none placeholder:text-slate-500"
                         />
                     </div>
@@ -172,13 +174,13 @@ export const RateRide: React.FC = () => {
                             } disabled:opacity-60`}
                     >
                         {status === 'loading'
-                            ? <><Loader2 className="animate-spin" size={22} /> שולח...</>
-                            : <><Send size={20} /> שלח דירוג</>
+                            ? <><Loader2 className="animate-spin" size={22} /> {t('שולח...')}</>
+                            : <><Send size={20} /> {t('שלח דירוג')}</>
                         }
                     </button>
 
                     <Link to="/" className="block text-center py-3 text-sm font-bold text-slate-600 hover:text-slate-700 transition-colors">
-                        דלג בינתיים
+                        {t('דלג בינתיים')}
                     </Link>
                 </form>
             </div>

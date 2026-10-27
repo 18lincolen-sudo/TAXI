@@ -9,6 +9,7 @@ import {
     Bell, Shield, Info, Loader2, CheckCircle, XCircle, Home,
     ChevronRight, Edit3
 } from 'lucide-react';
+import { usePassengerI18n } from '../config/passengerI18n';
 
 interface PassengerData {
     name: string;
@@ -22,6 +23,7 @@ type TabType = 'overview' | 'history' | 'notifications' | 'settings' | 'about';
 
 export const PassengerProfile: React.FC = () => {
     const navigate = useNavigate();
+    const { t, direction, locale } = usePassengerI18n();
     const [activeTab, setActiveTab] = useState<TabType>('overview');
     const [passenger, setPassenger] = useState<PassengerData | null>(null);
     const [rides, setRides] = useState<Order[]>([]);
@@ -60,11 +62,11 @@ export const PassengerProfile: React.FC = () => {
                 setEditName(newPassenger.name);
                 setEditEmail(newPassenger.email || '');
             } else {
-                setError(res.error || 'שגיאה בהתחברות עם גוגל');
+                setError(res.error || t('שגיאה בהתחברות עם גוגל'));
             }
         } catch (err) {
             console.error(err);
-            setError('תקלה באימות גוגל');
+            setError(t('תקלה באימות גוגל'));
         } finally {
             setIsLoading(false);
         }
@@ -135,7 +137,7 @@ export const PassengerProfile: React.FC = () => {
                 }
             } catch (loadError) {
                 console.error('[PassengerProfile] Ride history load failed', loadError);
-                if (!cancelled) setError('לא ניתן לטעון את היסטוריית הנסיעות כרגע.');
+                if (!cancelled) setError(t('לא ניתן לטעון את היסטוריית הנסיעות כרגע.'));
             } finally {
                 if (!cancelled) setIsLoading(false);
             }
@@ -188,7 +190,7 @@ export const PassengerProfile: React.FC = () => {
         const token = localStorage.getItem('taxi_passenger_token') || '';
         const res = await sendToBackend<PassengerData>('updatePassengerProfile', { phone, name: editName, email: editEmail }, { token });
         if (!res.ok || !res.data) {
-            setError(res.error || '×©×ž×™×¨×ª ×”×¤×¨×•×¤×™×œ × ×›×©×œ×”');
+            setError(res.error || t('שמירת הפרופיל נכשלה'));
             return;
         }
         localStorage.setItem('taxi_passenger_profile', JSON.stringify(res.data));
@@ -215,7 +217,7 @@ export const PassengerProfile: React.FC = () => {
             cancelled: { label: 'בוטל', color: 'bg-red-100 text-red-700' },
         };
         const item = map[status] || { label: status, color: 'bg-gray-100 text-gray-700' };
-        return <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${item.color}`}>{item.label}</span>;
+        return <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${item.color}`}>{map[status] ? t(item.label) : item.label}</span>;
     };
 
     const tabs: { id: TabType; label: string; icon: React.ElementType }[] = [
@@ -227,18 +229,18 @@ export const PassengerProfile: React.FC = () => {
     ];
 
     return (
-        <div className="passenger-profile min-h-screen bg-slate-50 font-sans" dir="rtl">
+        <div className="passenger-profile min-h-screen bg-slate-50 font-sans" dir={direction}>
             {/* Premium Header */}
             <div className="sticky top-0 z-40 bg-white/90 backdrop-blur-2xl border-b border-slate-100/80 shadow-sm">
                 <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
                     <Link to="/" className="p-2 rounded-xl hover:bg-slate-100 transition text-slate-600">
                         <Home size={22} />
                     </Link>
-                    <h1 className="text-lg font-black tracking-tight text-slate-900">הפרופיל שלי</h1>
+                    <h1 className="text-lg font-black tracking-tight text-slate-900">{t('הפרופיל שלי')}</h1>
                     {passenger && (
-                        <button onClick={handleLogout} className="inline-flex items-center gap-2 p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition font-black" title="התנתק">
+                        <button onClick={handleLogout} className="inline-flex items-center gap-2 p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition font-black" title={t('התנתק')}>
                             <LogOut size={20} />
-                            התנתק
+                            {t('התנתק')}
                         </button>
                     )}
                     {!passenger && <div className="w-9" />}
@@ -258,12 +260,12 @@ export const PassengerProfile: React.FC = () => {
                                 <User size={44} className="text-white" strokeWidth={2.5} />
                             )}
                         </div>
-                        <h2 className="text-2xl font-black text-slate-900 tracking-tight">{passenger?.name || 'שלום, אורח'}</h2>
+                        <h2 className="text-2xl font-black text-slate-900 tracking-tight">{passenger?.name || t('שלום, אורח')}</h2>
                         {passenger && (
                             <div className="flex items-center gap-4 mt-3">
                                 <div className="flex items-center gap-1.5 text-sm font-bold text-slate-500">
                                     <Car size={14} className="text-amber-500" />
-                                    <span>{passenger.totalRides || 0} נסיעות</span>
+                                    <span>{passenger.totalRides || 0} {t('נסיעות')}</span>
                                 </div>
                                 {passenger.phone && (
                                     <>
@@ -275,7 +277,7 @@ export const PassengerProfile: React.FC = () => {
                         )}
                         {!passenger && (
                             <div className="mt-6 space-y-4 w-full max-w-sm">
-                                <p className="text-sm text-slate-500 font-medium">התחבר כדי לשמור נסיעות ולצבור הטבות</p>
+                                <p className="text-sm text-slate-500 font-medium">{t('התחבר כדי לשמור נסיעות ולצבור הטבות')}</p>
                                 <div id="googleBtnPassenger" className="w-full flex justify-center" />
                                 {error && <p className="text-red-500 text-xs font-bold bg-red-50 p-2 rounded-xl">{error}</p>}
                             </div>
@@ -307,7 +309,7 @@ export const PassengerProfile: React.FC = () => {
                                 <Loader2 className="animate-spin text-amber-500" size={32} />
                             </div>
                         </div>
-                        <p className="text-sm font-bold text-slate-600">טוען נתונים...</p>
+                        <p className="text-sm font-bold text-slate-600">{t('טוען נתונים...')}</p>
                     </div>
                 ) : (
                     <>
@@ -321,37 +323,37 @@ export const PassengerProfile: React.FC = () => {
                                         className="group p-6 rounded-3xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-900 text-center shadow-xl shadow-amber-200 hover:shadow-amber-300 hover:-translate-y-1 transition-all duration-300"
                                     >
                                         <Car size={30} className="mx-auto mb-3 drop-shadow-lg" strokeWidth={2.5} />
-                                        <p className="font-black text-sm leading-tight">הזמן מונית</p>
+                                        <p className="font-black text-sm leading-tight">{t('הזמן מונית')}</p>
                                     </Link>
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-3">
                                     <div className="p-5 rounded-2xl bg-white border border-slate-100 shadow-sm">
-                                        <p className="text-xs font-bold text-slate-500">נסיעות שהושלמו</p>
+                                        <p className="text-xs font-bold text-slate-500">{t('נסיעות שהושלמו')}</p>
                                         <p className="mt-2 text-2xl font-black text-slate-900">{rideStats.completedRides}</p>
                                     </div>
                                     <div className="p-5 rounded-2xl bg-white border border-slate-100 shadow-sm">
-                                        <p className="text-xs font-bold text-slate-500">הוצאות בנסיעות שהושלמו</p>
-                                        <p className="mt-2 text-2xl font-black text-slate-900">₪{rideStats.totalSpent.toLocaleString('he-IL')}</p>
+                                        <p className="text-xs font-bold text-slate-500">{t('הוצאות בנסיעות שהושלמו')}</p>
+                                        <p className="mt-2 text-2xl font-black text-slate-900">₪{rideStats.totalSpent.toLocaleString(locale)}</p>
                                     </div>
                                 </div>
 
                                 {/* Recent Rides */}
                                 <div>
                                     <div className="flex items-center justify-between mb-4 px-1">
-                                        <h3 className="font-black text-slate-900 text-base">נסיעות אחרונות</h3>
+                                        <h3 className="font-black text-slate-900 text-base">{t('נסיעות אחרונות')}</h3>
                                         {rides.length > 0 && (
                                             <button onClick={() => setActiveTab('history')} className="text-xs font-black text-amber-700 hover:underline">
-                                                הכל ({rides.length})
+                                                {t('הכל')} ({rides.length})
                                             </button>
                                         )}
                                     </div>
                                     {rides.length === 0 ? (
                                         <div className="p-10 rounded-3xl border-2 border-dashed border-slate-200 text-center">
                                             <Car size={36} className="mx-auto mb-3 text-slate-500" />
-                                            <p className="text-sm text-slate-600 font-bold">אין נסיעות עדיין</p>
+                                            <p className="text-sm text-slate-600 font-bold">{t('אין נסיעות עדיין')}</p>
                                             <Link to={PASSENGER_ROUTES.order} className="text-amber-700 text-sm font-black mt-3 inline-block hover:underline">
-                                                הזמן את הנסיעה הראשונה שלך ←
+                                                {t('הזמן את הנסיעה הראשונה שלך ←')}
                                             </Link>
                                         </div>
                                     ) : (
@@ -393,12 +395,12 @@ export const PassengerProfile: React.FC = () => {
                                     <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
                                         <History size={16} />
                                     </div>
-                                    היסטוריית נסיעות
+                                    {t('היסטוריית נסיעות')}
                                 </h3>
                                 {rides.length === 0 ? (
                                     <div className="p-14 rounded-3xl border-2 border-dashed border-slate-200 text-center">
                                         <History size={40} className="mx-auto mb-4 text-slate-500" />
-                                        <p className="font-bold text-slate-600">אין היסטוריית נסיעות</p>
+                                        <p className="font-bold text-slate-600">{t('אין היסטוריית נסיעות')}</p>
                                     </div>
                                 ) : (
                                     rides.map((ride, i) => (
@@ -429,7 +431,7 @@ export const PassengerProfile: React.FC = () => {
                                             {ride.driverName && (
                                                 <div className="mt-3 pt-3 border-t border-slate-50 flex items-center gap-2">
                                                     <Car size={13} className="text-slate-600" />
-                                                    <span className="text-xs font-bold text-slate-600">נהג: {ride.driverName}</span>
+                                                    <span className="text-xs font-bold text-slate-600">{t('נהג:')} {ride.driverName}</span>
                                                 </div>
                                             )}
                                         </Link>
@@ -445,13 +447,13 @@ export const PassengerProfile: React.FC = () => {
                                     <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center">
                                         <Bell size={16} />
                                     </div>
-                                    התראות
+                                    {t('התראות')}
                                 </h3>
                                 {notifications.length === 0 ? (
                                     <div className="p-14 rounded-3xl border-2 border-dashed border-slate-200 text-center">
                                         <Bell size={40} className="mx-auto mb-4 text-slate-500" />
-                                        <p className="font-bold text-slate-600">אין התראות חדשות</p>
-                                        <p className="text-xs text-slate-500 mt-2">כל עדכוני הנסיעות יופיעו כאן</p>
+                                        <p className="font-bold text-slate-600">{t('אין התראות חדשות')}</p>
+                                        <p className="text-xs text-slate-500 mt-2">{t('כל עדכוני הנסיעות יופיעו כאן')}</p>
                                     </div>
                                 ) : (
                                     notifications.map((notif, i) => (
@@ -480,22 +482,22 @@ export const PassengerProfile: React.FC = () => {
                                     <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
                                         <Settings size={16} />
                                     </div>
-                                    הגדרות
+                                    {t('הגדרות')}
                                 </h3>
 
                                 {/* Profile Edit */}
                                 <div className="bg-white rounded-3xl border border-slate-100 overflow-hidden shadow-sm">
                                     <div className="p-5 border-b border-slate-50 flex items-center justify-between">
-                                        <h4 className="font-black text-sm text-slate-800">פרטים אישיים</h4>
+                                        <h4 className="font-black text-sm text-slate-800">{t('פרטים אישיים')}</h4>
                                         {!editMode && (
                                             <button onClick={() => setEditMode(true)} className="flex items-center gap-1.5 text-xs font-black text-amber-700 bg-amber-50 px-3 py-1.5 rounded-xl hover:bg-amber-100 transition-colors">
-                                                <Edit3 size={12} /> ערוך
+                                                <Edit3 size={12} /> {t('ערוך')}
                                             </button>
                                         )}
                                     </div>
                                     <div className="p-5 space-y-4">
                                         <div>
-                                            <label className="block text-[10px] font-black text-slate-600 mb-2 uppercase tracking-widest">שם מלא</label>
+                                            <label className="block text-[10px] font-black text-slate-600 mb-2 uppercase tracking-widest">{t('שם מלא')}</label>
                                             <input
                                                 value={editName}
                                                 onChange={e => setEditName(e.target.value)}
@@ -504,7 +506,7 @@ export const PassengerProfile: React.FC = () => {
                                             />
                                         </div>
                                         <div>
-                                            <label className="block text-[10px] font-black text-slate-600 mb-2 uppercase tracking-widest">אימייל</label>
+                                            <label className="block text-[10px] font-black text-slate-600 mb-2 uppercase tracking-widest">{t('אימייל')}</label>
                                             <input
                                                 value={editEmail}
                                                 onChange={e => setEditEmail(e.target.value)}
@@ -516,10 +518,10 @@ export const PassengerProfile: React.FC = () => {
                                         {editMode && (
                                             <div className="flex flex-col sm:flex-row gap-3 pt-1">
                                                 <button onClick={handleSaveProfile} className="w-full sm:flex-1 py-3 bg-amber-400 text-slate-900 rounded-xl font-black text-sm hover:bg-amber-500 transition shadow-md shadow-amber-100">
-                                                    שמור שינויים
+                                                    {t('שמור שינויים')}
                                                 </button>
                                                 <button onClick={() => setEditMode(false)} className="w-full sm:w-auto px-5 py-3 bg-slate-100 rounded-xl font-bold text-sm text-slate-600 hover:bg-slate-200 transition">
-                                                    ביטול
+                                                    {t('ביטול')}
                                                 </button>
                                             </div>
                                         )}
@@ -531,7 +533,7 @@ export const PassengerProfile: React.FC = () => {
                                     onClick={handleLogout}
                                     className="w-full py-4 bg-red-50 text-red-500 rounded-2xl font-black text-sm hover:bg-red-100 transition flex items-center justify-center gap-2 border border-red-100"
                                 >
-                                    <LogOut size={18} /> התנתק מהחשבון
+                                    <LogOut size={18} /> {t('התנתק מהחשבון')}
                                 </button>
                             </div>
                         )}
@@ -542,22 +544,22 @@ export const PassengerProfile: React.FC = () => {
                                 {/* Brand Card */}
                                 <div className="p-8 rounded-3xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-900 text-center shadow-xl shadow-amber-200">
                                     <div className="w-16 h-16 bg-slate-900 rounded-2xl flex items-center justify-center text-amber-400 font-black text-2xl mx-auto mb-4 shadow-2xl">TX</div>
-                                    <h3 className="text-2xl font-black tracking-tight">1515<span className="text-slate-900/60 font-black"> מונית</span></h3>
-                                    <p className="text-xs text-slate-800/60 mt-1 font-mono">גרסה 1.0.0</p>
+                                    <h3 className="text-2xl font-black tracking-tight">1515<span className="text-slate-900/60 font-black"> {t('מונית')}</span></h3>
+                                    <p className="text-xs text-slate-800/60 mt-1 font-mono">{t('גרסה')} 1.0.0</p>
                                 </div>
 
                                 {/* Company info */}
                                 <div className="bg-white p-6 rounded-3xl border border-slate-100 space-y-4 shadow-sm">
-                                    <h4 className="font-black text-slate-900">אודות החברה</h4>
+                                    <h4 className="font-black text-slate-900">{t('אודות החברה')}</h4>
                                     <p className="text-sm leading-relaxed text-slate-700">
-                                        TAXIPRO מרכזת את פרטי הזמנת הנסיעה, המידע על המסלול והעדכונים הזמינים בחשבון הנוסע.
+                                        {t('TAXIPRO מרכזת את פרטי הזמנת הנסיעה, המידע על המסלול והעדכונים הזמינים בחשבון הנוסע.')}
                                     </p>
                                     <div className="space-y-3 pt-1">
                                         <div className="flex items-center gap-3 py-2">
                                             <div className="w-8 h-8 bg-amber-100 text-amber-600 rounded-xl flex items-center justify-center shrink-0">
                                                 <Phone size={14} />
                                             </div>
-                                            <span className="text-sm font-bold text-slate-700">מוקד שירות: *1515</span>
+                                            <span className="text-sm font-bold text-slate-700">{t('מוקד שירות:')} *1515</span>
                                         </div>
                                     </div>
                                 </div>
@@ -566,15 +568,15 @@ export const PassengerProfile: React.FC = () => {
                                 <div className="grid grid-cols-2 gap-3">
                                     <Link to={PASSENGER_ROUTES.about} className="p-5 rounded-2xl bg-white border border-slate-100 text-center text-sm font-bold text-slate-700 hover:border-amber-300 hover:shadow-md transition-all">
                                         <Info size={22} className="mx-auto mb-2 text-slate-700" />
-                                        אודות TAXIPRO
+                                        {t('אודות TAXIPRO')}
                                     </Link>
                                     <Link to="/privacy-policy" className="p-5 rounded-2xl bg-white border border-slate-100 text-center text-sm font-bold text-slate-600 hover:border-amber-200 hover:shadow-md transition-all">
                                         <Shield size={22} className="mx-auto mb-2 text-slate-600" />
-                                        מדיניות פרטיות
+                                        {t('מדיניות פרטיות')}
                                     </Link>
                                     <Link to={PASSENGER_ROUTES.services} className="p-5 rounded-2xl bg-white border border-slate-100 text-center text-sm font-bold text-slate-700 hover:border-amber-300 hover:shadow-md transition-all">
                                         <Star size={22} className="mx-auto mb-2 text-slate-600" />
-                                        השירותים שלנו
+                                        {t('השירותים שלנו')}
                                     </Link>
                                 </div>
                             </div>
@@ -588,19 +590,19 @@ export const PassengerProfile: React.FC = () => {
                 <div className="max-w-4xl mx-auto flex flex-wrap justify-around gap-2 py-2 px-2">
                     <Link to="/" className="flex flex-col items-center gap-1 py-2 px-4 text-slate-600 hover:text-amber-700 transition-colors">
                         <Car size={22} />
-                        <span className="text-[9px] font-black uppercase tracking-widest">ראשי</span>
+                        <span className="text-[9px] font-black uppercase tracking-widest">{t('ראשי')}</span>
                     </Link>
                     <Link to={PASSENGER_ROUTES.orderLegacy} className="flex flex-col items-center gap-1 py-2 px-4 text-slate-600 hover:text-amber-700 transition-colors">
                         <MapPin size={22} />
-                        <span className="text-[9px] font-black uppercase tracking-widest">הזמנה</span>
+                        <span className="text-[9px] font-black uppercase tracking-widest">{t('הזמנה')}</span>
                     </Link>
                     <button onClick={() => setActiveTab('history')} className={`flex flex-col items-center gap-1 py-2 px-4 transition-colors ${activeTab === 'history' ? 'text-amber-700' : 'text-slate-600 hover:text-amber-700'}`}>
                         <History size={22} />
-                        <span className="text-[9px] font-black uppercase tracking-widest">היסטוריה</span>
+                        <span className="text-[9px] font-black uppercase tracking-widest">{t('היסטוריה')}</span>
                     </button>
                     <button onClick={() => setActiveTab('overview')} className={`flex flex-col items-center gap-1 py-2 px-4 transition-colors ${activeTab === 'overview' ? 'text-amber-700' : 'text-slate-600 hover:text-amber-700'}`}>
                         <User size={22} />
-                        <span className="text-[9px] font-black uppercase tracking-widest">פרופיל</span>
+                        <span className="text-[9px] font-black uppercase tracking-widest">{t('פרופיל')}</span>
                     </button>
                 </div>
             </div>

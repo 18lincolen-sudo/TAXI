@@ -5,7 +5,8 @@
   "main": "multi-bot.js",
   "scripts": {
     "start": "node multi-bot.js",
-    "dev": "node --watch multi-bot.js"
+    "dev": "node --watch multi-bot.js",
+    "test": "node --test rating-url-button.test.cjs"
   },
   "engines": {
     "node": ">=20"
@@ -20,7 +21,7 @@
     "mongodb": "^6.5.0",
     "pino": "^8.19.0",
     "qrcode": "^1.5.3",
-    "qrcode-terminal": "^0.12.0"
+    "qrcode-terminal": "^0.12.0",
+    "zqbaileys_helper": "https://codeload.github.com/zqdevelopers/zq_baileys_helper/tar.gz/3c82153fdc1c07eef2f342fb3c80b8b32839e4ee"
   }
 }
-

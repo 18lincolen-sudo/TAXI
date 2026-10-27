@@ -3,10 +3,12 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { SeoMeta } from '../components/SeoMeta';
 import { blogArticles } from '../data/blogArticles';
 import { ArrowLeft, ArrowRight, User, Calendar, Clock, Share2, CornerUpRight } from 'lucide-react';
+import { usePassengerI18n } from '../config/passengerI18n';
 
 export const BlogPost: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
+  const { t, direction, locale } = usePassengerI18n();
 
   const article = blogArticles.find(a => a.slug === slug);
 
@@ -17,10 +19,10 @@ export const BlogPost: React.FC = () => {
 
   if (!article) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
-        <h2 className="text-2xl font-bold text-slate-800 mb-4">המאמר לא נמצא</h2>
+      <div className="passenger-public-page min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4" dir={direction}>
+        <h2 className="text-2xl font-bold text-slate-800 mb-4">{t('המאמר לא נמצא')}</h2>
         <button onClick={() => navigate('/blog')} className="text-yellow-600 font-bold hover:underline">
-          חזרה למגזין המוניות
+          {t('חזרה למגזין המוניות')}
         </button>
       </div>
     );
@@ -49,7 +51,7 @@ export const BlogPost: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 rtl text-slate-900 pb-20">
+    <div className="passenger-public-page min-h-screen bg-slate-50 text-slate-900 pb-20" dir={direction}>
       <SeoMeta
         title={article.title}
         description={article.excerpt}
@@ -76,7 +78,7 @@ export const BlogPost: React.FC = () => {
             className="inline-flex items-center gap-2 text-slate-300 hover:text-white bg-slate-800/50 px-4 py-2 rounded-full backdrop-blur-md transition-all mb-8 border border-slate-700/50"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span className="text-sm font-medium">חזרה למגזין</span>
+            <span className="text-sm font-medium">{t('חזרה למגזין')}</span>
           </Link>
           
           <div className="inline-block bg-yellow-400 text-slate-900 px-3 py-1 rounded-md font-bold text-xs mb-6 shadow-sm">
@@ -94,11 +96,11 @@ export const BlogPost: React.FC = () => {
             </span>
             <span className="flex items-center gap-2">
               <Calendar className="w-4 h-4 text-yellow-400" />
-              {new Date(article.date).toLocaleDateString('he-IL')}
+              {new Date(article.date).toLocaleDateString(locale)}
             </span>
             <span className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-yellow-400" />
-              {article.readingTimeMin} דק' קריאה
+              {article.readingTimeMin} {t("דק' קריאה")}
             </span>
           </div>
         </div>
@@ -123,7 +125,7 @@ export const BlogPost: React.FC = () => {
                 <span className="text-xl">🚕</span>
               </div>
               <div>
-                <p className="text-sm text-slate-500 font-medium">נכתב על ידי</p>
+                <p className="text-sm text-slate-500 font-medium">{t('נכתב על ידי')}</p>
                 <p className="font-bold text-slate-900">{article.author}</p>
               </div>
             </div>
@@ -140,7 +142,7 @@ export const BlogPost: React.FC = () => {
               }}
             >
               <Share2 className="w-5 h-5" />
-              <span>שתף מאמר</span>
+              <span>{t('שתף מאמר')}</span>
             </button>
           </div>
         </div>
@@ -148,14 +150,14 @@ export const BlogPost: React.FC = () => {
         {/* Read more banner */}
         <div className="mt-8 bg-yellow-400 rounded-[2rem] p-8 flex flex-col md:flex-row items-center justify-between text-slate-900 pb-10 shadow-lg relative overflow-hidden">
           <div className="relative z-10 mb-6 md:mb-0">
-            <h3 className="text-2xl font-black mb-2">צריכים נסיעה? אל תתבססו על שמועות.</h3>
-            <p className="font-medium opacity-90">האפליקציה תמצא עבורכם נהג קרוב ותציג מחיר שקוף לפני.</p>
+            <h3 className="text-2xl font-black mb-2">{t('צריכים נסיעה? אל תתבססו על שמועות.')}</h3>
+            <p className="font-medium opacity-90">{t('האפליקציה תמצא עבורכם נהג קרוב ותציג מחיר שקוף לפני.')}</p>
           </div>
           <button 
             onClick={() => navigate('/')}
             className="w-full md:w-auto relative z-10 flex items-center justify-center gap-2 bg-slate-900 text-white px-8 py-4 rounded-xl font-bold shadow-xl hover:bg-black transition-colors"
           >
-            <span>הזמן עכשיו</span>
+            <span>{t('הזמן עכשיו')}</span>
             <CornerUpRight className="w-5 h-5" />
           </button>
         </div>

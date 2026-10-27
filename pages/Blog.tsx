@@ -3,9 +3,11 @@ import { SeoMeta } from '../components/SeoMeta';
 import { blogArticles } from '../data/blogArticles';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Clock, Calendar, User, ChevronLeft, CarFront } from 'lucide-react';
+import { usePassengerI18n } from '../config/passengerI18n';
 
 export const Blog: React.FC = () => {
   const navigate = useNavigate();
+  const { t, direction, locale } = usePassengerI18n();
 
   // Basic structured data for blog layout
   const schema = {
@@ -23,10 +25,10 @@ export const Blog: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 rtl text-slate-900 pb-20">
+    <div className="passenger-public-page min-h-screen bg-slate-50 text-slate-900 pb-20" dir={direction}>
       <SeoMeta
-        title="מגזין המוניות של ישראל | TAXIPRO"
-        description="20 המאמרים המובילים לקבלת מוניות בשנת 2026. טיפים לתעריפים, הימנעות מעוקץ, הזמנות בזמן אמת לשדה התעופה ועוד."
+        title={`${t('מגזין המוניות של ישראל 🚕')} | TAXIPRO`}
+        description={t('20 המאמרים המובילים לקבלת מוניות בשנת 2026. טיפים לתעריפים, הימנעות מעוקץ, הזמנות בזמן אמת לשדה התעופה ועוד.')}
         schemaData={schema}
       />
 
@@ -39,12 +41,12 @@ export const Blog: React.FC = () => {
             className="flex items-center gap-2 text-slate-400 hover:text-white transition-colors mb-8"
           >
             <ArrowLeft className="w-5 h-5" />
-            <span>חזרה לעמוד הראשי</span>
+            <span>{t('חזרה לעמוד הראשי')}</span>
           </button>
           
-          <h1 className="text-4xl md:text-5xl font-black mb-6">מגזין המוניות של ישראל 🚕</h1>
+          <h1 className="text-4xl md:text-5xl font-black mb-6">{t('מגזין המוניות של ישראל 🚕')}</h1>
           <p className="text-slate-300 text-lg md:text-xl max-w-2xl font-light leading-relaxed">
-            מאמרים עמוקים, צרכנות, סקירות טכנולוגיות על התוספות, היתרונות והמחסומים בדרך ליצירת התניידות עירונית חלקה (Mobility).
+            {t('מאמרים עמוקים, צרכנות, סקירות טכנולוגיות על התוספות, היתרונות והמחסומים בדרך ליצירת התניידות עירונית חלקה (Mobility).')}
           </p>
         </div>
       </div>
@@ -86,11 +88,11 @@ export const Blog: React.FC = () => {
                   <div className="flex items-center gap-4 text-xs font-medium text-slate-500">
                     <span className="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded-lg">
                       <Calendar className="w-3.5 h-3.5" />
-                      {new Date(article.date).toLocaleDateString('he-IL')}
+                      {new Date(article.date).toLocaleDateString(locale)}
                     </span>
                     <span className="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded-lg">
                       <Clock className="w-3.5 h-3.5" />
-                      {article.readingTimeMin} דק'
+                      {article.readingTimeMin} {t("דק'")}
                     </span>
                   </div>
                   <div className="w-8 h-8 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 group-hover:bg-yellow-100 group-hover:text-yellow-600 transition-colors">

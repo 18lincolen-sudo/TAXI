@@ -3,6 +3,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { MapPin, Navigation, Loader2 } from 'lucide-react';
 import { ISRAEL_CITIES, type City } from '../locations';
 import { searchAddress } from '../services/passengerApi';
+import { usePassengerI18n } from '../config/passengerI18n';
 
 interface StreetDataCity {
   cityCode: string;
@@ -61,6 +62,7 @@ export const CityAutocomplete: React.FC<CityAutocompleteProps> = ({
   className,
   onSelect
 }) => {
+  const { t } = usePassengerI18n();
   const [isOpen, setIsOpen] = useState(false);
   const [filteredCities, setFilteredCities] = useState<CityOption[]>([]);
   const [streetDataCities, setStreetDataCities] = useState<CityOption[]>([]);
@@ -227,7 +229,7 @@ export const CityAutocomplete: React.FC<CityAutocompleteProps> = ({
           <button
             type="button"
             onClick={handleGeoLocate}
-            title="אתר אותי"
+            title={t('אתר אותי')}
             className="absolute left-3 top-1/2 -translate-y-1/2 p-2 text-gray-400 hover:text-blue-600 rounded-full hover:bg-blue-50 transition-all"
           >
             {geoLoading ? <Loader2 size={16} className="animate-spin" /> : <Navigation size={16} />}
@@ -251,8 +253,8 @@ export const CityAutocomplete: React.FC<CityAutocompleteProps> = ({
               ))}
             </>
           ) : (
-            (loading || geoLoading) ? <li className="px-4 py-2 text-gray-500 flex items-center gap-2"><Loader2 className="animate-spin" size={16} /> טוען...</li> :
-              (value.length > 1 && <li className="px-4 py-2 text-gray-500">אין תוצאות</li>)
+            (loading || geoLoading) ? <li className="px-4 py-2 text-gray-500 flex items-center gap-2"><Loader2 className="animate-spin" size={16} /> {t('טוען...')}</li> :
+              (value.length > 1 && <li className="px-4 py-2 text-gray-500">{t('אין תוצאות')}</li>)
           )}
         </ul>
       )}

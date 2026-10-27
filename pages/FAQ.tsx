@@ -3,10 +3,12 @@ import { SeoMeta } from '../components/SeoMeta';
 import { faqData } from '../data/faqData';
 import { ChevronDown, MessageSquare } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { usePassengerI18n } from '../config/passengerI18n';
 
 export const FAQ: React.FC = () => {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
   const navigate = useNavigate();
+  const { t, direction, locale } = usePassengerI18n();
 
   const toggleFAQ = (index: number) => {
     setOpenIndex(openIndex === index ? null : index);
@@ -16,21 +18,22 @@ export const FAQ: React.FC = () => {
   const schema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
+    "inLanguage": locale,
     "mainEntity": faqData.map(item => ({
       "@type": "Question",
-      "name": item.question,
+      "name": t(item.question),
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": item.answer
+        "text": t(item.answer)
       }
     }))
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 rtl text-slate-900 pb-20">
+    <div className="passenger-public-page min-h-screen bg-slate-50 text-slate-900 pb-20" dir={direction}>
       <SeoMeta
-        title="שאלות ותשובות נפוצות | TAXIPRO מרכז תמיכה"
-        description="תשובות לשאלות נפוצות על הזמנת נסיעה, פרטי מחיר, תשלום, מעקב ופרופיל נוסע."
+      title={`${t('שאלות נפוצות')} | TAXIPRO`}
+      description={t('תשובות לשאלות נפוצות על הזמנת נסיעה, פרטי מחיר, תשלום, מעקב ופרופיל נוסע.')}
         schemaData={schema}
       />
 
@@ -41,9 +44,9 @@ export const FAQ: React.FC = () => {
           <div className="w-16 h-16 bg-slate-800/80 rounded-2xl flex items-center justify-center mx-auto mb-6 backdrop-blur-sm border border-slate-700">
             <MessageSquare className="w-8 h-8 text-yellow-400" />
           </div>
-          <h1 className="text-4xl md:text-5xl font-black mb-6">איך נוכל לעזור? 🤔</h1>
+          <h1 className="text-4xl md:text-5xl font-black mb-6">{t('איך נוכל לעזור? 🤔')}</h1>
           <p className="text-slate-300 text-lg md:text-xl font-light">
-            תשובות קצרות לשאלות על הזמנה, תשלום, מעקב ופרטי החשבון.
+            {t('תשובות קצרות לשאלות על הזמנה, תשלום, מעקב ופרטי החשבון.')}
           </p>
         </div>
       </div>
@@ -61,11 +64,11 @@ export const FAQ: React.FC = () => {
                 >
                   <button
                     onClick={() => toggleFAQ(index)}
-                    className="w-full text-right p-5 flex items-center justify-between focus:outline-none"
+                    className="w-full text-start p-5 flex items-center justify-between focus:outline-none"
                     aria-expanded={isOpen}
                   >
-                    <span className="font-bold text-lg pr-2 text-slate-800">
-                      {item.question}
+                    <span className="font-bold text-lg ps-2 text-slate-800">
+                      {t(item.question)}
                     </span>
                     <div className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-300 ${isOpen ? 'bg-yellow-400 text-slate-900 rotate-180' : 'bg-slate-100 text-slate-500'}`}>
                       <ChevronDown className="w-5 h-5" />
@@ -76,7 +79,7 @@ export const FAQ: React.FC = () => {
                     className={`transition-all duration-500 ease-in-out ${isOpen ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'} overflow-hidden`}
                   >
                     <div className="p-5 pt-0 text-slate-600 leading-relaxed font-medium">
-                      {item.answer}
+                      {t(item.answer)}
                     </div>
                   </div>
                 </div>
@@ -89,15 +92,15 @@ export const FAQ: React.FC = () => {
         <div className="bg-slate-900 rounded-[2rem] p-10 flex flex-col items-center text-center text-white relative overflow-hidden shadow-2xl">
           <div className="absolute left-0 bottom-0 w-64 h-64 bg-yellow-500/10 blur-3xl rounded-full"></div>
           <MessageSquare className="w-12 h-12 text-yellow-500 mb-6" />
-          <h2 className="text-2xl font-black mb-3">רוצים להמשיך להזמנה?</h2>
+          <h2 className="text-2xl font-black mb-3">{t('רוצים להמשיך להזמנה?')}</h2>
           <p className="text-slate-400 mb-8 max-w-md mx-auto">
-            אפשר לחזור לעמוד הראשי ולהמשיך להזמנה או להתחבר לחשבון הנוסע.
+            {t('אפשר לחזור לעמוד הראשי ולהמשיך להזמנה או להתחבר לחשבון הנוסע.')}
           </p>
           <button 
             onClick={() => navigate('/')}
             className="bg-yellow-500 hover:bg-yellow-400 text-slate-900 px-8 py-4 rounded-xl font-bold transition-all hover:scale-105 active:scale-95 shadow-lg shadow-yellow-500/30"
           >
-            פתיחת האפליקציה
+            {t('פתיחת האפליקציה')}
           </button>
         </div>
       </div>

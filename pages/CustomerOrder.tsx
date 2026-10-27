@@ -12,14 +12,15 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { usePassengerI18n } from '../config/passengerI18n';
 
-const customerOrderSchema = z.object({
-    customerName: z.string().min(2, 'שם מלא חייב להכיל לפחות 2 תווים'),
-    customerPhone: z.string().min(10, 'מספר טלפון לא תקין').regex(/^05\d-?\d{7}$/, 'מספר חייב להתחיל ב-05'),
-    pickupAddress: z.string().min(1, 'נא לבחור עיר איסוף'),
+const createCustomerOrderSchema = (t: (source: string) => string) => z.object({
+    customerName: z.string().min(2, t('שם מלא חייב להכיל לפחות 2 תווים')),
+    customerPhone: z.string().min(10, t('מספר טלפון לא תקין')).regex(/^05\d-?\d{7}$/, t('מספר חייב להתחיל ב-05')),
+    pickupAddress: z.string().min(1, t('נא לבחור עיר איסוף')),
     pickupExactAddress: z.string().default(''),
     pickupNotes: z.string().default(''),
-    destinationAddress: z.string().min(1, 'נא לבחור עיר יעד'),
+    destinationAddress: z.string().min(1, t('נא לבחור עיר יעד')),
     destinationExactAddress: z.string().default(''),
     destinationNotes: z.string().default(''),
     pickupDate: z.string(),
@@ -34,7 +35,7 @@ const customerOrderSchema = z.object({
     paymentMethod: z.enum(['cash', 'credit', 'bit']).default('cash')
 });
 
-type CustomerOrderForm = z.infer<typeof customerOrderSchema>;
+type CustomerOrderForm = z.infer<ReturnType<typeof createCustomerOrderSchema>>;
 
 const getSavedPassengerIdentity = () => {
     let customerName = '';
@@ -57,6 +58,8 @@ const getSavedPassengerIdentity = () => {
 
 export const CustomerOrder: React.FC = () => {
     const navigate = useNavigate();
+    const { t, direction } = usePassengerI18n();
+    const customerOrderSchema = createCustomerOrderSchema(t);
     const debounceTimer = useRef<number | null>(null);
     const shouldReduceMotion = useReducedMotion();
 
@@ -222,7 +225,7 @@ export const CustomerOrder: React.FC = () => {
 
         if (!pickupAddress || !destinationAddress) {
             _isCalculatingMounting.current = false;
-            if (!isAuto) setErrorMessage('נא להזין עיר מוצא ועיר יעד לפני חישוב המחיר.');
+            if (!isAuto) setErrorMessage(t('נא להזין עיר מוצא ועיר יעד לפני חישוב המחיר.'));
             return;
         }
 
@@ -250,10 +253,10 @@ export const CustomerOrder: React.FC = () => {
                 setPriceError(res.data.fallbackWarning || '');
             } else {
                 setPriceError('');
-                if (!isAuto) setErrorMessage(res.error || 'שגיאה בחישוב מחיר');
+                if (!isAuto) setErrorMessage(res.error || t('שגיאה בחישוב מחיר'));
             }
         } catch (e) {
-            if (!isAuto) setErrorMessage('שגיאת תקשורת בחישוב מחיר');
+            if (!isAuto) setErrorMessage(t('שגיאת תקשורת בחישוב מחיר'));
         } finally {
             if (!isAuto) setIsLoading(false);
             setIsCalculating(false);
@@ -288,11 +291,11 @@ export const CustomerOrder: React.FC = () => {
                 setOrderId(res.data.orderId || 'חדשה');
             } else {
                 setStatus('error');
-                setErrorMessage(res.error || 'אירעה שגיאה בשליחת ההזמנה, אנא נסה שנית.');
+                setErrorMessage(res.error || t('אירעה שגיאה בשליחת ההזמנה, אנא נסו שוב.'));
             }
         } catch (e) {
             setStatus('error');
-            setErrorMessage('שגיאת תקשורת, אנא נסה שוב מאוחר יותר.');
+            setErrorMessage(t('שגיאת תקשורת, אנא נסו שוב מאוחר יותר.'));
         } finally {
             setIsLoading(false);
             setIsSubmitting(false);
@@ -301,29 +304,29 @@ export const CustomerOrder: React.FC = () => {
 
     if (status === 'success') {
         return (
-            <div className="bg-customer flex items-center justify-center p-6" dir="rtl">
+            <div className="bg-customer flex items-center justify-center p-6" dir={direction}>
                 <div className="bg-white border border-slate-200 p-8 sm:p-10 rounded-2xl shadow-2xl max-w-md w-full text-center animate-in zoom-in duration-500">
                     <div className="w-28 h-28 bg-accent-500/20 rounded-full flex items-center justify-center mx-auto mb-8 ring-8 ring-accent-500/10 animate-pulse">
                         <CheckCircle className="text-slate-900 w-14 h-14" />
                     </div>
-                    <h2 className="text-3xl font-black text-slate-900 mb-3 tracking-tight">הזמנתך הושלמה!</h2>
+                    <h2 className="text-3xl font-black text-slate-900 mb-3 tracking-tight">{t('הזמנתך הושלמה!')}</h2>
                     <p className="text-slate-500 mb-8 font-medium leading-relaxed">
-                        מספר הזמנה: <span className="font-mono font-black text-slate-900 bg-slate-100 px-3 py-1 rounded-lg">{orderId}</span><br />
+                        {t('מספר הזמנה:')} <span className="font-mono font-black text-slate-900 bg-slate-100 px-3 py-1 rounded-lg">{orderId}</span><br />
                         <span className={orderStatus === 'waiting_approval' ? 'text-amber-700 font-bold' : ''}>
                             {orderStatus === 'waiting_approval'
-                                ? '🕐 ההזמנה ממתינה לאישור תשלום מהתחנה. נעקב ונדרג אותך אחרי האישור.'
-                                : 'נסיעה בדרך למציאת נהג. נשלח לך עדכון כשהיא תקובע.'}
+                                ? t('🕐 ההזמנה ממתינה לאישור תשלום מהתחנה. נעדכן אותך לאחר האישור.')
+                                : t('נסיעה בדרך למציאת נהג. נשלח לך עדכון כשהיא שובצה.')}
                         </span>
                     </p>
                     <div className="flex flex-col gap-4">
                         <Link to="/profile" className="btn-premium w-full text-lg shadow-xl">
-                            <User size={20} /> לפרופיל ולהיסטוריית הנסיעות
+                            <User size={20} /> {t('לפרופיל ולהיסטוריית הנסיעות')}
                         </Link>
                         <button onClick={() => window.location.reload()} className="btn-premium-accent w-full text-lg shadow-xl">
-                            הזמן נסיעה נוספת
+                            {t('הזמינו נסיעה נוספת')}
                         </button>
                         <Link to="/" className="w-full py-4 text-slate-600 font-bold hover:text-slate-900 transition text-center block">
-                            חזור לדף הבית
+                            {t('חזרה לדף הבית')}
                         </Link>
                     </div>
                 </div>
@@ -346,7 +349,7 @@ export const CustomerOrder: React.FC = () => {
     };
 
     return (
-        <div className="passenger-order-form bg-customer pt-6 sm:pt-8 pb-20 sm:pb-24 px-4 font-sans" dir="rtl">
+        <div className="passenger-order-form bg-customer pt-6 sm:pt-8 pb-20 sm:pb-24 px-4 font-sans" dir={direction}>
             <div className={`mx-auto bg-white border border-slate-200 shadow-xl rounded-xl overflow-hidden transition-[max-width] duration-200 ${step === 3 ? 'max-w-5xl' : 'max-w-xl'}`}>
                 {/* Header & Progress Bar */}
                 <div className="pt-7 pb-8 px-5 sm:pt-8 sm:pb-8 sm:px-8 text-slate-900 relative">
@@ -354,8 +357,8 @@ export const CustomerOrder: React.FC = () => {
                         <ArrowRight size={22} />
                     </Link>
                     <div className="text-center mt-4 mb-7">
-                        <h1 className="text-2xl sm:text-3xl font-bold mb-2 tracking-tight">הזמנת מונית</h1>
-                        <p className="text-slate-500 text-sm font-medium">נסיעה בטוחה ומהירה מחכה לך</p>
+                        <h1 className="text-2xl sm:text-3xl font-bold mb-2 tracking-tight">{t('הזמנת מונית')}</h1>
+                        <p className="text-slate-500 text-sm font-medium">{t('נסיעה בטוחה ומהירה מחכה לך')}</p>
                     </div>
 
                     {/* Progress Steps - Premium Style */}
@@ -363,7 +366,7 @@ export const CustomerOrder: React.FC = () => {
                         {/* Step 1 */}
                         <div className="flex flex-col items-center gap-3 z-10 relative">
                             <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm transition-all duration-300 ${step >= 1 ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-400/30' : 'bg-slate-100 text-slate-600'}`}>1</div>
-                            <span className={`text-[11px] font-black uppercase tracking-widest ${step >= 1 ? 'text-slate-900' : 'text-slate-600'}`}>איפה?</span>
+                            <span className={`text-[11px] font-black uppercase tracking-widest ${step >= 1 ? 'text-slate-900' : 'text-slate-600'}`}>{t('איפה?')}</span>
                         </div>
                         {/* Line 1 */}
                         <div className="flex-1 px-4">
@@ -372,7 +375,7 @@ export const CustomerOrder: React.FC = () => {
                         {/* Step 2 */}
                         <div className="flex flex-col items-center gap-3 z-10 relative">
                             <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm transition-all duration-300 ${step >= 2 ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-400/30' : 'bg-slate-100 text-slate-600'}`}>2</div>
-                            <span className={`text-[11px] font-black uppercase tracking-widest ${step >= 2 ? 'text-slate-900' : 'text-slate-600'}`}>מתי?</span>
+                            <span className={`text-[11px] font-black uppercase tracking-widest ${step >= 2 ? 'text-slate-900' : 'text-slate-600'}`}>{t('מתי?')}</span>
                         </div>
                         {/* Line 2 */}
                         <div className="flex-1 px-4">
@@ -381,7 +384,7 @@ export const CustomerOrder: React.FC = () => {
                         {/* Step 3 */}
                         <div className="flex flex-col items-center gap-3 z-10 relative">
                             <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm transition-all duration-300 ${step >= 3 ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-400/30' : 'bg-slate-100 text-slate-600'}`}>3</div>
-                            <span className={`text-[11px] font-black uppercase tracking-widest ${step >= 3 ? 'text-slate-900' : 'text-slate-600'}`}>פרטים</span>
+                            <span className={`text-[11px] font-black uppercase tracking-widest ${step >= 3 ? 'text-slate-900' : 'text-slate-600'}`}>{t('פרטים')}</span>
                         </div>
                     </div>
                 </div>
@@ -402,14 +405,14 @@ export const CustomerOrder: React.FC = () => {
                                     <div className="bento-card surface-card">
                                         <div className="flex items-center justify-between mb-5">
                                             <div className="flex items-center gap-3">
-                                                <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-sm"><ArrowRight size={16} className="rotate-180" /></div>
-                                                <h3 className="font-black text-slate-800 text-lg">מאיפה לאסוף אותך?</h3>
+                                                <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-sm"><ArrowRight size={16} className={direction === 'rtl' ? 'rotate-180' : ''} /></div>
+                                                <h3 className="font-black text-slate-800 text-lg">{t('מאיפה לאסוף אותך?')}</h3>
                                             </div>
                                             <button
                                                 type="button"
                                                 onClick={async () => {
                                                     if (!navigator.geolocation) {
-                                                        setErrorMessage('זיהוי מיקום לא נתמך בדפדפן זה');
+                                                        setErrorMessage(t('זיהוי מיקום לא נתמך בדפדפן זה'));
                                                         return;
                                                     }
                                                     setIsLoading(true);
@@ -437,7 +440,7 @@ export const CustomerOrder: React.FC = () => {
                                                         }
                                                     }, (err) => {
                                                         console.error(err);
-                                                        setErrorMessage('לא הצלחנו לזהות את המיקום שלך. וודא שהרשאות המיקום מאושרות.');
+                                                        setErrorMessage(t('לא הצלחנו לזהות את המיקום שלך. ודא שהרשאות המיקום מאושרות.'));
                                                         setIsLoading(false);
                                                     });
                                                 }}
@@ -451,18 +454,18 @@ export const CustomerOrder: React.FC = () => {
                                                 name="pickupAddress"
                                                 control={control}
                                                 render={({ field }) => (
-                                                    <CityAutocomplete label="עיר" value={field.value} onChange={field.onChange} onSelect={(res) => field.onChange(res.name)} placeholder="בחר עיר..." searchType="city" />
+                                                    <CityAutocomplete label={t('עיר')} value={field.value} onChange={field.onChange} onSelect={(res) => field.onChange(res.name)} placeholder={t('בחר עיר...')} searchType="city" />
                                                 )}
                                             />
                                             {errors.pickupAddress && <p className="text-red-500 text-xs font-bold">{errors.pickupAddress?.message}</p>}
                                             {!watch('pickupAddress') && watch('pickupLat') && (
-                                                <p className="text-amber-700 text-[11px] font-bold animate-pulse">🔍 מזהה עיר... נא לבחור עיר ידנית אם אוטומטיה לא הצליחה</p>
+                                                <p className="text-amber-700 text-[11px] font-bold animate-pulse">🔍 {t('מזהה עיר... נא לבחור עיר ידנית אם האיתור האוטומטי לא הצליח')}</p>
                                             )}
                                             <Controller
                                                 name="pickupExactAddress"
                                                 control={control}
                                                 render={({ field }) => (
-                                                    <GooglePlacesAutocomplete label="כתובת מדויקת (רחוב ומספר)" value={field.value || ''} onChange={field.onChange} onSelect={(res) => { field.onChange(res.address); setValue('pickupLat', res.lat); setValue('pickupLng', res.lng); if (res.city) setValue('pickupAddress', res.city); }} placeholder="הזן רחוב ומספר..." apiKey={googleMapsApiKey} cityContext={watch('pickupAddress')} required={false} />
+                                                    <GooglePlacesAutocomplete label={t('כתובת מדויקת (רחוב ומספר)')} value={field.value || ''} onChange={field.onChange} onSelect={(res) => { field.onChange(res.address); setValue('pickupLat', res.lat); setValue('pickupLng', res.lng); if (res.city) setValue('pickupAddress', res.city); }} placeholder={t('הזן רחוב ומספר...')} apiKey={googleMapsApiKey} cityContext={watch('pickupAddress')} required={false} />
                                                 )}
                                             />
                                         </div>
@@ -471,14 +474,14 @@ export const CustomerOrder: React.FC = () => {
                                     <div className="bento-card surface-card">
                                         <div className="flex items-center gap-3 mb-5">
                                             <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center shadow-sm"><MapPin size={16} /></div>
-                                            <h3 className="font-black text-slate-800 text-lg">לאן נוסעים?</h3>
+                                            <h3 className="font-black text-slate-800 text-lg">{t('לאן נוסעים?')}</h3>
                                         </div>
                                         <div className="space-y-4">
                                             <Controller
                                                 name="destinationAddress"
                                                 control={control}
                                                 render={({ field }) => (
-                                                    <CityAutocomplete label="עיר" value={field.value} onChange={field.onChange} onSelect={(res) => field.onChange(res.name)} placeholder="בחר עיר..." searchType="city" />
+                                                    <CityAutocomplete label={t('עיר')} value={field.value} onChange={field.onChange} onSelect={(res) => field.onChange(res.name)} placeholder={t('בחר עיר...')} searchType="city" />
                                                 )}
                                             />
                                             {errors.destinationAddress && <p className="text-red-500 text-xs font-bold">{errors.destinationAddress?.message}</p>}
@@ -486,7 +489,7 @@ export const CustomerOrder: React.FC = () => {
                                                 name="destinationExactAddress"
                                                 control={control}
                                                 render={({ field }) => (
-                                                    <GooglePlacesAutocomplete label="כתובת מדויקת (רחוב ומספר)" value={field.value || ''} onChange={field.onChange} onSelect={(res) => { field.onChange(res.address); setValue('destLat', res.lat); setValue('destLng', res.lng); if (res.city) setValue('destinationAddress', res.city); }} placeholder="הזן רחוב ומספר..." apiKey={googleMapsApiKey} cityContext={watch('destinationAddress')} required={false} />
+                                                    <GooglePlacesAutocomplete label={t('כתובת מדויקת (רחוב ומספר)')} value={field.value || ''} onChange={field.onChange} onSelect={(res) => { field.onChange(res.address); setValue('destLat', res.lat); setValue('destLng', res.lng); if (res.city) setValue('destinationAddress', res.city); }} placeholder={t('הזן רחוב ומספר...')} apiKey={googleMapsApiKey} cityContext={watch('destinationAddress')} required={false} />
                                                 )}
                                             />
                                         </div>
@@ -494,7 +497,7 @@ export const CustomerOrder: React.FC = () => {
                                 </div>
 
                                 <button type="button" onClick={nextStep} className="btn-primary w-full mt-8 py-3.5 text-base font-semibold shadow-md flex items-center justify-center gap-2">
-                                    המשך לשלב הבא <ArrowRight size={20} className="rotate-180" />
+                                    {t('המשך לשלב הבא')} <ArrowRight size={20} className={direction === 'rtl' ? 'rotate-180' : ''} />
                                 </button>
                             </motion.div>
                         )}
@@ -511,12 +514,12 @@ export const CustomerOrder: React.FC = () => {
                             >
                                 <div className="surface-card p-6 sm:p-7 rounded-xl border border-slate-100 shadow-sm">
                                     <h3 className="font-black text-2xl text-slate-800 mb-8 flex items-center gap-3">
-                                        <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center shadow-sm"><Calendar size={20} /></div> מתי לאסוף אותך?
+                                        <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center shadow-sm">                                        <Calendar size={20} /></div> {t('מתי לאסוף אותך?')}
                                     </h3>
 
                                     <div className="space-y-6">
                                         <div>
-                                            <label className="block text-xs font-black text-slate-500 mb-2 uppercase tracking-widest">תאריך איסוף</label>
+                                            <label className="block text-xs font-black text-slate-500 mb-2 uppercase tracking-widest">{t('תאריך איסוף')}</label>
                                             <ShakeInput 
                                                 isInvalid={!!errors.pickupDate} 
                                                 {...register('pickupDate')} 
@@ -527,7 +530,7 @@ export const CustomerOrder: React.FC = () => {
                                             {errors.pickupDate && <p className="text-red-500 text-xs mt-2 font-bold">{errors.pickupDate?.message}</p>}
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-black text-slate-500 mb-2 uppercase tracking-widest">שעת איסוף</label>
+                                            <label className="block text-xs font-black text-slate-500 mb-2 uppercase tracking-widest">{t('שעת איסוף')}</label>
                                             <ShakeInput 
                                                 isInvalid={!!errors.pickupTime} 
                                                 {...register('pickupTime')} 
@@ -542,10 +545,10 @@ export const CustomerOrder: React.FC = () => {
 
                                 <div className="flex gap-4 mt-8">
                                     <button type="button" onClick={prevStep} className="btn-outline w-1/4 rounded-xl py-3.5 text-sm font-semibold">
-                                        חזור
+                                        {t('חזרה')}
                                     </button>
                                     <button type="button" onClick={nextStep} className="btn-primary w-3/4 py-3.5 text-base font-semibold shadow-md flex items-center justify-center gap-2">
-                                        להמשך <ArrowRight size={20} className="rotate-180" />
+                                        {t('להמשך')} <ArrowRight size={20} className={direction === 'rtl' ? 'rotate-180' : ''} />
                                     </button>
                                 </div>
                             </motion.div>
@@ -563,16 +566,16 @@ export const CustomerOrder: React.FC = () => {
                             >
                                 <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)] items-start gap-5 lg:gap-6">
                                 <div className="surface-card p-5 sm:p-6 rounded-xl border border-slate-100 shadow-sm space-y-5">
-                                    <h3 className="font-semibold text-xl text-slate-800">פרטי הנוסע והנסיעה</h3>
+                                    <h3 className="font-semibold text-xl text-slate-800">{t('פרטי הנוסע והנסיעה')}</h3>
 
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                                         <div>
-                                            <label className="block text-xs font-semibold text-slate-600 mb-2">שם מלא</label>
-                                            <ShakeInput isInvalid={!!errors.customerName} {...register('customerName')} placeholder="שם הלקוח" className={`w-full p-3 bg-white border ${errors.customerName ? 'border-red-500' : 'border-slate-200'} rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-medium text-slate-800 transition-all`} />
+                                            <label className="block text-xs font-semibold text-slate-600 mb-2">{t('שם מלא')}</label>
+                                            <ShakeInput isInvalid={!!errors.customerName} {...register('customerName')} placeholder={t('שם הלקוח')} className={`w-full p-3 bg-white border ${errors.customerName ? 'border-red-500' : 'border-slate-200'} rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-medium text-slate-800 transition-all`} />
                                             {errors.customerName && <p className="text-red-500 text-xs mt-2 font-bold">{errors.customerName.message}</p>}
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-semibold text-slate-600 mb-2">טלפון נייד</label>
+                                            <label className="block text-xs font-semibold text-slate-600 mb-2">{t('טלפון נייד')}</label>
                                             <ShakeInput isInvalid={!!errors.customerPhone} {...register('customerPhone')} type="tel" placeholder="050..." className={`w-full p-3 bg-white border ${errors.customerPhone ? 'border-red-500' : 'border-slate-200'} rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-medium text-slate-800 text-center tracking-widest transition-all`} dir="ltr" />
                                             {errors.customerPhone && <p className="text-red-500 text-xs mt-2 font-bold">{errors.customerPhone.message}</p>}
                                         </div>
@@ -580,36 +583,36 @@ export const CustomerOrder: React.FC = () => {
 
                                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
                                         <div className="col-span-1">
-                                            <label className="block text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1"><Users size={12} /> נוסעים</label>
+                                            <label className="block text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1"><Users size={12} /> {t('נוסעים')}</label>
                                             <select {...register('passengers')} className="w-full p-3 bg-white border border-slate-200 rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-medium text-slate-800">
                                                 {[1, 2, 3, 4, '5+'].map(num => <option key={num} value={num}>{num}</option>)}
                                             </select>
                                         </div>
                                         <div className="col-span-1">
-                                            <label className="block text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1"><Briefcase size={12} /> מזוודות</label>
+                                            <label className="block text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1"><Briefcase size={12} /> {t('מזוודות')}</label>
                                             <select {...register('luggage')} className="w-full p-3 bg-white border border-slate-200 rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-medium text-slate-800">
                                                 {[0, 1, 2, 3, 4, '5+'].map(num => <option key={num} value={num}>{num}</option>)}
                                             </select>
                                         </div>
                                         <div className="col-span-2">
-                                            <label className="block text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1"><Plane size={12} /> טיסה (אופצ')</label>
+                                            <label className="block text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1"><Plane size={12} /> {t('טיסה (אופציונלי)')}</label>
                                             <input {...register('flightNumber')} placeholder="LY001" className="w-full p-3 bg-white border border-slate-200 rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-medium text-slate-800" />
                                         </div>
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-semibold text-slate-600 mb-2">הערות כלליות</label>
-                                        <textarea {...register('pickupNotes')} placeholder="הערות לנהג (השאר ריק אם אין)" className="w-full p-3 bg-white border border-slate-200 rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-normal text-slate-800 h-24 transition-all" />
+                                        <label className="block text-xs font-semibold text-slate-600 mb-2">{t('הערות כלליות')}</label>
+                                        <textarea {...register('pickupNotes')} placeholder={t('הערות לנהג (אפשר להשאיר ריק)')} className="w-full p-3 bg-white border border-slate-200 rounded-md focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-normal text-slate-800 h-24 transition-all" />
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1"><CreditCard size={12} /> אמצעי תשלום</label>
+                                        <label className="block text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1"><CreditCard size={12} /> {t('אמצעי תשלום')}</label>
                                         <select {...register('paymentMethod')} className="w-full p-3 bg-white border border-slate-200 rounded-lg focus:ring-4 focus:ring-[#FACC15]/20 outline-none font-medium text-slate-900 appearance-none bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23475569%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C/svg%3E')] bg-[length:1rem] bg-[right_1rem_center] bg-no-repeat">
-                                            <option value="cash">מזומן לנהג</option>
-                                            <option value="bit">ביט / פייבוקס</option>
-                                            <option value="credit">כרטיס אשראי</option>
+                                            <option value="cash">{t('מזומן לנהג')}</option>
+                                            <option value="bit">{t('ביט / פייבוקס')}</option>
+                                            <option value="credit">{t('כרטיס אשראי')}</option>
                                         </select>
-                                        <p className="mt-2 text-xs text-slate-500">התשלום מתבצע ישירות מול הנהג. האתר אינו גובה תשלום מהנוסע.</p>
+                                        <p className="mt-2 text-xs text-slate-500">{t('התשלום מתבצע ישירות מול הנהג. האתר אינו גובה תשלום מהנוסע.')}</p>
                                     </div>
                                 </div>
                                     
@@ -621,7 +624,7 @@ export const CustomerOrder: React.FC = () => {
                                         transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeOut" }}
                                         className="surface-card p-5 sm:p-6"
                                     >
-                                        <h3 className="font-semibold text-xl text-slate-800 mb-4">סיכום מחיר</h3>
+                                        <h3 className="font-semibold text-xl text-slate-800 mb-4">{t('סיכום מחיר')}</h3>
                                         <div className="mb-5">
                                             <BiddingSlider
                                                 basePrice={Math.max(price, 0)}
@@ -637,7 +640,7 @@ export const CustomerOrder: React.FC = () => {
                                             </div>
                                         )}
                                         {price <= 0 && !isLoading && !isCalculating && (
-                                            <p className="text-amber-700 text-xs font-bold text-center mb-4">לא חושב מחיר אוטומטי — לחץ על "צפה במחיר סופי" לחישוב ידני</p>
+                                            <p className="text-amber-700 text-xs font-bold text-center mb-4">{t('המחיר לא חושב אוטומטית — לחצו על „צפייה במחיר סופי” לחישוב ידני')}</p>
                                         )}
                                         {price > 0 ? (
                                             <motion.div
@@ -648,18 +651,18 @@ export const CustomerOrder: React.FC = () => {
                                             >
                                                 <div className="space-y-3 text-sm">
                                                     <div className="flex items-center justify-between gap-3 text-slate-600">
-                                                        <span>מחיר הנסיעה</span>
+                                                        <span>{t('מחיר הנסיעה')}</span>
                                                         <span dir="ltr">₪{price}</span>
                                                     </div>
                                                     {tipAmount > 0 && (
                                                         <div className="flex items-center justify-between gap-3 text-slate-600">
-                                                            <span>תמריץ לנהג</span>
+                                                            <span>{t('תמריץ לנהג')}</span>
                                                             <span dir="ltr">+₪{tipAmount}</span>
                                                         </div>
                                                     )}
                                                 </div>
                                                 <div className="mt-4 flex items-end justify-between gap-3 border-t border-slate-200 pt-4">
-                                                    <p className="text-sm font-semibold text-slate-600">סה״כ לתשלום משוער</p>
+                                                    <p className="text-sm font-semibold text-slate-600">{t('סה״כ לתשלום משוער')}</p>
                                                     <p className="text-4xl font-bold text-slate-900 tracking-tight" dir="ltr">₪{price + tipAmount}</p>
                                                 </div>
                                                 {priceError && (
@@ -672,7 +675,7 @@ export const CustomerOrder: React.FC = () => {
                                                     <span className="rounded-lg bg-slate-100 px-3 py-2">{durationText || '--'}</span>
                                                 </div>
                                                 <button type="button" onClick={() => handleManualCompute(false)} className="text-sm text-blue-700 font-semibold hover:underline mt-5 flex items-center justify-center gap-2">
-                                                    <Search size={14} /> עדכן מחיר (שינוי יעד)
+                                                    <Search size={14} /> {t('עדכון המחיר (לאחר שינוי היעד)')}
                                                 </button>
                                             </motion.div>
                                         ) : (
@@ -682,20 +685,20 @@ export const CustomerOrder: React.FC = () => {
                                                 disabled={isLoading}
                                                 className="btn-premium-accent w-full text-xl shadow-[0_20px_40px_-5px_rgba(245,158,11,0.4)]"
                                             >
-                                                {isLoading || isCalculating ? <><Loader2 className="animate-spin" size={28} /> מחשב נתונים...</> : <><DollarSign size={28} /> צפה במחיר סופי</>}
+                                                {isLoading || isCalculating ? <><Loader2 className="animate-spin" size={28} /> {t('מחשב נתונים...')}</> : <><DollarSign size={28} /> {t('צפה במחיר סופי')}</>}
                                             </button>
                                         )}
                                     </motion.div>
                                 </div>
                                 {status === 'error' && (
                                     <div className="bg-red-50 text-red-600 p-4 rounded-lg text-sm text-center border border-red-100 font-semibold flex items-center justify-center gap-2">
-                                        <XCircle size={18} /> {errorMessage || 'אירעה שגיאה, נסה שוב.'}
+                                        <XCircle size={18} /> {errorMessage || t('אירעה שגיאה, נסו שוב.')}
                                     </div>
                                 )}
 
                                 <div className="passenger-order-actions grid grid-cols-[minmax(96px,0.75fr)_minmax(0,2.25fr)] gap-3 mt-6 sm:flex sm:gap-4 sm:mt-8">
                                     <button type="button" onClick={prevStep} className="btn-outline min-h-14 rounded-lg py-3.5 text-sm font-semibold sm:w-1/4">
-                                        חזור
+                                        {t('חזרה')}
                                     </button>
                                     <button
                                         type="submit"
@@ -703,10 +706,10 @@ export const CustomerOrder: React.FC = () => {
                                         className={`passenger-order-next-button btn-premium min-h-14 w-full rounded-lg text-base sm:w-3/4 sm:text-lg ${isLoading || isSubmitting || isCalculating || price <= 0 ? 'opacity-60 cursor-not-allowed' : 'shadow-[0_12px_24px_-12px_rgba(37,99,235,0.3)]'}`}
                                     >
                                         {isLoading || isSubmitting
-                                            ? <><Loader2 className="animate-spin" size={20} /> שולח את ההזמנה...</>
+                                            ? <><Loader2 className="animate-spin" size={20} /> {t('שולחים את ההזמנה...')}</>
                                             : price <= 0
-                                                ? 'נא לחשב מחיר'
-                                                : <><CheckCircle size={20} /> הזמן מונית עכשיו</>}
+                                                ? t('יש לחשב מחיר')
+                                                : <><CheckCircle size={20} /> {t('הזמינו מונית עכשיו')}</>}
                                     </button>
                                 </div>
                             </motion.div>
@@ -719,19 +722,19 @@ export const CustomerOrder: React.FC = () => {
                     <div className="flex flex-wrap justify-center gap-4 mb-4">
                         <div className="flex items-center gap-1.5 text-xs text-slate-700 font-bold bg-white px-3 py-1.5 rounded-xl shadow-sm border border-slate-200">
                             <CheckCircle size={14} className="text-emerald-500" />
-                            <span>פרטי מסלול לפני שליחה</span>
+                            <span>{t('פרטי מסלול לפני שליחה')}</span>
                         </div>
                         <div className="flex items-center gap-1.5 text-xs text-slate-700 font-bold bg-white px-3 py-1.5 rounded-xl shadow-sm border border-slate-200">
                             <Search size={14} className="text-blue-500" />
-                            <span>צפייה בפרטי מחיר</span>
+                            <span>{t('צפייה בפרטי מחיר')}</span>
                         </div>
                         <div className="flex items-center gap-1.5 text-xs text-slate-700 font-bold bg-white px-3 py-1.5 rounded-xl shadow-sm border border-slate-200">
                             <Clock size={14} className="text-amber-500" />
-                            <span>בחירת מועד נסיעה</span>
+                            <span>{t('בחירת מועד נסיעה')}</span>
                         </div>
                     </div>
                     <p className="text-slate-700 text-[11px] max-w-sm mx-auto leading-relaxed font-medium">
-                        פרטי המחיר, הנהג והנסיעה הזמינים יוצגו בהתאם להזמנה. <Link to="/about" className="text-blue-800 font-bold hover:underline">קרא עוד אודותינו</Link>.
+                        {t('פרטי המחיר, הנהג והנסיעה הזמינים יוצגו בהתאם להזמנה.')} <Link to="/about" className="text-blue-800 font-bold hover:underline">{t('קראו עוד עלינו')}</Link>.
                     </p>
                 </div>
             </div>
