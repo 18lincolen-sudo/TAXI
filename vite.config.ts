@@ -46,21 +46,21 @@ export default defineConfig(({ mode }) => {
           ]
         },
         manifest: {
-          name: 'TaxiWork Dispatch',
-          short_name: 'TaxiWork',
-          description: 'מערכת ניהול ושיגור מוניות מתקדמת',
-          theme_color: '#0F172A',
-          background_color: '#0F172A',
+          name: mode === 'passenger' ? 'TAXIPRO — הזמנת נסיעה' : 'TaxiWork Dispatch',
+          short_name: mode === 'passenger' ? 'TAXIPRO' : 'TaxiWork',
+          description: mode === 'passenger' ? 'תכנון והזמנת נסיעה באמצעות TAXIPRO' : 'מערכת ניהול ושיגור מוניות מתקדמת',
+          theme_color: mode === 'passenger' ? '#0B3A8C' : '#0F172A',
+          background_color: mode === 'passenger' ? '#0B3A8C' : '#0F172A',
           display: 'standalone',
           icons: [
             {
-              src: 'icons/icon-192.png',
+              src: mode === 'passenger' ? 'branding/icon-192.png' : 'icons/icon-192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any maskable'
             },
             {
-              src: 'icons/icon-512.png',
+              src: mode === 'passenger' ? 'branding/icon-512.png' : 'icons/icon-512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any maskable'

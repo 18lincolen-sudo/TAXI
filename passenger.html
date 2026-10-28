@@ -4,12 +4,57 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="TAXIPRO - הזמנת מוניות מהירה ובטוחה" />
-  <meta name="theme-color" content="#FACC15" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
-  <link rel="manifest" href="/manifest.passenger.json" />
-  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-  <title>TAXIPRO | הזמנת מונית</title>
+  <meta name="theme-color" content="#0B3A8C" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/branding/icon-192.png" />
+  <link rel="icon" type="image/x-icon" href="/branding/favicon.ico" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/branding/favicon-32.png" />
+  <link rel="icon" type="image/svg+xml" href="/branding/taxipro-icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/branding/apple-touch-icon-180.png" />
+  <!-- PASSENGER_SEO_START -->
+  <title>TAXIPRO | הזמנת נסיעה</title>
+  <meta name="description" content="TAXIPRO מאפשרת להזין נקודת איסוף ויעד, לבדוק את פרטי הנסיעה ולהמשיך לשליחת בקשת הזמנה. האפשרויות והמחיר המחושב מוצגים לפני שליחת הבקשה." />
+  <link rel="canonical" href="https://taxi-pro-il.netlify.app/" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://taxi-pro-il.netlify.app/" />
+  <meta property="og:title" content="TAXIPRO | הזמנת נסיעה" />
+  <meta property="og:description" content="TAXIPRO מאפשרת להזין נקודת איסוף ויעד, לבדוק את פרטי הנסיעה ולהמשיך לשליחת בקשת הזמנה." />
+  <meta property="og:image" content="https://taxi-pro-il.netlify.app/branding/taxipro-og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="TAXIPRO — נסיעות חכמות, יחד ובקלות" />
+  <meta property="og:site_name" content="TAXIPRO" />
+  <meta property="og:locale" content="he_IL" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://taxi-pro-il.netlify.app/branding/taxipro-og-image.png" />
+  <meta name="twitter:image:alt" content="TAXIPRO — נסיעות חכמות, יחד ובקלות" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://taxi-pro-il.netlify.app/#organization",
+        "name": "TAXIPRO",
+        "url": "https://taxi-pro-il.netlify.app/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://taxi-pro-il.netlify.app/branding/taxipro-logo-flat.svg",
+          "contentUrl": "https://taxi-pro-il.netlify.app/branding/taxipro-logo-flat.svg"
+        }
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://taxi-pro-il.netlify.app/#website",
+        "name": "TAXIPRO",
+        "url": "https://taxi-pro-il.netlify.app/",
+        "inLanguage": "he-IL"
+      }
+    ]
+  }
+  </script>
+  <!-- PASSENGER_SEO_END -->
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,7 +66,34 @@
 </head>
 
 <body class="app-shell app-shell-passenger">
-  <div id="root"></div>
+  <div id="root">
+    <!-- PASSENGER_ROOT_START -->
+    <main class="passenger-public-page" dir="rtl">
+      <header>
+        <h1>TAXIPRO — תכנון והזמנת נסיעה</h1>
+        <p>מזינים נקודת איסוף ויעד, בודקים את פרטי הנסיעה ואת המחיר המחושב וממשיכים לשליחת בקשת הזמנה.</p>
+        <p>המחיר והאפשרויות שיוצגו עשויים להשתנות בהתאם למסלול ולפרטי ההזמנה.</p>
+        <p><a href="/order">מעבר להזמנת נסיעה</a></p>
+      </header>
+      <section aria-labelledby="passenger-steps">
+        <h2 id="passenger-steps">איך מתכננים נסיעה?</h2>
+        <ol>
+          <li>מזינים את כתובת האיסוף והיעד.</li>
+          <li>בוחרים מועד ומוסיפים את פרטי הנוסעים והמטען.</li>
+          <li>בודקים את פרטי המחיר שמחושבים למסלול לפני שליחת הבקשה.</li>
+          <li>לאחר יצירת הזמנה, ניתן לעקוב אחר הסטטוס ופרטי הנהג הזמינים.</li>
+        </ol>
+      </section>
+      <nav aria-label="מידע לנוסעים">
+        <a href="/services">שירותים</a>
+        <a href="/compare">אפשרויות נסיעה</a>
+        <a href="/faq">שאלות נפוצות</a>
+        <a href="/about">אודות TAXIPRO</a>
+        <a href="/blog">מגזין TAXIPRO</a>
+      </nav>
+    </main>
+    <!-- PASSENGER_ROOT_END -->
+  </div>
   <script type="module" src="/entries/passenger.tsx"></script>
 </body>
 

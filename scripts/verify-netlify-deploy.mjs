@@ -33,6 +33,43 @@ for (const assetPath of new Set(assetPaths)) {
   await fetchOk(new URL(assetPath, `${baseUrl}/`).toString(), 'Homepage asset');
 }
 
+if (target === 'passenger') {
+  const expectedCanonicalBase = site?.url || 'https://taxi-pro-il.netlify.app';
+  const sitemapResponse = await fetchOk(`${baseUrl}/sitemap.xml`, 'Passenger sitemap');
+  const sitemap = await sitemapResponse.text();
+  if (!sitemap.includes(`<loc>${expectedCanonicalBase}/</loc>`)) {
+    throw new Error(`Passenger sitemap is missing its canonical homepage URL: ${expectedCanonicalBase}`);
+  }
+  const sitemapRoutes = [...sitemap.matchAll(/<loc>https?:\/\/[^/]+([^<]*)<\/loc>/g)]
+    .map(([, route]) => route || '/');
+  if (!sitemapRoutes.length) throw new Error('Passenger sitemap contains no URLs.');
+
+  const routeChecks = [
+    ['/about', 'נסיעה מתחילה'],
+    ['/services', 'השירותים שלנו'],
+    ['/compare', 'כל פרטי הנסיעה.'],
+    ['/faq', 'איך נוכל לעזור?'],
+    ['/blog', 'מגזין המוניות']
+  ];
+  for (const [route, expectedContent] of routeChecks) {
+    if (!sitemapRoutes.includes(route)) throw new Error(`Passenger sitemap is missing ${route}.`);
+    const response = await fetchOk(`${baseUrl}${route}`, `Passenger route ${route}`);
+    const pageHtml = await response.text();
+    const canonical = pageHtml.match(/<link[^>]+rel="canonical"[^>]+href="([^"]+)"/)?.[1];
+    if (canonical !== `${expectedCanonicalBase}${route}`) {
+      throw new Error(`Passenger route ${route} has an unexpected canonical URL: ${canonical || 'missing'}`);
+    }
+    if (!pageHtml.includes(expectedContent)) {
+      throw new Error(`Passenger route ${route} is not returning its pre-rendered page content.`);
+    }
+  }
+
+  const privateRoute = await fetchOk(`${baseUrl}/order`, 'Passenger private route');
+  if (!/noindex/i.test(privateRoute.headers.get('x-robots-tag') || '')) {
+    throw new Error('Passenger order route is missing its noindex response header.');
+  }
+}
+
 const probe = await fetchOk(`${baseUrl}/__taxipro_deploy_check__`, 'SPA fallback');
 const probeHtml = await probe.text();
 if (!/<div[^>]+id=["']root["']/.test(probeHtml)) throw new Error('SPA fallback did not return the application entrypoint.');

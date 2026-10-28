@@ -5,30 +5,31 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Clock, Calendar, User, ChevronLeft, CarFront } from 'lucide-react';
 import { usePassengerI18n } from '../config/passengerI18n';
 
+const PASSENGER_SITE_URL = 'https://taxi-pro-il.netlify.app';
+
 export const Blog: React.FC = () => {
   const navigate = useNavigate();
   const { t, direction, locale } = usePassengerI18n();
 
-  // Basic structured data for blog layout
   const schema = {
     "@context": "https://schema.org",
     "@type": "Blog",
-    "name": "TAXIPRO Insights - מדריכי מוניות ותשתיות",
-    "url": window.location.href, // Can be improved with env vars
-    "description": "20 מאמרים מקצועיים שילמדו אתכם איך להזמין מונית בשנת 2026.",
+    "name": "מגזין TAXIPRO",
+    "url": `${PASSENGER_SITE_URL}/blog`,
+    "description": "מידע לנוסעים על הזמנת נסיעות, תכנון מסלול ומעקב אחר הזמנה.",
     "blogPost": blogArticles.map(article => ({
       "@type": "BlogPosting",
       "headline": article.title,
       "datePublished": article.date,
-      "url": `${window.location.origin}/blog/${article.slug}`
+      "url": `${PASSENGER_SITE_URL}/blog/${article.slug}`
     }))
   };
 
   return (
     <div className="passenger-public-page min-h-screen bg-slate-50 text-slate-900 pb-20" dir={direction}>
       <SeoMeta
-        title={`${t('מגזין המוניות של ישראל 🚕')} | TAXIPRO`}
-        description={t('20 המאמרים המובילים לקבלת מוניות בשנת 2026. טיפים לתעריפים, הימנעות מעוקץ, הזמנות בזמן אמת לשדה התעופה ועוד.')}
+        title={`${t('מגזין TAXIPRO')} | ${t('מידע לנוסעים')}`}
+        description={t('מידע לנוסעים על הזמנת נסיעות, תכנון מסלול ומעקב אחר הזמנה באמצעות TAXIPRO.')}
         schemaData={schema}
       />
 

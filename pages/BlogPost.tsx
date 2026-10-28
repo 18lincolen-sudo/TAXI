@@ -5,6 +5,8 @@ import { blogArticles } from '../data/blogArticles';
 import { ArrowLeft, ArrowRight, User, Calendar, Clock, Share2, CornerUpRight } from 'lucide-react';
 import { usePassengerI18n } from '../config/passengerI18n';
 
+const PASSENGER_SITE_URL = 'https://taxi-pro-il.netlify.app';
+
 export const BlogPost: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
@@ -35,19 +37,19 @@ export const BlogPost: React.FC = () => {
     "headline": article.title,
     "description": article.excerpt,
     "image": article.imageUrl,
-    "author": {
-      "@type": "Person",
-      "name": article.author
-    },
+    "author": article.author === 'צוות TAXIPRO'
+      ? { "@type": "Organization", "name": "TAXIPRO" }
+      : { "@type": "Person", "name": article.author },
     "publisher": {
       "@type": "Organization",
       "name": "TAXIPRO",
       "logo": {
         "@type": "ImageObject",
-        "url": "https://taxi-pro-il.netlify.app/icons/icon-512.png"
+        "url": `${PASSENGER_SITE_URL}/branding/taxipro-logo-flat.svg`
       }
     },
-    "datePublished": article.date
+    "datePublished": article.date,
+    "mainEntityOfPage": `${PASSENGER_SITE_URL}/blog/${article.slug}`
   };
 
   return (

@@ -1142,7 +1142,7 @@ interface PassengerI18nContextValue {
 const PassengerI18nContext = createContext<PassengerI18nContextValue | null>(null);
 
 const getInitialLanguage = (): PassengerLanguage => {
-    const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    const stored = typeof localStorage === 'undefined' ? null : localStorage.getItem(LANGUAGE_STORAGE_KEY);
     return PASSENGER_LANGUAGES.includes(stored as PassengerLanguage) ? stored as PassengerLanguage : 'he';
 };
 

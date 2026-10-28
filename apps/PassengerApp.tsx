@@ -11,6 +11,7 @@ import { PassengerLanguageSwitcher } from '../components/PassengerLanguageSwitch
 import { Car, User, MapPin, Bell, ArrowLeft, Loader2, AlertCircle, LogOut, Clock, ShieldCheck, MapIcon, ChevronLeft, ArrowUpLeft, CircleDollarSign, Route as RouteIcon, CarFront } from 'lucide-react';
 import { RateRide } from '../pages/RateRide';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
+import { blogArticles } from '../data/blogArticles';
 
 // Lazy-loaded pages
 const CustomerOrder = lazy(() => import('../pages/CustomerOrder').then(m => ({ default: m.CustomerOrder })));
@@ -33,38 +34,101 @@ const LoadingSpinner: React.FC = () => {
 const PassengerRouteEffects: React.FC = () => {
     const { pathname } = useLocation();
     const { t } = usePassengerI18n();
+    const routePath = pathname.replace(/\/+$/, '') || '/';
+    const indexablePaths = [
+        PASSENGER_ROUTES.home,
+        PASSENGER_ROUTES.about,
+        PASSENGER_ROUTES.services,
+        PASSENGER_ROUTES.compare,
+        PASSENGER_ROUTES.faq,
+        PASSENGER_ROUTES.blog
+    ];
+    const isIndexable = indexablePaths.includes(routePath as typeof indexablePaths[number])
+        || blogArticles.some(article => routePath === `${PASSENGER_ROUTES.blog}/${article.slug}`);
+    const isHome = routePath === PASSENGER_ROUTES.home;
+    const homeTitle = `${t('הזמנת מונית')} | TAXIPRO`;
+    const homeDescription = 'תכנון והזמנת נסיעה באמצעות TAXIPRO. מזינים נקודת איסוף ויעד, בודקים את פרטי הנסיעה ואת המחיר המחושב לפני שליחת הבקשה.';
+    const homeUrl = 'https://taxi-pro-il.netlify.app/';
+    const brandImageUrl = `${homeUrl}branding/taxipro-og-image.png`;
 
     useEffect(() => {
         window.scrollTo({ top: 0, behavior: 'instant' });
     }, [pathname]);
 
-    const title = pathname.startsWith('/blog/')
+    const title = routePath.startsWith('/blog/')
         ? t('מגזין TAXIPRO')
-        : pathname === PASSENGER_ROUTES.order
+        : routePath === PASSENGER_ROUTES.order
             ? t('הזמנת מונית')
-            : pathname === PASSENGER_ROUTES.trackOrder
+            : routePath === PASSENGER_ROUTES.trackOrder
                 ? t('מעקב נסיעה')
-                : pathname === PASSENGER_ROUTES.profile
+                : routePath === PASSENGER_ROUTES.profile
                     ? t('הפרופיל שלי')
-                    : pathname === PASSENGER_ROUTES.rateRide
+                    : routePath === PASSENGER_ROUTES.rateRide
                         ? t('דירוג נסיעה')
-                        : pathname === PASSENGER_ROUTES.privacyPolicy
+                        : routePath === PASSENGER_ROUTES.privacyPolicy
                             ? t('פרטיות נוסעים')
-                            : pathname === PASSENGER_ROUTES.about
+                            : routePath === PASSENGER_ROUTES.about
                                 ? t('אודות TAXIPRO')
-                                : pathname === PASSENGER_ROUTES.services
+                                : routePath === PASSENGER_ROUTES.services
                                     ? t('השירותים שלנו')
-                                    : pathname === PASSENGER_ROUTES.faq
+                                    : routePath === PASSENGER_ROUTES.faq
                                         ? t('שאלות נפוצות')
-                                        : pathname === PASSENGER_ROUTES.compare
+                                        : routePath === PASSENGER_ROUTES.compare
                                             ? t('אפשרויות הנסיעה')
-                                            : pathname === PASSENGER_ROUTES.blog
+                                            : routePath === PASSENGER_ROUTES.blog
                                                 ? t('מגזין המוניות')
-                                                : pathname === PASSENGER_ROUTES.home
+                                                : routePath === PASSENGER_ROUTES.home
                                                     ? t('הזמנת מונית')
                                                     : t('העמוד לא נמצא');
 
-    return <Helmet><title>{title} | TAXIPRO</title></Helmet>;
+    return (
+        <Helmet>
+            <title>{title} | TAXIPRO</title>
+            {isHome && (
+                <>
+                    <meta name="description" content={homeDescription} />
+                    <link rel="canonical" href={homeUrl} />
+                    <meta property="og:type" content="website" />
+                    <meta property="og:url" content={homeUrl} />
+                    <meta property="og:title" content={homeTitle} />
+                    <meta property="og:description" content={homeDescription} />
+                    <meta property="og:image" content={brandImageUrl} />
+                    <meta property="og:image:type" content="image/png" />
+                    <meta property="og:image:width" content="1200" />
+                    <meta property="og:image:height" content="630" />
+                    <meta property="og:image:alt" content="TAXIPRO — נסיעות חכמות, יחד ובקלות" />
+                    <meta name="twitter:card" content="summary_large_image" />
+                    <meta name="twitter:image" content={brandImageUrl} />
+                    <meta name="twitter:image:alt" content="TAXIPRO — נסיעות חכמות, יחד ובקלות" />
+                    <script type="application/ld+json">
+                        {JSON.stringify({
+                            '@context': 'https://schema.org',
+                            '@graph': [
+                                {
+                                    '@type': 'Organization',
+                                    '@id': `${homeUrl}#organization`,
+                                    name: 'TAXIPRO',
+                                    url: homeUrl,
+                                    logo: {
+                                        '@type': 'ImageObject',
+                                        url: `${homeUrl}branding/taxipro-logo-flat.svg`
+                                    }
+                                },
+                                {
+                                    '@type': 'WebSite',
+                                    '@id': `${homeUrl}#website`,
+                                    name: 'TAXIPRO',
+                                    url: homeUrl,
+                                    inLanguage: 'he-IL'
+                                }
+                            ]
+                        })}
+                    </script>
+                </>
+            )}
+            {!isIndexable && <meta name="robots" content="noindex, nofollow" />}
+        </Helmet>
+    );
 };
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -237,8 +301,8 @@ const PassengerLanding: React.FC = () => {
                     <div className="passenger-home-inner relative z-10">
                         <div className="flex justify-between items-center mb-6 gap-4">
                             <div className="flex items-center gap-3">
-                                <div className="w-12 h-12 bg-yellow-400 rounded-2xl flex items-center justify-center text-slate-900 shadow-lg shrink-0">
-                                    <Car size={24} strokeWidth={2.5} />
+                                <div className="w-12 h-12 bg-yellow-400 rounded-2xl flex items-center justify-center text-slate-900 shadow-lg shrink-0 overflow-hidden">
+                                    <img src="/branding/taxipro-icon.svg" alt="" aria-hidden="true" className="h-full w-full object-cover" />
                                 </div>
                                 <div>
                                     <p className="text-slate-300 text-xs font-bold uppercase tracking-widest">TAXIPRO</p>
@@ -345,7 +409,9 @@ const PassengerLanding: React.FC = () => {
                 <main className="passenger-welcome-shell">
                     <section className="passenger-welcome-hero">
                         <div className="passenger-welcome-brand">
-                            <div className="passenger-brand-mark"><CarFront size={22} aria-hidden="true" /></div>
+                            <div className="passenger-brand-mark" aria-hidden="true">
+                                <img src="/branding/taxipro-icon.svg" alt="" className="h-full w-full rounded-[inherit] object-cover" />
+                            </div>
                             <span>TAXIPRO <span className="passenger-brand-separator">/</span> {t('נסיעה בראש שקט')}</span>
                         </div>
                         <div className="passenger-welcome-copy">

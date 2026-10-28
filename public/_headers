@@ -13,5 +13,38 @@
 /manifest*.json
   Cache-Control: no-cache, must-revalidate
 
+/order
+  X-Robots-Tag: noindex, nofollow
+
+/order/*
+  X-Robots-Tag: noindex, nofollow
+
+/order-taxi
+  X-Robots-Tag: noindex, nofollow
+
+/track-order
+  X-Robots-Tag: noindex, nofollow
+
+/track-order/*
+  X-Robots-Tag: noindex, nofollow
+
+/profile
+  X-Robots-Tag: noindex, nofollow
+
+/profile/*
+  X-Robots-Tag: noindex, nofollow
+
+/rate-ride
+  X-Robots-Tag: noindex, nofollow
+
+/ride/*
+  X-Robots-Tag: noindex, nofollow
+
+/smart-preview
+  X-Robots-Tag: noindex, nofollow
+
+/privacy-policy
+  X-Robots-Tag: noindex, nofollow
+
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

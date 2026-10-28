@@ -26,12 +26,68 @@ test('Netlify output validation requires app assets, SPA rules, and admin driver
   const output = await mkdtemp(path.join(os.tmpdir(), 'taxipro-netlify-'));
   try {
     await mkdir(path.join(output, 'assets'));
+    await mkdir(path.join(output, 'branding'));
     await mkdir(path.join(output, 'driver-app', 'assets'), { recursive: true });
-    await writeFile(path.join(output, 'index.html'), '<script type="module" src="/assets/passenger-build.js"></script><div id="root"></div>');
+    await mkdir(path.join(output, 'about'));
+    await mkdir(path.join(output, 'services'));
+    await mkdir(path.join(output, 'compare'));
+    await mkdir(path.join(output, 'faq'));
+    await mkdir(path.join(output, 'blog'));
+    const rootHtml = '<script type="module" src="/assets/passenger-build.js"></script><link rel="canonical" href="https://taxi-pro-il.netlify.app/"><link rel="icon" href="/branding/favicon.ico"><link rel="apple-touch-icon" href="/branding/apple-touch-icon-180.png"><meta property="og:image" content="/branding/taxipro-og-image.png"><script type="application/ld+json">/branding/taxipro-logo-flat.svg</script><div id="root">TAXIPRO — תכנון והזמנת נסיעה</div>';
+    const staticPage = '<link rel="canonical" href="https://taxi-pro-il.netlify.app/about"><div id="root">Page</div>';
+    await writeFile(path.join(output, 'index.html'), rootHtml);
     await writeFile(path.join(output, '_redirects'), '/* /index.html 200');
-    await writeFile(path.join(output, '_headers'), `/assets/*
+    await writeFile(path.join(output, '_headers'), `/order
+  X-Robots-Tag: noindex, nofollow
+
+/order/*
+  X-Robots-Tag: noindex, nofollow
+
+/order-taxi
+  X-Robots-Tag: noindex, nofollow
+
+/track-order
+  X-Robots-Tag: noindex, nofollow
+
+/track-order/*
+  X-Robots-Tag: noindex, nofollow
+
+/profile
+  X-Robots-Tag: noindex, nofollow
+
+/profile/*
+  X-Robots-Tag: noindex, nofollow
+
+/rate-ride
+  X-Robots-Tag: noindex, nofollow
+
+/ride/*
+  X-Robots-Tag: noindex, nofollow
+
+/smart-preview
+  X-Robots-Tag: noindex, nofollow
+
+/privacy-policy
+  X-Robots-Tag: noindex, nofollow
+
+/assets/*
   Cache-Control: public, max-age=31536000, immutable
 `);
+    await writeFile(path.join(output, 'robots.txt'), 'Sitemap: https://taxi-pro-il.netlify.app/sitemap.xml');
+    await writeFile(path.join(output, 'sitemap.xml'), '<urlset><url><loc>https://taxi-pro-il.netlify.app/</loc></url></urlset>');
+    await writeFile(path.join(output, 'manifest.webmanifest'), JSON.stringify({
+      icons: [{ src: '/branding/icon-192.png' }, { src: '/branding/icon-512.png' }]
+    }));
+    for (const file of [
+      'favicon.ico', 'favicon-32.png', 'apple-touch-icon-180.png',
+      'icon-192.png', 'icon-512.png', 'taxipro-icon.svg',
+      'taxipro-logo-flat.svg', 'taxipro-og-image.png'
+    ]) {
+      await writeFile(path.join(output, 'branding', file), 'asset');
+    }
+    for (const route of ['about', 'services', 'compare', 'faq', 'blog']) {
+      await writeFile(path.join(output, route, 'index.html'), staticPage);
+    }
     await writeFile(path.join(output, 'assets', 'app.js'), 'app');
     await writeFile(path.join(output, 'driver-app', 'assets', 'driver-build.js'), 'driver');
     await writeFile(path.join(output, 'driver.html'), '<script src="/driver-app/assets/driver-build.js"></script>');

@@ -325,18 +325,18 @@ The presets and tokens describe available conventions; individual pages still co
 | `npm run dev:passenger` | Passenger Vite development app |
 | `npm run dev:driver` | Driver Vite development app |
 | `npm run dev:admin` | Admin Vite development app |
-| `npm run build:passenger` | Passenger output under `dist/passenger` |
+| `npm run build:passenger` | Builds and pre-renders public passenger routes under `dist/passenger`; generates the sitemap |
 | `npm run build:driver` | Driver output under `dist/driver` |
 | `npm run build:admin` | Admin output under `dist/admin` |
 | `npm run build:all` | Runs the repository multi-target build script |
 | `npm run build:netlify` | Maps the Netlify site name to its fixed target and publishes that app to `dist`; rejects unknown/conflicting targets |
-| `npm run verify:netlify-deploy` | Checks the live Netlify homepage, SPA fallback and assets for the selected site |
+| `npm run verify:netlify-deploy` | Checks the live Netlify homepage, SPA fallback and assets; passenger checks also cover pre-rendered routes, canonical, sitemap and noindex headers |
 | `npm run gas:package` | Packages GAS modules into `GS-package` |
 | `npm run lint` | TypeScript check (`tsc --noEmit`) |
 | `npm test` | Root Node test suite |
 | `npm run audit:integration` | Integration audit script |
 
-`scripts/netlify-target.mjs` fixes the site map: `taxi-pro-il` → passenger, `taxipro-il` → driver and `admenachem-il` → admin. `scripts/netlify-build.mjs` rejects unknown or conflicting mappings, builds the target to `dist`, and validates the upload contents. For admin it also builds a driver app under `dist/driver-app` and copies its HTML to `dist/driver.html`. For manual multi-site releases, `npm run build:all` outputs `dist/passenger`, `dist/driver` and `dist/admin`; upload only the matching folder to each Netlify site. Run `npm run verify:netlify-deploy` after publishing to test the live URL and SPA/assets; the admin check also verifies its embedded driver portal. `netlify.toml` publishes `dist` and provides SPA fallback routing. Render remains a separate deployment of the Bridge from `bridge/` through `render.yaml`. GAS packaging/deployment is a separate step.
+`scripts/netlify-target.mjs` fixes the site map: `taxi-pro-il` → passenger, `taxipro-il` → driver and `admenachem-il` → admin. `scripts/netlify-build.mjs` rejects unknown or conflicting mappings, builds the target to `dist`, and validates the upload contents. Passenger builds pre-render public content routes and generate `sitemap.xml` from the route list and blog articles; their canonical domain is `https://taxi-pro-il.netlify.app`. For admin it also builds a driver app under `dist/driver-app` and copies its HTML to `dist/driver.html`. For manual multi-site releases, `npm run build:all` outputs `dist/passenger`, `dist/driver` and `dist/admin`; upload only the matching folder to each Netlify site. Run `npm run verify:netlify-deploy` after publishing to test the live URL and SPA/assets; the admin check also verifies its embedded driver portal. `netlify.toml` publishes `dist` and provides SPA fallback routing. Render remains a separate deployment of the Bridge from `bridge/` through `render.yaml`. GAS packaging/deployment is a separate step.
 
 ### Current deployment boundaries
 
