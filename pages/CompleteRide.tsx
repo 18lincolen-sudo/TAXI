@@ -509,7 +509,7 @@ export const CompleteRide: React.FC = () => {
 
     return (
         <div className="driver-complete-shell min-h-screen bg-surface flex items-center justify-center p-4 font-sans text-slate-900" dir="rtl">
-            <div className="dashboard-panel p-4 sm:p-8 rounded-[2.5rem] w-full max-w-3xl shadow-2xl relative overflow-hidden">
+            <div className="driver-complete-card dashboard-panel p-4 sm:p-8 rounded-[2.5rem] w-full max-w-3xl shadow-2xl relative overflow-hidden">
                 <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-amber-400 via-orange-500 to-red-500"></div>
 
                  {(status === 'confirming' || (status === 'submitting' && submittingFrom === 'confirming')) && (
@@ -520,7 +520,7 @@ export const CompleteRide: React.FC = () => {
                              </div>
                          )}
                          {/* Unified Ride Card */}
-                         <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4">
+                         <div className="driver-ride-details-card bg-slate-50 rounded-2xl border border-slate-200 p-4">
                              {/* Order Number Badge (top-right) */}
                              <div className="flex justify-between items-start">
                                  <div>
@@ -550,7 +550,7 @@ export const CompleteRide: React.FC = () => {
                                  <div className="h-48 mt-4 rounded-lg bg-slate-600 animate-pulse" aria-label="טוען מפה" />
                              )}
                              {/* Address Pair */}
-                             <div className="mt-4 space-y-2">
+                             <div className="driver-ride-addresses mt-4 space-y-2">
                                  <div className="flex items-start gap-2">
                                      <MapPin className="text-blue-500 w-5 h-5" />
                                      <p className="text-slate-900">{formatAddress(rideDetails?.pickupExactAddress ?? rideDetails?.pickupAddress ?? rideDetails?.pickup_address)}</p>
@@ -594,7 +594,7 @@ export const CompleteRide: React.FC = () => {
                          </div>
 
                          {/* Action Bar */}
-                         <div className="mt-6 grid grid-cols-2 gap-3">
+                         <div className="driver-ride-actions mt-6 grid grid-cols-2 gap-3">
                              {/* Primary Action Button */}
                              <button
                                  onClick={getPrimaryActionHandler()}
@@ -670,7 +670,7 @@ export const CompleteRide: React.FC = () => {
                         {/* Paypal Block */}
                         {paymentMethod === 'paypal' && (
                             <div className="mt-6 p-6 bg-blue-50 rounded-3xl border border-blue-100 animate-in slide-in-from-top-4">
-                                <p className="text-sm text-blue-800 font-bold mb-4 text-center">מעבר לסליקה מאובטחת של PayPal</p>
+                                <p className="text-sm text-blue-800 font-bold mb-4 text-center">המשך ל-PayPal להעברת העמלה. דיווח ואישור התשלום מתבצעים במערכת.</p>
                                 <a
                                     href={getPaypalLink()}
                                     target="_blank"

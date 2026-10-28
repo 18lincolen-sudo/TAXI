@@ -51,6 +51,9 @@ export const getHeatmapData = () =>
 export const getSystemHealth = () =>
   sendToBackend<any>('getSystemHealth');
 
+export const getPilotMetrics = () =>
+  sendToBackend<any>('getPilotMetrics');
+
 export const getManagedTriggerStatus = () =>
   sendToBackend<any>('getManagedTriggerStatus');
 

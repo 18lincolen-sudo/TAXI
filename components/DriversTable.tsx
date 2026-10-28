@@ -25,6 +25,64 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
     const [actionLoading, setActionLoading] = React.useState<string | null>(null);
     const [driversState, setDriversState] = React.useState<Driver[]>(drivers);
     const [confirmation, setConfirmation] = React.useState<ConfirmationState>({ mode: 'toggle', driver: null });
+    const [search, setSearch] = React.useState('');
+    const [driverFilter, setDriverFilter] = React.useState<'all' | 'approval' | 'active' | 'blocked' | 'attention'>('all');
+
+    const needsAttention = (driver: Driver) => {
+        const documentDates = [driver.insuranceExpiry, driver.licenseExpiry, driver.carDocExpiry].filter(Boolean);
+        const hasExpiringDocument = documentDates.some(value => {
+            const days = Math.ceil((new Date(value as string).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+            return !Number.isFinite(days) || days <= 30;
+        });
+        return hasExpiringDocument || (driver.debt ?? 0) > 0;
+    };
+
+    const visibleDrivers = React.useMemo(() => {
+        const query = search.trim().toLocaleLowerCase('he');
+        const statusPriority: Record<string, number> = {
+            pending_approval: 0, pending: 0, unverified: 0, blocked: 1, active: 2, deleted: 3
+        };
+        return driversState
+            .filter(driver => {
+                if (driverFilter === 'approval' && !['pending_approval', 'pending', 'unverified'].includes(driver.status)) return false;
+                if (driverFilter !== 'all' && driverFilter !== 'attention' && driverFilter !== driver.status
+                    && !(driverFilter === 'active' && driver.status === 'active')
+                    && !(driverFilter === 'blocked' && driver.status === 'blocked')) return false;
+                if (driverFilter === 'attention' && !needsAttention(driver)) return false;
+                if (query && ![driver.driverName, driver.phone, driver.driverId, driver.serviceArea, driver.taxiPlateNumber]
+                    .filter(Boolean).join(' ').toLocaleLowerCase('he').includes(query)) return false;
+                return true;
+            })
+            .sort((a, b) => (statusPriority[a.status] ?? 4) - (statusPriority[b.status] ?? 4));
+    }, [driversState, driverFilter, search]);
+
+    const filterPanel = (
+        <section className="grid gap-3 border-b border-slate-200 bg-slate-50/80 p-4 sm:grid-cols-[minmax(220px,1fr)_minmax(180px,auto)]" aria-label="חיפוש וסינון נהגים">
+            <label>
+                <span className="sr-only">חיפוש נהג</span>
+                <input
+                    type="search"
+                    value={search}
+                    onChange={event => setSearch(event.target.value)}
+                    placeholder="חיפוש לפי שם, טלפון, מזהה, אזור או מספר רכב"
+                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+                />
+            </label>
+            <label>
+                <span className="sr-only">סינון נהגים</span>
+                <select value={driverFilter} onChange={event => setDriverFilter(event.target.value as typeof driverFilter)} className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">
+                    <option value="all">כל הנהגים</option>
+                    <option value="approval">ממתינים לאישור</option>
+                    <option value="active">מאושרים</option>
+                    <option value="blocked">חסומים</option>
+                    <option value="attention">חוב או מסמך לטיפול</option>
+                </select>
+            </label>
+            <p className="text-xs text-slate-600 sm:col-span-2" aria-live="polite">
+                מוצגים {visibleDrivers.length} מתוך {driversState.length} נהגים · נהגים הממתינים לאישור מופיעים בראש הרשימה
+            </p>
+        </section>
+    );
 
     const requestConfirm = (mode: ConfirmationState['mode'], driver: Driver) => {
         setConfirmation({ mode, driver });
@@ -114,8 +172,21 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
         );
     }
 
+    if (visibleDrivers.length === 0) {
+        return (
+            <>
+                {filterPanel}
+                <div className="surface-card p-10 text-center" role="status">
+                    <h3 className="font-bold text-slate-900">לא נמצאו נהגים לפי החיפוש או הסינון</h3>
+                    <button type="button" onClick={() => { setSearch(''); setDriverFilter('all'); }} className="admin-button-secondary mt-3 min-h-11 px-4">נקה חיפוש וסינון</button>
+                </div>
+            </>
+        );
+    }
+
     return (
         <>
+            {filterPanel}
             <div className="hidden lg:block overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full min-w-[1120px] text-sm text-right border-collapse">
@@ -133,8 +204,8 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                            {driversState.map(d => (
-                                <tr key={d.driverId} className="transition-all hover:surface-card">
+                            {visibleDrivers.map(d => (
+                                <tr key={d.driverId} className={`transition-all hover:surface-card ${needsAttention(d) ? 'bg-amber-50/50' : ''}`}>
                                     <td className="px-6 py-6">
                                         <div 
                                             className="flex items-center gap-4 cursor-pointer group/name"
@@ -146,6 +217,7 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
                                             <div className="flex flex-col">
                                                 <span className="font-black text-slate-900 text-base group-hover/name:text-indigo-600 transition-colors">{d.driverName}</span>
                                                 <span className="text-[10px] text-slate-500 font-black uppercase tracking-widest">{d.carType || 'מונית'}</span>
+                                                {needsAttention(d) && <span className="text-[10px] font-bold text-amber-800">חוב או מסמך לבדיקה</span>}
                                             </div>
                                         </div>
                                     </td>
@@ -238,8 +310,8 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
             </div>
 
             <div className="lg:hidden space-y-3 px-3 pb-6">
-                {driversState.map(d => (
-                    <div key={d.driverId} className="surface-card rounded-2xl p-4 shadow-sm border border-slate-200 relative overflow-hidden group">
+                {visibleDrivers.map(d => (
+                    <div key={d.driverId} className={`surface-card rounded-2xl p-4 shadow-sm border relative overflow-hidden group ${needsAttention(d) ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'}`}>
                         <div className="flex items-center justify-between mb-4 relative z-10">
                             <div 
                                 className="flex items-center gap-3 cursor-pointer group/mobile-name"
@@ -256,6 +328,7 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
                                             {d.status === 'active' ? 'Online' : 'Offline'}
                                         </span>
                                     </div>
+                                    {needsAttention(d) && <span className="mt-1 block text-xs font-bold text-amber-800">חוב או מסמך לבדיקה</span>}
                                 </div>
                             </div>
                             <button

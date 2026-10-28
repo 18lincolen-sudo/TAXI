@@ -40,7 +40,7 @@ export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({ pa
                         <div className="w-10 h-10 sm:w-12 sm:h-12 bg-blue-100 rounded-xl flex items-center justify-center text-blue-600 flex-shrink-0"><CreditCard size={20} /></div>
                         <div className="text-right flex-1">
                             <p className="font-extrabold text-xs sm:text-sm md:text-base text-slate-900">פאיפל / כרטיס אשראי</p>
-                            <p className="text-[9px] sm:text-[10px] md:text-xs text-slate-500">סליקה מאובטחת</p>
+                            <p className="text-[9px] sm:text-[10px] md:text-xs text-slate-500">העברת עמלה דרך PayPal</p>
                         </div>
                     </div>
                     {paymentMethod === 'paypal' && <CheckCircle size={18} className="text-blue-600 flex-shrink-0" />}

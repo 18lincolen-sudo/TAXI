@@ -34,8 +34,12 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
     cancelAuth,
     offerData
 }) => {
-    // Helper to format address (if needed)
-    const formatAddress = (addr: string | undefined) => addr || 'כתובת לא זמינה';
+    const formatAddress = (exactAddress?: string, address?: string) => {
+        const exact = exactAddress?.trim();
+        const general = address?.trim();
+        if (exact && general && !exact.includes(general)) return `${exact}, ${general}`;
+        return exact || general || 'כתובת לא זמינה';
+    };
 
     return (
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -59,11 +63,23 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
                             <div className="flex-1 space-y-2">
                                 <div className="flex items-start gap-2">
                                     <MapPin className="text-blue-500 w-5 h-5" />
-                                    <p className="text-slate-900 font-medium">{formatAddress(offerData.pickupAddress ?? offerData.pickup_address)}</p>
+                                    <p className="text-slate-900 font-medium">
+                                        <span className="font-bold">איסוף: </span>
+                                        {formatAddress(
+                                            offerData.pickupExactAddress ?? offerData.pickup_exact_address,
+                                            offerData.pickupAddress ?? offerData.pickup_address
+                                        )}
+                                    </p>
                                 </div>
                                 <div className="flex items-start gap-2">
                                     <MapPin className="text-red-500 w-5 h-5" />
-                                    <p className="text-slate-900 font-medium">{formatAddress(offerData.destinationAddress ?? offerData.destination_address)}</p>
+                                    <p className="text-slate-900 font-medium">
+                                        <span className="font-bold">יעד: </span>
+                                        {formatAddress(
+                                            offerData.destinationExactAddress ?? offerData.destination_exact_address,
+                                            offerData.destinationAddress ?? offerData.destination_address
+                                        )}
+                                    </p>
                                 </div>
                             </div>
                             <div className="flex-shrink-0 flex items-center space-x-2">

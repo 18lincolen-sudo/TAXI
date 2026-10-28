@@ -55,7 +55,7 @@ export const StationPromoModal: React.FC<StationPromoModalProps> = ({ isOpen, on
 
                         <div className="space-y-4 mb-8">
                             <FeatureRow icon={Zap} text="שיגור נסיעות אוטומטי בוואטסאפ ובטלגרם" />
-                            <FeatureRow icon={TrendingUp} text="מערכת דוחות כספיים וסליקה מובנית" />
+                            <FeatureRow icon={TrendingUp} text="דוחות כספיים, ניהול עמלות ואישור תשלומים" />
                             <FeatureRow icon={Shield} text="שליטה מלאה על הצי ודירוג נהגים בזמן אמת" />
                         </div>
 
@@ -94,7 +94,7 @@ export const StationPromoModal: React.FC<StationPromoModalProps> = ({ isOpen, on
                                 <span className="font-bold text-lg text-white">מודל עמלות</span>
                                 <span className="text-xl font-black text-yellow-400">₪0 <span className="text-xs font-normal text-gray-500">/ חודש</span></span>
                             </div>
-                            <p className="text-xs text-gray-400">תשלום לפי נסיעה בלבד. אידיאלי לתחנות בצמיחה.</p>
+                            <p className="text-xs text-gray-400">עמלה לפי נסיעה, עם דיווח ואישור במערכת. אידיאלי לתחנות בצמיחה.</p>
                         </div>
 
                         {/* Plan 2 */}

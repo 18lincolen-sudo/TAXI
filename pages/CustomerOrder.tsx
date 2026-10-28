@@ -304,8 +304,8 @@ export const CustomerOrder: React.FC = () => {
 
     if (status === 'success') {
         return (
-            <div className="bg-customer flex items-center justify-center p-6" dir={direction}>
-                <div className="bg-white border border-slate-200 p-8 sm:p-10 rounded-2xl shadow-2xl max-w-md w-full text-center animate-in zoom-in duration-500">
+            <div className="passenger-order-success bg-customer flex items-center justify-center p-6" dir={direction}>
+                <div className="passenger-order-success-card bg-white border border-slate-200 p-8 sm:p-10 rounded-2xl shadow-2xl max-w-md w-full text-center animate-in zoom-in duration-500">
                     <div className="w-28 h-28 bg-accent-500/20 rounded-full flex items-center justify-center mx-auto mb-8 ring-8 ring-accent-500/10 animate-pulse">
                         <CheckCircle className="text-slate-900 w-14 h-14" />
                     </div>
@@ -319,10 +319,10 @@ export const CustomerOrder: React.FC = () => {
                         </span>
                     </p>
                     <div className="flex flex-col gap-4">
-                        <Link to="/profile" className="btn-premium w-full text-lg shadow-xl">
+                        <Link to="/profile" className="passenger-success-action btn-premium w-full text-lg shadow-xl">
                             <User size={20} /> {t('לפרופיל ולהיסטוריית הנסיעות')}
                         </Link>
-                        <button onClick={() => window.location.reload()} className="btn-premium-accent w-full text-lg shadow-xl">
+                        <button onClick={() => window.location.reload()} className="passenger-success-action btn-premium-accent w-full text-lg shadow-xl">
                             {t('הזמינו נסיעה נוספת')}
                         </button>
                         <Link to="/" className="w-full py-4 text-slate-600 font-bold hover:text-slate-900 transition text-center block">
@@ -350,7 +350,7 @@ export const CustomerOrder: React.FC = () => {
 
     return (
         <div className="passenger-order-form bg-customer pt-6 sm:pt-8 pb-20 sm:pb-24 px-4 font-sans" dir={direction}>
-            <div className={`mx-auto bg-white border border-slate-200 shadow-xl rounded-xl overflow-hidden transition-[max-width] duration-200 ${step === 3 ? 'max-w-5xl' : 'max-w-xl'}`}>
+            <div className={`passenger-order-card mx-auto bg-white border border-slate-200 shadow-xl rounded-xl overflow-hidden transition-[max-width] duration-200 ${step === 3 ? 'max-w-5xl' : 'max-w-xl'}`}>
                 {/* Header & Progress Bar */}
                 <div className="pt-7 pb-8 px-5 sm:pt-8 sm:pb-8 sm:px-8 text-slate-900 relative">
                     <Link to="/" className="absolute right-5 top-5 sm:right-6 sm:top-6 text-slate-600 hover:text-slate-900 transition bg-slate-50 p-2.5 rounded-full">
@@ -362,7 +362,7 @@ export const CustomerOrder: React.FC = () => {
                     </div>
 
                     {/* Progress Steps - Premium Style */}
-                    <div className="flex justify-between items-center relative z-10 px-4">
+                    <div className={`passenger-order-progress passenger-order-progress-step-${step} flex justify-between items-center relative z-10 px-4`}>
                         {/* Step 1 */}
                         <div className="flex flex-col items-center gap-3 z-10 relative">
                             <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm transition-all duration-300 ${step >= 1 ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-400/30' : 'bg-slate-100 text-slate-600'}`}>1</div>
@@ -402,7 +402,7 @@ export const CustomerOrder: React.FC = () => {
                                 className="space-y-6 flex-1"
                             >
                                 <div className="space-y-4">
-                                    <div className="bento-card surface-card">
+                                    <div className="passenger-order-location-card passenger-order-pickup bento-card surface-card">
                                         <div className="flex items-center justify-between mb-5">
                                             <div className="flex items-center gap-3">
                                                 <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-sm"><ArrowRight size={16} className={direction === 'rtl' ? 'rotate-180' : ''} /></div>
@@ -471,7 +471,7 @@ export const CustomerOrder: React.FC = () => {
                                         </div>
                                     </div>
 
-                                    <div className="bento-card surface-card">
+                                    <div className="passenger-order-location-card passenger-order-destination bento-card surface-card">
                                         <div className="flex items-center gap-3 mb-5">
                                             <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center shadow-sm"><MapPin size={16} /></div>
                                             <h3 className="font-black text-slate-800 text-lg">{t('לאן נוסעים?')}</h3>
@@ -512,7 +512,7 @@ export const CustomerOrder: React.FC = () => {
                                 transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeOut" }}
                                 className="space-y-8 flex-1"
                             >
-                                <div className="surface-card p-6 sm:p-7 rounded-xl border border-slate-100 shadow-sm">
+                                <div className="passenger-order-schedule surface-card p-6 sm:p-7 rounded-xl border border-slate-100 shadow-sm">
                                     <h3 className="font-black text-2xl text-slate-800 mb-8 flex items-center gap-3">
                                         <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center shadow-sm">                                        <Calendar size={20} /></div> {t('מתי לאסוף אותך?')}
                                     </h3>
@@ -564,8 +564,8 @@ export const CustomerOrder: React.FC = () => {
                                 transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeOut" }}
                                 className="space-y-6 flex-1"
                             >
-                                <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)] items-start gap-5 lg:gap-6">
-                                <div className="surface-card p-5 sm:p-6 rounded-xl border border-slate-100 shadow-sm space-y-5">
+                                <div className="passenger-order-details-layout grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)] items-start gap-5 lg:gap-6">
+                                <div className="passenger-order-passenger-details surface-card p-5 sm:p-6 rounded-xl border border-slate-100 shadow-sm space-y-5">
                                     <h3 className="font-semibold text-xl text-slate-800">{t('פרטי הנוסע והנסיעה')}</h3>
 
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -622,7 +622,7 @@ export const CustomerOrder: React.FC = () => {
                                         initial={shouldReduceMotion ? false : { scale: 0.98, opacity: 0 }}
                                         animate={{ scale: 1, opacity: 1 }}
                                         transition={{ duration: shouldReduceMotion ? 0 : 0.18, ease: "easeOut" }}
-                                        className="surface-card p-5 sm:p-6"
+                                        className="passenger-order-price-card surface-card p-5 sm:p-6"
                                     >
                                         <h3 className="font-semibold text-xl text-slate-800 mb-4">{t('סיכום מחיר')}</h3>
                                         <div className="mb-5">
@@ -661,7 +661,7 @@ export const CustomerOrder: React.FC = () => {
                                                         </div>
                                                     )}
                                                 </div>
-                                                <div className="mt-4 flex items-end justify-between gap-3 border-t border-slate-200 pt-4">
+                                                <div className="passenger-order-total mt-4 flex items-end justify-between gap-3 border-t border-slate-200 pt-4">
                                                     <p className="text-sm font-semibold text-slate-600">{t('סה״כ לתשלום משוער')}</p>
                                                     <p className="text-4xl font-bold text-slate-900 tracking-tight" dir="ltr">₪{price + tipAmount}</p>
                                                 </div>
@@ -718,7 +718,7 @@ export const CustomerOrder: React.FC = () => {
                 </form>
 
                 {/* E-E-A-T & Trust Signals Section */}
-                <div className="border-t border-slate-200 bg-slate-50 p-6 text-center rounded-b-2xl mt-2 relative z-10">
+                <div className="passenger-order-trust border-t border-slate-200 bg-slate-50 p-6 text-center rounded-b-2xl mt-2 relative z-10">
                     <div className="flex flex-wrap justify-center gap-4 mb-4">
                         <div className="flex items-center gap-1.5 text-xs text-slate-700 font-bold bg-white px-3 py-1.5 rounded-xl shadow-sm border border-slate-200">
                             <CheckCircle size={14} className="text-emerald-500" />

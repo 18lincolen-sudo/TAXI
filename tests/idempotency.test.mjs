@@ -6,6 +6,10 @@ const orderFiles = ['OrderCreation.gs', 'OrderAssignmentCore.gs', 'OrderDetailQu
 const source = (await Promise.all(
   orderFiles.map((file) => fs.readFile(new URL(`../GS/domain/orders/${file}`, import.meta.url), 'utf8'))
 )).join('\n');
+const orderHandlerSource = await fs.readFile(
+  new URL('../GS/api/ActionHandlers.Orders.gs', import.meta.url),
+  'utf8'
+);
 const apiSource = await (await import('node:fs/promises')).readFile(new URL('../services/api.ts', import.meta.url), 'utf8');
 const gasIdempotencySource = await fs.readFile(new URL('../GS/core/IdempotencyService.gs', import.meta.url), 'utf8');
 const authSource = await fs.readFile(new URL('../GS/security/AuthOtpRequest.gs', import.meta.url), 'utf8');
@@ -46,6 +50,20 @@ test('driver ride assignment invalidates the order cache before payment lookup',
   assert.doesNotMatch(paymentLookupSource, /Utils\.getDataMap\(['"]Orders['"],\s*['"]order_id['"]\)/);
   assert.match(paymentLookupSource, /Utils\.checkAuth\(token, 'driver', authSettings\)\s*&&\s*Utils\.compareIds/);
   assert.match(paymentLookupSource, /if \(!isAdmin && !isAssignedDriver && !isOwningPassenger\)/);
+});
+
+test('new orders invalidate cached order lookups after being appended', () => {
+  const saveStart = source.indexOf('_saveOrderRow:');
+  const saveSource = source.slice(saveStart);
+  assert.match(saveSource, /Utils\.appendRowWithRetry\(sheet, row\)\)\s*\{\s*Utils\.clearCache\(Schema\.Sheets\.ORDERS\);/);
+});
+
+test('offer details expose exact addresses only to admins or valid invite holders', () => {
+  const detailStart = source.indexOf('getOfferDetails:');
+  const details = source.slice(detailStart, source.indexOf('getPaymentInfo:', detailStart));
+  assert.match(details, /pickup_exact_address:\s*payload\.includeExactAddresses/);
+  assert.match(details, /destination_exact_address:\s*payload\.includeExactAddresses/);
+  assert.match(orderHandlerSource, /includeExactAddresses:\s*isAdmin \|\| hasValidInviteToken/);
 });
 
 test('OTP logs contain only a fingerprint and never the plaintext code', () => {

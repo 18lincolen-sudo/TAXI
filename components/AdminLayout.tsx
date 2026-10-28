@@ -109,7 +109,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, onLogout, is
             <div className="w-8 h-8 bg-gold-500 rounded-md flex items-center justify-center text-midnight-950 font-semibold text-sm">
               TX
             </div>
-            <span className="font-semibold text-lg text-text-primary">TAXIPRO</span>
+            <div className="min-w-0">
+              <span className="block font-semibold text-base leading-tight text-text-primary">TAXIPRO</span>
+              <span className="block max-w-[36vw] truncate text-xs text-text-muted">{pageTitle}</span>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <AdminThemeToggle isDark={isDarkTheme} onToggle={onToggleTheme} />

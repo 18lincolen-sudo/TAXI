@@ -132,6 +132,10 @@
                 ".read": "auth != null",
                 ".write": "auth != null && auth.token.admin === true"
             },
+            "pilot_metrics": {
+                ".read": "auth != null && auth.token.admin === true",
+                ".write": "auth != null && auth.token.admin === true"
+            },
             "stats": {
                 ".read": "auth != null && auth.token.admin === true",
                 ".write": "auth != null && auth.token.admin === true"

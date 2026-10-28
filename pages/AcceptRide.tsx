@@ -367,7 +367,7 @@ export const AcceptRide: React.FC = () => {
 
     return (
         <div className="driver-accept-shell min-h-screen bg-surface flex items-start sm:items-center justify-center p-2 sm:p-4 font-sans text-slate-900" dir="rtl">
-            <div className="dashboard-panel p-4 sm:p-8 rounded-2xl sm:rounded-3xl w-full max-w-md shadow-2xl relative overflow-hidden border border-slate-100 mt-2 sm:mt-0">
+            <div className="driver-accept-card dashboard-panel p-4 sm:p-8 rounded-2xl sm:rounded-3xl w-full max-w-md shadow-2xl relative overflow-hidden border border-slate-100 mt-2 sm:mt-0">
 
                 {/* Header / Brand */}
                 <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-yellow-400 to-orange-500"></div>

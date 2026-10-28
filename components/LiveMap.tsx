@@ -131,6 +131,8 @@ interface LiveMapProps {
     className?:   string;
     showTileErrorFallback?: boolean;
     onSmartAssignClick?: (orderId: string) => void;
+    selectedOrderId?: string | null;
+    onOrderSelect?: (orderId: string) => void;
 }
 
 const safeLat = (value: unknown): number | null => {
@@ -342,6 +344,8 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
     globalMode, className,
     showTileErrorFallback = false,
     onSmartAssignClick,
+    selectedOrderId,
+    onOrderSelect,
 }) => {
     const [hasTileError, setHasTileError] = useState(false);
     const safeOrders = orders?.filter(order => order != null) ?? [];
@@ -448,7 +452,11 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
                     return (
                         <React.Fragment key={`order-group-${idx}`}>
                             {puCoords && (
-                                <Marker position={puCoords} icon={getStatusIcon(o.status)}>
+                                <Marker
+                                    position={puCoords}
+                                    icon={selectedOrderId === String(o.orderId) ? createMarkerIcon('#6366f1') : getStatusIcon(o.status)}
+                                    eventHandlers={{ click: () => onOrderSelect?.(String(o.orderId)) }}
+                                >
                                     <Popup>
                                         <div className="text-right font-sans" dir="rtl">
                                             <strong className="text-slate-800 block mb-1">נוסע: {o.customerName || 'לקוח מזדמן'}</strong>
@@ -467,8 +475,11 @@ export const LiveMapComponent: React.FC<LiveMapProps> = ({
                                 </Marker>
                             )}
                             {dsCoords && activeStatuses.includes(o.status) && (
-                                <Marker position={dsCoords}
-                                        icon={o.status === 'completed' || o.status === 'paid' ? greenIcon : redIcon}>
+                                <Marker
+                                    position={dsCoords}
+                                    icon={selectedOrderId === String(o.orderId) ? createMarkerIcon('#6366f1') : o.status === 'completed' || o.status === 'paid' ? greenIcon : redIcon}
+                                    eventHandlers={{ click: () => onOrderSelect?.(String(o.orderId)) }}
+                                >
                                     <Popup>
                                         <strong dir="ltr">הזמנה #{o.orderId} · יעד</strong><br />
                                         {o.destinationAddress}<br />
@@ -555,5 +566,7 @@ export const LiveMap = React.memo(LiveMapComponent, (prevProps, nextProps) =>
     prevProps.status      === nextProps.status      &&
     prevProps.showHeatmap === nextProps.showHeatmap  &&
     isEqual(prevProps.heatmapData, nextProps.heatmapData) &&
-    prevProps.globalMode  === nextProps.globalMode
+    prevProps.globalMode  === nextProps.globalMode &&
+    prevProps.selectedOrderId === nextProps.selectedOrderId
+    && prevProps.onOrderSelect === nextProps.onOrderSelect
 );

@@ -269,7 +269,7 @@ const PassengerLanding: React.FC = () => {
                 </header>
 
                 <main className="passenger-home-content max-w-6xl mx-auto px-4 sm:px-6 -mt-8 relative z-20 space-y-4">
-                    <Link to={PASSENGER_ROUTES.order} className="group bg-yellow-400 p-6 rounded-3xl shadow-xl shadow-yellow-400/20 flex items-center gap-5 active:scale-95 transition-all">
+                    <Link to={PASSENGER_ROUTES.order} className="passenger-home-order-cta group bg-yellow-400 p-6 rounded-3xl shadow-xl shadow-yellow-400/20 flex items-center gap-5 active:scale-95 transition-all">
                         <div className="w-16 h-16 bg-slate-900 rounded-2xl flex items-center justify-center text-yellow-400 shadow-inner">
                             <MapPin size={32} strokeWidth={2.5} />
                         </div>
@@ -283,14 +283,14 @@ const PassengerLanding: React.FC = () => {
                     </Link>
 
                     <div className="grid grid-cols-2 gap-4">
-                        <Link to={PASSENGER_ROUTES.trackOrder} className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center gap-2 active:scale-95 transition-all">
+                        <Link to={PASSENGER_ROUTES.trackOrder} className="passenger-home-shortcut bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center gap-2 active:scale-95 transition-all">
                             <div className="w-12 h-12 bg-blue-50 text-blue-500 rounded-xl flex items-center justify-center mb-1">
                                 <Clock size={24} />
                             </div>
                             <span className="font-black text-sm">{t('מעקב נסיעה')}</span>
                             <span className="text-[10px] text-slate-600 font-bold">{t('צפה בהזמנות פעילות')}</span>
                         </Link>
-                        <Link to={PASSENGER_ROUTES.profile} className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center gap-2 active:scale-95 transition-all">
+                        <Link to={PASSENGER_ROUTES.profile} className="passenger-home-shortcut bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center gap-2 active:scale-95 transition-all">
                             <div className="w-12 h-12 bg-purple-50 text-purple-500 rounded-xl flex items-center justify-center mb-1">
                                 <User size={24} />
                             </div>

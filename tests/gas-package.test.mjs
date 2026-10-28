@@ -17,7 +17,8 @@ const addedOperationalActions = [
   'setupManagedTriggers',
   'deleteManagedTriggers',
   'getFirebaseSyncQueueStatus',
-  'retryFirebaseSyncQueue'
+  'retryFirebaseSyncQueue',
+  'getPilotMetrics'
 ];
 
 test('GS retains all API action names and every source file parses', async () => {
@@ -41,8 +42,8 @@ test('GS retains all API action names and every source file parses', async () =>
   const documentedActions = [...documentedInventory.matchAll(/`([^`]+)`/g)]
     .map((match) => match[1]);
 
-  assert.equal(migratedActionNames.length, 128);
-  assert.equal(new Set(migratedActionNames).size, 128);
+  assert.equal(migratedActionNames.length, 129);
+  assert.equal(new Set(migratedActionNames).size, 129);
   for (const name of addedOperationalActions) assert.ok(migratedActionNames.includes(name), `${name} must be available`);
   assert.deepEqual([...registeredActionNames].sort(), [...migratedActionNames].sort());
   assert.deepEqual([...documentedActions].sort(), [...migratedActionNames].sort());
@@ -64,7 +65,7 @@ test('GS modules load together with the complete set of runtime facades', async 
     `NotificationQueue, NotificationService, OrderService, SettingsService, WhatsAppService, Utils })`
   );
 
-  assert.equal(Object.keys(runtime.ActionHandlers).length, 128);
+  assert.equal(Object.keys(runtime.ActionHandlers).length, 129);
   assert.equal(typeof runtime.AuthService.loginWithFirebaseToken, 'function');
   assert.equal(typeof runtime.NotificationService.handleTelegramMessage, 'function');
   assert.equal(typeof runtime.NotificationService.sendAdminAlert, 'function');

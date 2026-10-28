@@ -73,6 +73,7 @@ const TabButton: React.FC<{ active: boolean; onClick: () => void; label: string;
     onClick={onClick}
     title={label}
     data-tooltip={label}
+    aria-pressed={active}
     className={`tab-pill admin-dashboard-tab ${active ? 'tab-pill-active' : ''}`}
   >
     <span className={`admin-dashboard-tab-icon ${active ? 'is-active' : ''}`} aria-hidden="true">
@@ -136,6 +137,9 @@ export const AdminDashboard: React.FC = () => {
   const [mapData, setMapData] = useState<{ orders: Order[], drivers: Driver[] }>({ orders: [], drivers: [] });
 
   const [activeTab, setActiveTab] = useState<'orders' | 'drivers' | 'map' | 'heatmap' | 'scheduled' | 'analytics' | 'queues'>('orders');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('');
+  const [orderDriverFilter, setOrderDriverFilter] = useState('');
+  const [selectedMapOrderId, setSelectedMapOrderId] = useState<string | null>(null);
   const [heatmapData, setHeatmapData] = useState<number[][]>([]);
   const [isFetchingHeatmap, setIsFetchingHeatmap] = useState(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState<string | null>(null);
@@ -145,6 +149,7 @@ export const AdminDashboard: React.FC = () => {
   const [expiryAlerts, setExpiryAlerts] = useState<any[]>([]);
   const [passengerLocations, setPassengerLocations] = useState<Record<string, any>>({});
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' | 'warning' } | null>(null);
+  const [dashboardError, setDashboardError] = useState('');
   // GAS provides the canonical snapshot. Firebase enriches it with live
   // updates and must never block the dashboard from opening.
   const [firebaseError, setFirebaseError] = useState<string | null>(null);
@@ -391,6 +396,7 @@ export const AdminDashboard: React.FC = () => {
   };
 
   const fetchData = useCallback(async (isInitial = true, includeAuxiliary = true) => {
+    let bundleSucceeded = false;
     if (isInitial) {
       dispatch(setOrdersLoading(true));
       dispatch(setStatsLoading(true));
@@ -401,6 +407,7 @@ export const AdminDashboard: React.FC = () => {
       // Limit bundle fetch to 50 and specify 'active' explicitly to reduce GAS response payload
       const bundleRes = await getDashboardBundle(50, 'active');
       if (bundleRes.ok && bundleRes.data) {
+        bundleSucceeded = true;
         const { orders: apiOrders, stats: apiStats, drivers: apiDrivers, settings: apiSettings } = bundleRes.data;
         if (apiOrders) dispatch(setActiveOrders(apiOrders));
         if (apiStats) dispatch(setStatsData(apiStats));
@@ -410,9 +417,13 @@ export const AdminDashboard: React.FC = () => {
         }
         if (apiSettings) dispatch(setSettingsData(apiSettings));
         setLastRefreshTime(new Date());
+        setDashboardError('');
+      } else {
+        setDashboardError(bundleRes.error || 'לא ניתן לטעון את תמונת מצב הניהול.');
       }
     } catch (e) {
       console.error('[fetchData] Bundle fetch error:', e);
+      setDashboardError(e instanceof Error ? `טעינת נתוני הניהול נכשלה: ${e.message}` : 'טעינת נתוני הניהול נכשלה עקב שגיאת תקשורת.');
     } finally {
       if (isInitial) {
         dispatch(setOrdersLoading(false));
@@ -428,23 +439,33 @@ export const AdminDashboard: React.FC = () => {
                 drivers: Array.isArray(mapRes.data.drivers) ? mapRes.data.drivers.filter((driver: Driver | null) => driver != null) : [],
               });
             }
-          }).catch(() => { });
+            else setDashboardError(mapRes.error || 'לא ניתן לעדכן את נתוני המפה.');
+          }).catch(error => {
+            setDashboardError(error instanceof Error ? `עדכון המפה נכשל: ${error.message}` : 'עדכון המפה נכשל.');
+          });
           checkDocumentExpiry().then(res => {
             if (res.ok && res.data) setExpiryAlerts(res.data);
-          }).catch(() => { });
-        } catch (e) { }
+            else setDashboardError(res.error || 'לא ניתן לבדוק את תוקף המסמכים.');
+          }).catch(error => {
+            setDashboardError(error instanceof Error ? `בדיקת המסמכים נכשלה: ${error.message}` : 'בדיקת המסמכים נכשלה.');
+          });
+        } catch (error) {
+          setDashboardError(error instanceof Error ? error.message : 'טעינת נתוני עזר נכשלה.');
+        }
       }
     }
+    return bundleSucceeded;
   }, [dispatch]);
 
   const handleEditOrder = useCallback((orderId: string) => {
     setSelectedOrderId(orderId);
   }, []);
 
-  const handleRefresh = useCallback(() => {
-    fetchData(true);
-    setLastRefreshTime(new Date());
-    setToast({ message: 'עדכנתי את הנתונים', type: 'success' });
+  const handleRefresh = useCallback(async () => {
+    const refreshed = await fetchData(true);
+    setToast(refreshed
+      ? { message: 'עדכנתי את הנתונים', type: 'success' }
+      : { message: 'רענון הנתונים נכשל. בדוק את הודעת השגיאה ונסה שוב.', type: 'error' });
   }, [fetchData]);
 
   // Filtered Stats Utility
@@ -687,6 +708,27 @@ export const AdminDashboard: React.FC = () => {
   const liveOperationsOrders = mapData.orders.filter(
     order => !['completed', 'cancelled', 'failed', 'expired'].includes(order.status)
   );
+  const waitingPaymentOrders = orders.filter(order =>
+    order.status === 'waiting_approval' || String(order.paymentCompleted || '').toLowerCase() === 'waiting_approval'
+  );
+  const unassignedOrders = orders.filter(order =>
+    !order.driverId && ['pending', 'broadcasted'].includes(order.status)
+  );
+  const healthRoles = systemHealth?.data?.userData?.roles || systemHealth?.data?.user_data?.roles || {};
+  const whatsappHealthAvailable = Boolean(systemHealth?.data && Object.keys(healthRoles).length);
+  const disconnectedRoleNames = ([
+    ['dispatcher', 'מערכת'], ['driver', 'נהג'], ['passenger', 'נוסע']
+  ] as const).filter(([role]) => whatsappHealthAvailable && healthRoles[role]?.connected !== true).map(([, label]) => label);
+  const openOrdersWithStatus = (status = '') => {
+    setOrderStatusFilter(status);
+    setOrderDriverFilter('');
+    setActiveTab('orders');
+  };
+  const openUnassignedOrders = () => {
+    setOrderStatusFilter('');
+    setOrderDriverFilter('unassigned');
+    setActiveTab('orders');
+  };
 
   return (
     <div className="admin-dashboard-page min-h-screen bg-slate-50 relative font-sans selection:bg-indigo-500 selection:text-slate-900" dir="rtl">
@@ -699,6 +741,17 @@ export const AdminDashboard: React.FC = () => {
               <div className="font-bold">עדכונים חיים מתחברים</div>
               <div className="text-xs text-amber-800 mt-0.5">{firebaseError}</div>
             </div>
+          </div>
+        )}
+        {dashboardError && (
+          <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-950 shadow-sm sm:flex-row sm:items-center sm:justify-between" role="alert" dir="rtl">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" aria-hidden="true" />
+              <div><p className="font-bold">חלק מנתוני הניהול אינם זמינים</p><p className="mt-1 text-sm">{dashboardError}</p></div>
+            </div>
+            <button type="button" onClick={() => { void handleRefresh(); }} disabled={isLoading} className="admin-button-secondary inline-flex min-h-11 shrink-0 items-center justify-center gap-2 px-4 disabled:opacity-60">
+              <RefreshCw size={16} className={isLoading ? 'animate-spin' : ''} /> נסה שוב
+            </button>
           </div>
         )}
 
@@ -724,6 +777,36 @@ export const AdminDashboard: React.FC = () => {
           </div>
         </div>
 
+        <section className="mb-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-labelledby="admin-attention-title">
+          <h2 id="admin-attention-title" className="sr-only">פריטים הדורשים תשומת לב</h2>
+          <button type="button" onClick={() => openOrdersWithStatus('__waiting_payment__')} className="flex min-h-20 items-center justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-right transition hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-700">
+            <span className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-800"><AlertTriangle size={21} /></span>
+              <span><span className="block font-bold text-amber-950">תשלומים לאישור</span><span className="text-xs text-amber-800">מעבר להזמנות שממתינות לאישור תשלום</span></span>
+            </span>
+            <span className="text-2xl font-black text-amber-900">{waitingPaymentOrders.length}</span>
+          </button>
+          <button type="button" onClick={openUnassignedOrders} className="flex min-h-20 items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-indigo-50 px-5 py-4 text-right transition hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-700">
+            <span className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-100 text-indigo-800"><UserX size={21} /></span>
+              <span><span className="block font-bold text-indigo-950">הזמנות ללא נהג</span><span className="text-xs text-indigo-800">הזמנות שממתינות לשיבוץ</span></span>
+            </span>
+            <span className="text-2xl font-black text-indigo-900">{unassignedOrders.length}</span>
+          </button>
+          <button type="button" onClick={() => navigate('/settings')} className={`flex min-h-20 items-center justify-between gap-4 rounded-2xl border px-5 py-4 text-right transition focus-visible:outline focus-visible:outline-2 ${disconnectedRoleNames.length ? 'border-rose-300 bg-rose-50 hover:bg-rose-100 focus-visible:outline-rose-700' : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 focus-visible:outline-emerald-700'}`}>
+            <span className="flex items-center gap-3">
+              <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${disconnectedRoleNames.length ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                {disconnectedRoleNames.length ? <AlertTriangle size={21} /> : <CheckCircle size={21} />}
+              </span>
+              <span>
+                <span className="block font-bold text-slate-950">{disconnectedRoleNames.length ? 'חיבור WhatsApp דורש בדיקה' : 'חיבורי WhatsApp'}</span>
+                <span className="text-xs text-slate-700">{disconnectedRoleNames.length ? `מנותק: ${disconnectedRoleNames.join(', ')}` : whatsappHealthAvailable ? 'כל החשבונות מחוברים' : 'סטטוס החיבור אינו זמין כרגע'}</span>
+              </span>
+            </span>
+            <span className={`text-sm font-bold ${disconnectedRoleNames.length ? 'text-rose-800' : whatsappHealthAvailable ? 'text-emerald-800' : 'text-slate-700'}`}>{disconnectedRoleNames.length ? 'בדיקה' : whatsappHealthAvailable ? 'תקין' : 'לא ידוע'}</span>
+          </button>
+        </section>
+
         <DashboardHeader
         statsPeriod={statsPeriod}
         setStatsPeriod={setStatsPeriod}
@@ -734,7 +817,7 @@ export const AdminDashboard: React.FC = () => {
         setIsCreateOrderModalOpen={setIsCreateOrderModalOpen}
       />
 
-      <StatsCards stats={stats} currentView={currentView} statsPeriod={statsPeriod} />
+      <StatsCards stats={stats} currentView={currentView} statsPeriod={statsPeriod} onOpenOrders={openOrdersWithStatus} />
 
         {/* AI Smart Command Box */}
 
@@ -836,7 +919,7 @@ export const AdminDashboard: React.FC = () => {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3 border-b border-slate-200 mt-12 mb-8 pb-4 items-center justify-start" dir="rtl">
+      <nav aria-label="אזורי מערכת הניהול" className="mb-8 mt-12 flex items-center justify-start gap-3 overflow-x-auto border-b border-slate-200 pb-4" dir="rtl">
         <TabButton active={activeTab === 'orders'} onClick={() => setActiveTab('orders')} label="ניהול משלוחים" icon={ClipboardIcon} />
         <TabButton active={activeTab === 'scheduled'} onClick={() => setActiveTab('scheduled')} label={`תור עתידי (${futureRides.length})`} icon={Timer} />
         <TabButton active={activeTab === 'drivers'} onClick={() => setActiveTab('drivers')} label="צי נהגים" icon={Car} />
@@ -844,7 +927,7 @@ export const AdminDashboard: React.FC = () => {
         <TabButton active={activeTab === 'heatmap'} onClick={() => setActiveTab('heatmap')} label="מוקדי ביקוש" icon={Zap} />
         <TabButton active={activeTab === 'analytics'} onClick={() => setActiveTab('analytics')} label="אנליטיקה" icon={TrendingUp} />
         <TabButton active={activeTab === 'queues'} onClick={() => setActiveTab('queues')} label="תורי הודעות" icon={BellRing} />
-      </div>
+      </nav>
 
       {activeTab === 'orders' && (
         <div className="dashboard-panel animate-in fade-in slide-in-from-bottom-6 duration-700 mb-20 relative">
@@ -868,6 +951,10 @@ export const AdminDashboard: React.FC = () => {
               onRefresh={handleRefresh}
               stationPaymentPhone={settings.stationPaymentPhone || settings['STATION_PAYMENT_PHONE']}
               messageStatuses={messageStatuses}
+              initialStatusFilter={orderStatusFilter}
+              onStatusFilterChange={setOrderStatusFilter}
+              initialDriverFilter={orderDriverFilter}
+              onDriverFilterChange={setOrderDriverFilter}
             />
           </div>
 
@@ -1088,23 +1175,35 @@ export const AdminDashboard: React.FC = () => {
                     ) : liveOperationsOrders.map(order => {
                       const status = getStatusConfig(order.status);
                       return (
-                        <button
+                        <article
                           key={order.orderId}
-                          type="button"
-                          onClick={() => handleEditOrder(order.orderId)}
-                          className="w-full rounded-lg border border-white/10 bg-midnight-800 p-4 text-right transition-colors hover:border-gold-500/40 hover:bg-midnight-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-500"
-                          aria-label={`פתיחת הזמנה ${order.orderId}, ${status.label}`}
+                          className={`w-full rounded-lg border p-4 text-right transition-colors ${selectedMapOrderId === String(order.orderId) ? 'border-indigo-400 bg-indigo-950/60 ring-1 ring-indigo-400/40' : 'border-white/10 bg-midnight-800'}`}
                         >
-                          <div className="mb-3 flex items-center justify-between gap-3">
-                            <span className="font-mono text-sm font-semibold text-text-primary" dir="ltr">#{order.orderId}</span>
-                            <span className="inline-flex items-center gap-2 text-xs text-text-secondary">
-                              <span className={`h-2 w-2 rounded-full ${status.dotColor}`} aria-hidden="true" />
-                              {status.label}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedMapOrderId(String(order.orderId))}
+                            className="w-full rounded text-right focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-500"
+                            aria-pressed={selectedMapOrderId === String(order.orderId)}
+                            aria-label={`הדגשת הזמנה ${order.orderId} במפה, ${status.label}`}
+                          >
+                            <span className="mb-3 flex items-center justify-between gap-3">
+                              <span className="font-mono text-sm font-semibold text-text-primary" dir="ltr">#{order.orderId}</span>
+                              <span className="inline-flex items-center gap-2 text-xs text-text-secondary">
+                                <span className={`h-2 w-2 rounded-full ${status.dotColor}`} aria-hidden="true" />
+                                {status.label}
+                              </span>
                             </span>
-                          </div>
-                          <p className="truncate text-sm font-medium text-text-primary">{order.customerName || 'נוסע'}</p>
-                          <p className="mt-1 truncate text-xs text-text-muted">{order.driverName || 'ממתין לשיוך נהג'}</p>
-                        </button>
+                            <span className="block truncate text-sm font-medium text-text-primary">{order.customerName || 'נוסע'}</span>
+                            <span className="mt-1 block truncate text-xs text-text-muted">{order.driverName || 'ממתין לשיוך נהג'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleEditOrder(order.orderId)}
+                            className="mt-3 min-h-11 rounded-md border border-white/10 px-3 text-xs font-semibold text-text-secondary transition hover:bg-midnight-700 hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-500"
+                          >
+                            ניהול הזמנה
+                          </button>
+                        </article>
                       );
                     })}
                   </div>
@@ -1120,6 +1219,8 @@ export const AdminDashboard: React.FC = () => {
                     heatmapData={heatmapData}
                     showHeatmap={false}
                     onSmartAssignClick={handleSmartAssign}
+                    selectedOrderId={selectedMapOrderId}
+                    onOrderSelect={setSelectedMapOrderId}
                     className="h-full min-h-[420px] w-full"
                   />
                   <div className="absolute left-4 top-4 z-[1000] flex gap-2 sm:left-6 sm:top-6">

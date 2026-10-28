@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Pencil, CheckCircle, Clock, Check, MapPin, User, Phone, Car, DollarSign } from 'lucide-react';
 import { Order } from '../types';
 import { Toast } from './Toast';
@@ -15,14 +16,83 @@ interface OrdersTableProps {
     onRefresh: () => void;
     stationPaymentPhone?: string;
     messageStatuses?: Record<string, Record<string, any>>;
+    initialStatusFilter?: string;
+    onStatusFilterChange?: (status: string) => void;
+    initialDriverFilter?: string;
+    onDriverFilterChange?: (driver: string) => void;
 }
 
-export const OrdersTable: React.FC<OrdersTableProps> = ({ orders, isLoading, onEdit, onRefresh, stationPaymentPhone, messageStatuses = {} }) => {
+export const OrdersTable: React.FC<OrdersTableProps> = ({
+    orders, isLoading, onEdit, onRefresh, stationPaymentPhone, messageStatuses = {},
+    initialStatusFilter = '', onStatusFilterChange, initialDriverFilter = '', onDriverFilterChange
+}) => {
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
     const [optimisticCompletedIds, setOptimisticCompletedIds] = useState<Set<string>>(new Set());
     const [confirmModalOrder, setConfirmModalOrder] = useState<Order | null>(null);
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
+    const [driverFilter, setDriverFilter] = useState(initialDriverFilter);
+    const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
+
+    useEffect(() => setStatusFilter(initialStatusFilter), [initialStatusFilter]);
+    useEffect(() => setDriverFilter(initialDriverFilter), [initialDriverFilter]);
 
     const isPaymentEnabled = !!stationPaymentPhone;
+    const statuses = useMemo(() => [...new Set(orders.map(order => order.status).filter(Boolean))].sort(), [orders]);
+    const drivers = useMemo(() => {
+        const byId = new Map<string, string>();
+        orders.forEach(order => {
+            if (order.driverId) byId.set(order.driverId, order.driverName || order.driverId);
+        });
+        return [...byId.entries()].sort((a, b) => a[1].localeCompare(b[1], 'he'));
+    }, [orders]);
+
+    const filteredOrders = useMemo(() => {
+        const normalizedSearch = search.trim().toLocaleLowerCase('he');
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const cutoff = dateFilter === 'today' ? startOfToday
+            : dateFilter === 'week' ? now.getTime() - 7 * 24 * 60 * 60 * 1000
+                : dateFilter === 'month' ? now.getTime() - 30 * 24 * 60 * 60 * 1000 : 0;
+
+        return orders.filter(order => {
+            if (statusFilter === '__waiting_payment__') {
+                if (order.status !== 'waiting_approval' && String(order.paymentCompleted || '').toLowerCase() !== 'waiting_approval') return false;
+            } else if (statusFilter && order.status !== statusFilter) return false;
+            if (driverFilter === 'unassigned' && order.driverId) return false;
+            if (driverFilter && driverFilter !== 'unassigned' && order.driverId !== driverFilter) return false;
+            if (cutoff) {
+                const pickupTime = order.pickupDatetime ? new Date(order.pickupDatetime).getTime() : 0;
+                if (!pickupTime || pickupTime < cutoff
+                    || (dateFilter === 'today' && pickupTime >= startOfToday + 24 * 60 * 60 * 1000)
+                    || (dateFilter !== 'today' && pickupTime > now.getTime())) return false;
+            }
+            if (normalizedSearch) {
+                const searchable = [
+                    order.orderId, order.customerName, order.customerPhone, order.pickupAddress,
+                    order.pickupExactAddress, order.destinationAddress, order.destinationExactAddress,
+                    order.driverName, order.driverPhone, order.driverId
+                ].filter(Boolean).join(' ').toLocaleLowerCase('he');
+                if (!searchable.includes(normalizedSearch)) return false;
+            }
+            return true;
+        });
+    }, [orders, search, statusFilter, driverFilter, dateFilter]);
+
+    const hasFilters = Boolean(search || statusFilter || driverFilter || dateFilter !== 'all');
+    const clearFilters = () => {
+        setSearch('');
+        setStatusFilter('');
+        onStatusFilterChange?.('');
+        setDriverFilter('');
+        onDriverFilterChange?.('');
+        setDateFilter('all');
+    };
+    const isPriorityOrder = (order: Order) => {
+        const payment = String(order.paymentCompleted || '').toLowerCase();
+        return payment === 'waiting_approval' || order.status === 'waiting_approval'
+            || (!order.driverId && ['pending', 'broadcasted'].includes(order.status));
+    };
 
     const handleConfirmPayment = async () => {
         if (!confirmModalOrder) return;
@@ -111,6 +181,55 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({ orders, isLoading, onE
 
     return (
         <>
+            <section className="border-b border-slate-200 bg-slate-50/80 p-4 sm:p-5" aria-label="חיפוש וסינון הזמנות">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(240px,1.4fr)_repeat(3,minmax(150px,1fr))_auto]">
+                    <label className="relative sm:col-span-2 xl:col-span-1">
+                        <span className="sr-only">חיפוש הזמנה</span>
+                        <input
+                            type="search"
+                            value={search}
+                            onChange={event => setSearch(event.target.value)}
+                            placeholder="חיפוש לפי מזהה, לקוח, טלפון או כתובת"
+                            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+                        />
+                    </label>
+                    <label>
+                        <span className="sr-only">סינון לפי סטטוס</span>
+                        <select value={statusFilter} onChange={event => { setStatusFilter(event.target.value); onStatusFilterChange?.(event.target.value); }} className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">
+                            <option value="">כל הסטטוסים</option>
+                            <option value="__waiting_payment__">תשלום ממתין לאישור</option>
+                            {statuses.map(status => <option key={status} value={status}>{getStatusConfig(status).label}</option>)}
+                        </select>
+                    </label>
+                    <label>
+                        <span className="sr-only">סינון לפי נהג</span>
+                        <select value={driverFilter} onChange={event => { setDriverFilter(event.target.value); onDriverFilterChange?.(event.target.value); }} className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">
+                            <option value="">כל הנהגים</option>
+                            <option value="unassigned">ללא נהג</option>
+                            {drivers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                        </select>
+                    </label>
+                    <label>
+                        <span className="sr-only">סינון לפי מועד איסוף</span>
+                        <select value={dateFilter} onChange={event => setDateFilter(event.target.value as typeof dateFilter)} className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">
+                            <option value="all">כל התאריכים</option>
+                            <option value="today">היום</option>
+                            <option value="week">7 ימים אחרונים</option>
+                            <option value="month">30 ימים אחרונים</option>
+                        </select>
+                    </label>
+                    <div className="flex items-center justify-between gap-3 text-sm text-slate-600 sm:col-span-2 xl:col-span-1">
+                        <span aria-live="polite">{filteredOrders.length} מתוך {orders.length} הזמנות</span>
+                        {hasFilters && <button type="button" onClick={clearFilters} className="min-h-11 rounded-lg px-3 font-semibold text-indigo-700 underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">נקה סינון</button>}
+                    </div>
+                </div>
+            </section>
+            {filteredOrders.length === 0 && (
+                <div className="p-10 text-center" role="status">
+                    <p className="font-bold text-slate-800">{orders.length ? 'לא נמצאו הזמנות לפי הסינון' : 'אין הזמנות להצגה'}</p>
+                    {orders.length > 0 && <button type="button" onClick={clearFilters} className="admin-button-secondary mt-3 min-h-11 px-4">נקה חיפוש ומסננים</button>}
+                </div>
+            )}
             <div className="hidden lg:block overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full min-w-[980px] text-sm border-collapse">
@@ -127,14 +246,14 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({ orders, isLoading, onE
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                            {orders.map((order) => {
+                            {filteredOrders.map((order) => {
                                 const completed = isPaymentCompleted(order);
                                 const rawPayment = String(order.paymentCompleted || '').toLowerCase();
                                 const waiting = (rawPayment === 'waiting_approval' || order.status === 'waiting_approval') && !completed;
                                 const statusConfig = getStatusConfig(order.status);
 
                                 return (
-                                    <tr key={order.orderId} className={`transition-colors hover:surface-card ${completed ? 'bg-indigo-500/5' : ''}`}>
+                                    <tr key={order.orderId} className={`transition-colors hover:surface-card ${isPriorityOrder(order) ? 'bg-amber-50/80' : completed ? 'bg-indigo-500/5' : ''}`}>
                                         <td className="px-6 py-6 font-mono text-xs">
                                             <div className="flex flex-col gap-2">
                                                 <span className="text-slate-400 font-black" dir="ltr">#{order.orderId}</span>
@@ -161,12 +280,17 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({ orders, isLoading, onE
                                                 </span>
                                             </div>
                                         </td>
-                                        <td className="px-6 py-6 text-slate-600 font-semibold">{order.driverName || '-'}</td>
+                                        <td className="px-6 py-6 text-slate-600 font-semibold">
+                                            {order.driverId
+                                                ? <Link to={`/driver/${order.driverId}`} className="rounded text-indigo-700 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">{order.driverName || order.driverId}</Link>
+                                                : <span className="text-amber-800">טרם שויך</span>}
+                                        </td>
                                         <td className="px-6 py-6">
                                             <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border ${statusConfig.bgColor} ${statusConfig.color} ${statusConfig.borderColor}`}>
                                                 {statusConfig.pulse && <span className={`w-1.5 h-1.5 rounded-full ${statusConfig.dotColor || 'bg-current'} animate-pulse`} />}
                                                 {statusConfig.label}
                                             </span>
+                                            {isPriorityOrder(order) && <span className="mt-1 block text-[10px] font-bold text-amber-800">{waiting ? 'דורש אישור תשלום' : 'ממתין לשיבוץ'}</span>}
                                         </td>
                                         <td className="px-6 py-6">
                                             <div className="flex flex-wrap gap-2.5 justify-end items-center">
@@ -200,7 +324,7 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({ orders, isLoading, onE
             </div>
 
             <div className="lg:hidden space-y-3 px-3 pb-6">
-                {orders.map((order) => {
+                {filteredOrders.map((order) => {
                     const completed = isPaymentCompleted(order);
                     const rawPayment = String(order.paymentCompleted || '').toLowerCase();
                     const waiting = (rawPayment === 'waiting_approval' || order.status === 'waiting_approval') && !completed;
@@ -211,7 +335,7 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({ orders, isLoading, onE
                             key={order.orderId}
                             onSwipeRight={() => onEdit(order.orderId)}
                             rightActionText="ניהול נסיעה"
-                            className={`relative overflow-hidden ${completed ? 'border-indigo-500/20' : ''}`}
+                            className={`relative overflow-hidden ${isPriorityOrder(order) ? 'ring-2 ring-amber-400' : completed ? 'border-indigo-500/20' : ''}`}
                         >
                             <div className={`px-4 py-4 surface-card rounded-2xl border border-slate-200 ${completed ? 'bg-indigo-50/20' : 'bg-white'}`}>
                                 {/* Card Header */}
@@ -224,6 +348,7 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({ orders, isLoading, onE
                                                 {statusConfig.label}
                                             </span>
                                         </div>
+                                        {isPriorityOrder(order) && <span className="mt-1 block text-xs font-bold text-amber-800">{waiting ? 'דורש אישור תשלום' : 'ממתין לשיבוץ נהג'}</span>}
                                         <div className="flex gap-3">
                                             {renderMessageIcon(order.orderId, 'whatsapp')}
                                             {renderMessageIcon(order.orderId, 'telegram')}

@@ -4,7 +4,7 @@ import {
     AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
     PieChart, Pie, Cell, Legend
 } from 'recharts';
-import { Download, TrendingUp, BarChart3, PieChart as PieChartIcon, Zap, Users, ArrowUpRight, DollarSign, Calendar } from 'lucide-react';
+import { Download, TrendingUp, BarChart3, PieChart as PieChartIcon, Zap, Users, ArrowUpRight, DollarSign, Calendar, RefreshCw } from 'lucide-react';
 import { Order } from '../types';
 import { getRevenueStats, getDemandHeatmap, getDriverLeaderboard, generateCommissionReport } from '../services/adminApi';
 import { motion } from 'framer-motion';
@@ -20,6 +20,8 @@ export const AdminAnalytics = () => {
     const [leaderboard, setLeaderboard] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [isDownloading, setIsDownloading] = useState(false);
+    const [fetchError, setFetchError] = useState('');
+    const [refreshKey, setRefreshKey] = useState(0);
 
     useEffect(() => {
         const fetchAllStats = async () => {
@@ -34,15 +36,22 @@ export const AdminAnalytics = () => {
                 if (revRes.ok) setRevenueData(revRes.data);
                 if (demandRes.ok) setDemandData(demandRes.data);
                 if (leaderRes.ok) setLeaderboard(leaderRes.data);
+                const failures = [
+                    !revRes.ok && (revRes.error || 'נתוני הכנסות'),
+                    !demandRes.ok && (demandRes.error || 'נתוני ביקוש'),
+                    !leaderRes.ok && (leaderRes.error || 'דירוג נהגים')
+                ].filter(Boolean);
+                setFetchError(failures.length ? `חלק מנתוני האנליטיקה לא נטענו: ${failures.join(', ')}` : '');
             } catch (error) {
-                console.error("Failed to fetch analytics", error);
+                const message = error instanceof Error ? error.message : 'שגיאת תקשורת לא צפויה';
+                setFetchError(`טעינת נתוני האנליטיקה נכשלה: ${message}`);
             } finally {
                 setLoading(false);
             }
         };
 
         fetchAllStats();
-    }, [period]);
+    }, [period, refreshKey]);
 
     const handleDownloadReport = async () => {
         setIsDownloading(true);
@@ -176,6 +185,15 @@ export const AdminAnalytics = () => {
                 {/* Decorative background glow */}
                 <div className="absolute -top-24 -right-24 w-64 h-64 bg-indigo-500/10 blur-[100px] pointer-events-none"></div>
             </motion.div>
+
+            {fetchError && (
+                <div role="alert" className="flex flex-col gap-3 rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-900 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="font-semibold">{fetchError}</p>
+                    <button type="button" onClick={() => setRefreshKey(value => value + 1)} disabled={loading} className="admin-button-secondary inline-flex min-h-11 items-center justify-center gap-2 px-4 disabled:opacity-60">
+                        <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> נסה שוב
+                    </button>
+                </div>
+            )}
 
             {/* Core Metrics Grid */}
             <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">

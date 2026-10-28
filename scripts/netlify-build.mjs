@@ -1,17 +1,14 @@
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { build } from 'vite';
+import { resolveNetlifyTarget } from './netlify-target.mjs';
+import { verifyNetlifyOutput } from './verify-netlify-output.mjs';
 
-const validTargets = new Set(['admin', 'driver', 'passenger']);
-const siteName = (process.env.SITE_NAME || '').toLowerCase();
-const inferredTarget = siteName === 'admenachem-il' ? 'admin' : '';
-const target = String(process.env.NETLIFY_APP_TARGET || inferredTarget).toLowerCase();
-
-if (!validTargets.has(target)) {
-  throw new Error(
-    `Set NETLIFY_APP_TARGET to admin, driver, or passenger for this Netlify site (SITE_NAME=${siteName || 'local'}).`
-  );
-}
+const siteName = process.env.SITE_NAME || '';
+const target = resolveNetlifyTarget({
+  siteName,
+  configuredTarget: process.env.NETLIFY_APP_TARGET || ''
+});
 
 console.info(`[Netlify] Building ${target} app for SITE_NAME=${siteName || 'local'}`);
 await build({ mode: target, build: { outDir: 'dist', emptyOutDir: true } });
@@ -29,3 +26,6 @@ if (target === 'admin') {
   delete process.env.TAXI_DISABLE_PWA;
   console.info('[Netlify] Added the driver portal at /driver.html');
 }
+
+verifyNetlifyOutput(resolve('dist'), target);
+console.info(`[Netlify] Verified manual upload directory: dist${target === 'admin' ? ' (including driver.html and driver-app/)' : ''}`);

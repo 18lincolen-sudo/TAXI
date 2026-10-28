@@ -286,12 +286,12 @@ export const PassengerProfile: React.FC = () => {
                 </div>
 
                 {/* Tab Navigation */}
-                <div className="flex flex-wrap gap-2 p-1.5 bg-slate-100/80 rounded-2xl mb-8 shadow-inner">
+                <div className="passenger-profile-tabs flex flex-wrap gap-2 p-1.5 bg-slate-100/80 rounded-2xl mb-8 shadow-inner">
                     {tabs.map(tab => (
                         <button
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id)}
-                            className={`flex-1 flex flex-col items-center gap-1.5 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all duration-300 ${activeTab === tab.id
+                            className={`passenger-profile-tab flex-1 flex flex-col items-center gap-1.5 py-2.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all duration-300 ${activeTab === tab.id
                                 ? 'bg-white text-amber-700 shadow-md scale-105'
                                 : 'text-slate-600 hover:text-slate-700'
                                 }`}
@@ -362,7 +362,7 @@ export const PassengerProfile: React.FC = () => {
                                                 <Link
                                                     key={ride.orderId || i}
                                                     to={PASSENGER_ROUTES.rideDetails.replace(':orderId', String(ride.orderId))}
-                                                    className="block p-5 rounded-2xl bg-white border border-slate-100 hover:border-amber-200 hover:shadow-lg transition-all group"
+                                                    className="passenger-profile-ride-card block p-5 rounded-2xl bg-white border border-slate-100 hover:border-amber-200 hover:shadow-lg transition-all group"
                                                 >
                                                     <div className="flex items-center justify-between mb-3">
                                                         <span className="text-[10px] font-mono text-slate-600 bg-slate-50 px-2 py-0.5 rounded-lg">#{ride.orderId}</span>
@@ -407,7 +407,7 @@ export const PassengerProfile: React.FC = () => {
                                         <Link
                                             key={ride.orderId || i}
                                             to={PASSENGER_ROUTES.rideDetails.replace(':orderId', String(ride.orderId))}
-                                            className="block p-5 rounded-2xl bg-white border border-slate-100 hover:border-amber-200 hover:shadow-md transition-all"
+                                            className="passenger-profile-ride-card block p-5 rounded-2xl bg-white border border-slate-100 hover:border-amber-200 hover:shadow-md transition-all"
                                         >
                                             <div className="flex items-center justify-between mb-3">
                                                 <div className="flex items-center gap-2">

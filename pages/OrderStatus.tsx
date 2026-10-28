@@ -197,7 +197,7 @@ export const OrderStatus: React.FC = () => {
             {/* Header / Search (only if no data) */}
             {!data && (
                 <div className="flex-1 flex flex-col items-center justify-center p-6">
-                    <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl p-8">
+                    <div className="passenger-tracking-search-card w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl p-8">
                         <div className="w-16 h-16 bg-amber-100 rounded-2xl flex items-center justify-center text-amber-700 mb-6 mx-auto shadow-xl shadow-amber-200">
                             <Search size={32} />
                         </div>
@@ -274,7 +274,7 @@ export const OrderStatus: React.FC = () => {
                         <div className="flex-1 overflow-y-auto px-6 pb-6">
                             {/* Driver Card */}
                             {data.driver ? (
-                                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 flex items-center gap-4 mb-5 shadow-sm">
+                                <div className="passenger-tracking-driver-card bg-slate-50 p-4 rounded-xl border border-slate-200 flex items-center gap-4 mb-5 shadow-sm">
                                     <div className="relative">
                                         <div className="w-14 h-14 bg-gradient-to-tr from-slate-900 to-slate-800 rounded-full flex items-center justify-center text-white shadow-lg overflow-hidden">
                                             {data.driver.photo ? <img src={data.driver.photo} alt={data.driver.name} className="w-full h-full object-cover" /> : <Car size={24} />}
@@ -317,7 +317,7 @@ export const OrderStatus: React.FC = () => {
                             </div>
 
                             {/* Trip Route */}
-                            <div className="space-y-6 relative ps-3">
+                            <div className="passenger-tracking-route space-y-6 relative ps-3">
                                 {/* Dotted Line */}
                                 <div className="absolute top-2 right-[7px] bottom-10 w-0.5 bg-slate-200 border-l border-dashed border-slate-300 opacity-50"></div>
 
@@ -345,7 +345,7 @@ export const OrderStatus: React.FC = () => {
                             </div>
 
                             {/* Viral Growth Loop: Share Trip */}
-                            <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-3 pb-4">
+                            <div className="passenger-tracking-actions mt-8 grid grid-cols-1 sm:grid-cols-2 gap-3 pb-4">
                                 <button 
                                     onClick={() => {
                                         if (navigator.share) {

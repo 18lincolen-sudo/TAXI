@@ -21,6 +21,8 @@ interface StatCardProps {
     trend?: number;
     subtitle?: string;
     subValue?: string | number;
+    onClick?: () => void;
+    ariaLabel?: string;
 }
 
 export const StatCard: React.FC<StatCardProps> = ({
@@ -31,9 +33,12 @@ export const StatCard: React.FC<StatCardProps> = ({
     iconBgClass = 'bg-blue-500/15',
     trend,
     subtitle,
-    subValue
-}) => (
-    <div className="bg-midnight-800 border border-white/10 rounded-lg p-5 flex min-h-[132px] flex-col justify-between transition-colors duration-200 hover:border-white/15">
+    subValue,
+    onClick,
+    ariaLabel
+}) => {
+    const content = (
+        <>
         <div className="flex items-start justify-between gap-3">
             <div>
                 <p className="text-slate-400 text-xs font-medium mb-2">{title}</p>
@@ -55,5 +60,16 @@ export const StatCard: React.FC<StatCardProps> = ({
                 {subtitle && <span>{subtitle}</span>}
             </div>
         )}
-    </div>
-);
+        </>
+    );
+
+    const className = `bg-midnight-800 border border-white/10 rounded-lg p-5 flex min-h-[132px] flex-col justify-between transition-colors duration-200 hover:border-white/15 ${onClick ? 'w-full text-right hover:bg-midnight-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-500' : ''}`;
+
+    return onClick ? (
+        <button type="button" onClick={onClick} aria-label={ariaLabel || title} className={className}>
+            {content}
+        </button>
+    ) : (
+        <div className={className}>{content}</div>
+    );
+};

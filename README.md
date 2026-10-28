@@ -340,9 +340,11 @@ npm run dev
 
 ### בניית האפליקציות
 
-המאגר מפיק שלושה תוצרי release נפרדים תחת `dist/passenger`, `dist/driver` ו־`dist/admin`. כל תיקייה היא אתר עצמאי עם `index.html` ו־`assets`, ומיועדת להעלאה ידנית נפרדת ל־Netlify. `npm run build:all` מוחק לפני הבנייה רק את `dist` המיוצר, בונה את שלושת היעדים, ומכשיל את התהליך אם נשאר קובץ בשורש התוצרים.
+המאגר מפיק שלושה תוצרי release נפרדים תחת `dist/passenger`, `dist/driver` ו־`dist/admin`. כל תיקייה היא אתר עצמאי עם `index.html`, נכסים וכללי Netlify, ומיועדת להעלאה ידנית נפרדת ל־Netlify. המיפוי הקבוע הוא `taxi-pro-il` → נוסעים (`dist/passenger`), `taxipro-il` → נהגים (`dist/driver`), `admenachem-il` → ניהול (`dist/admin`). תיקיית הניהול כוללת גם את פורטל הנהג ב־`driver.html` וב־`driver-app/`. `npm run build:all` מוחק לפני הבנייה רק את `dist` המיוצר, בונה את שלושת היעדים ומאמת אותם.
 
-לפריסת Netlify אוטומטית, `npm run build:netlify` בוחר יעד דרך `NETLIFY_APP_TARGET` (`passenger`, `driver` או `admin`). אתר הניהול כולל גם את פורטל הנהג בכתובת `/driver.html`; פורטל הנהג נבנה בנפרד כדי לשמור על עיצובו ועל נתיבי הנכסים שלו. אין להעלות את שורש המאגר או תיקיית `dist` המעורבת.
+ב־Netlify, פקודת הבנייה היא `npm run build:netlify` ותיקיית הפרסום היא `dist`. סקריפט הבנייה בוחר יעד לפי `SITE_NAME` במיפוי שלמעלה; אם מוגדר גם `NETLIFY_APP_TARGET`, הוא חייב להתאים למיפוי. אתר לא מוכר או הגדרה סותרת יכשילו את הבנייה במקום לבחור אפליקציה באופן משוער.
+
+להעלאה ידנית, הרץ `npm run build:all` ובחר **רק** את תיקיית היעד של האתר לפי המיפוי. לאחר ההעלאה, בדוק את האתר הפעיל באמצעות `$env:SITE_NAME='taxi-pro-il'; npm run verify:netlify-deploy` (החלף בשם האתר המתאים). הבדיקה בודקת את דף הבית, קובצי הנכסים ו־SPA fallback; באתר הניהול היא בודקת גם את `driver.html` ואת נכסי הנהג. לדומיין מותאם אפשר להגדיר גם `NETLIFY_SITE_URL`.
 
 `netlify.toml` מפרסם את תיקיית `dist`, מגדיר fallback של SPA ל־`index.html`, ומונע החזרת HTML עבור קבצי `/assets/*` חסרים. הכותרות מגבילות מטמון של HTML ושל קובצי שירות, בעוד נכסים חתומים מקבלים מטמון ארוך.
 
@@ -353,6 +355,12 @@ npm run dev
 ### Google Apps Script ו־Firebase
 
 קובצי GAS במאגר אינם נפרסים אוטומטית על ידי בניית Vite. יש לפרוס את גרסת Apps Script המתאימה ולהגדיר את Script Properties, את מזהה הגיליון ואת השירותים החיצוניים. יש לפרוס בנפרד את `database.rules.json` לפרויקט Firebase המתאים.
+
+### מדדי פיילוט
+
+`SystemMonitor` שומר ב־Firebase RTDB דגימה כל 15 דקות: זמינות וזמן תגובה של Bridge, Google Sheets ו־Firebase; רציפות heartbeat של GAS; עומק התורים; ומוני כשלי התראות וניסיונות חוזרים. הנתונים נשמרים ב־`system/pilot_metrics` ללא פרטי הזמנה, טלפון, הודעה או שגיאה חופשית, ונמחקים לאחר 30 יום. הנתיב מוגבל לקריאה ולכתיבה של מנהל מאומת בכללי `database.rules.json`. זמינות השירותים מחושבת מתוך דגימות שנשמרו; פערי heartbeat מוצגים בנפרד, משום שהם עשויים להעיד גם על כשל באיסוף/בכתיבה ל־Firebase.
+
+מסך **תורי הודעות** במערכת הניהול מציג גם סיכום והיסטוריה יומית למדדי הפיילוט. כדי להתחיל איסוף ב־GAS לאחר פריסת הקוד, הפעל `setupManagedTriggers`; ההגדרה מתקינה heartbeat כל 15 דקות ומנגנון ניקוי יומי, בלי למחוק triggers שאינם מנוהלים.
 
 ## פקודות שימושיות
 
@@ -371,6 +379,7 @@ npm run dev
 | `npm test` | בדיקות רגרסיה ממוקדות למפתח כפילות ההזמנה |
 | `npm run lint` | בדיקת TypeScript מלאה ללא יצירת קבצים |
 | `npm run build:netlify` | בניית יעד Netlify לפי הגדרתו |
+| `npm run verify:netlify-deploy` | בדיקת האתר שעלה לפי `SITE_NAME` (ואפשרות `NETLIFY_SITE_URL`) |
 | `npm run preview` | הצגת build מקומי באמצעות Vite Preview |
 | `npm run bridge:multi` | הפעלת גשר WhatsApp הרב־תפקידי |
 | `npm run audit:integration` | הרצת כלי בדיקת האינטגרציה שבמאגר |
