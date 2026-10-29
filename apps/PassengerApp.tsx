@@ -12,6 +12,7 @@ import { Car, User, MapPin, Bell, ArrowLeft, Loader2, AlertCircle, LogOut, Clock
 import { RateRide } from '../pages/RateRide';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
 import { blogArticles } from '../data/blogArticles';
+import { useMasterContent } from '../services/masterContent';
 
 // Lazy-loaded pages
 const CustomerOrder = lazy(() => import('../pages/CustomerOrder').then(m => ({ default: m.CustomerOrder })));
@@ -182,7 +183,9 @@ const PassengerRideDetailsRedirect: React.FC = () => {
 // ==========================================
 const PassengerLanding: React.FC = () => {
     const navigate = useNavigate();
-    const { t, direction } = usePassengerI18n();
+    const { t, direction, language } = usePassengerI18n();
+    const masterContent = useMasterContent('passenger');
+    const translatedContent = (key: string, fallback: string) => masterContent[`${key}.${language}`] ?? fallback;
     const [isLoggedIn, setIsLoggedIn] = useState(false);
     const [authStep, setAuthStep] = useState<'welcome' | 'phone' | 'whatsapp'>('welcome');
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -415,9 +418,9 @@ const PassengerLanding: React.FC = () => {
                             <span>TAXIPRO <span className="passenger-brand-separator">/</span> {t('נסיעה בראש שקט')}</span>
                         </div>
                         <div className="passenger-welcome-copy">
-                            <p className="passenger-kicker"><span></span> {t('הדרך שלך מתחילה כאן')}</p>
-                            <h1>{t('מונית בדרך.')}<br /><span>{t('המחיר ברור.')}</span></h1>
-                            <p className="passenger-welcome-description">{t('מזינים איסוף ויעד, בודקים את פרטי הנסיעה וממשיכים להזמנה — בתהליך פשוט וברור.')}</p>
+                            <p className="passenger-kicker"><span></span> {translatedContent('home.hero.eyebrow', t('הדרך שלך מתחילה כאן'))}</p>
+                            <h1>{translatedContent('home.hero.title.first', t('מונית בדרך.'))}<br /><span>{translatedContent('home.hero.title.second', t('המחיר ברור.'))}</span></h1>
+                            <p className="passenger-welcome-description">{translatedContent('home.hero.description', t('מזינים איסוף ויעד, בודקים את פרטי הנסיעה וממשיכים להזמנה — בתהליך פשוט וברור.'))}</p>
                             <div className="passenger-benefit-list">
                                 <div><CircleDollarSign size={18} aria-hidden="true" /><span>{t('פרטי מחיר לפני שליחת ההזמנה')}</span></div>
                                 <div><MapPin size={18} aria-hidden="true" /><span>{t('איסוף ויעד במקום אחד')}</span></div>

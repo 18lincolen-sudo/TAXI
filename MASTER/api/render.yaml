@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: taxipro-master-api
+    runtime: node
+    region: frankfurt
+    plan: starter
+    rootDir: MASTER/api
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: MASTER_ALLOWED_ORIGINS
+        sync: false
+      - key: MASTER_ADMIN_UIDS
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_DATABASE_URL
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: NETLIFY_AUTH_TOKEN
+        sync: false
+      - key: NETLIFY_SITE_ID_PASSENGER
+        sync: false
+      - key: NETLIFY_SITE_ID_DRIVER
+        sync: false
+      - key: NETLIFY_SITE_ID_ADMIN
+        sync: false
+      - key: NETLIFY_URL_PASSENGER
+        value: https://taxi-pro-il.netlify.app
+      - key: NETLIFY_URL_DRIVER
+        value: https://taxipro-il.netlify.app
+      - key: NETLIFY_URL_ADMIN
+        value: https://admenachem-il.netlify.app
+      - key: RENDER_API_KEY
+        sync: false
+      - key: RENDER_SERVICE_ID_BRIDGE
+        sync: false
+      - key: RENDER_BRIDGE_URL
+        sync: false
+      - key: GAS_HEALTH_URL
+        sync: false

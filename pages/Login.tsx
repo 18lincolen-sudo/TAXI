@@ -8,6 +8,7 @@ import { ShakeInput } from '../components/ShakeInput';
 import { setAdminLogin, setScriptUrl } from '../store/slices/authSlice';
 import { RootState } from '../store';
 import { AdminThemeToggle } from '../components/AdminThemeToggle';
+import { useMasterContent } from '../services/masterContent';
 
 interface LoginProps {
   onLogin?: () => void;
@@ -16,6 +17,7 @@ interface LoginProps {
 }
 
 export const Login: React.FC<LoginProps> = ({ onLogin, isDarkTheme, onToggleTheme }) => {
+  const masterContent = useMasterContent('admin');
   const dispatch = useDispatch();
   const { scriptUrl: reduxScriptUrl } = useSelector((state: RootState) => state.auth);
   const [email, setEmail] = useState('');
@@ -129,7 +131,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, isDarkTheme, onToggleThem
             <Lock className="text-gold-300 w-7 h-7" />
           </div>
           <h1 className="text-[28px] sm:text-[32px] font-bold text-white tracking-tight mb-2">TAXIPRO</h1>
-          <p className="text-slate-400 text-[13px] font-normal">Premium Dispatch Platform</p>
+          <p className="text-slate-400 text-[13px] font-normal">{masterContent['login.brand.tagline'] ?? 'Premium Dispatch Platform'}</p>
           {!scriptUrl && !showUrlInput && (
             <div className="mt-4 p-3 bg-warning-bg border border-warning/20 rounded-md text-warning text-xs font-medium">
               ⚠️ שגיאה: כתובת שרת לא מוגדרת. יש ללחוץ על גלגל השיניים ולהגדיר כתובת.

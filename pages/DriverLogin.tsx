@@ -7,6 +7,7 @@ import { completeWhatsAppLogin, startWhatsAppLogin, waitForWhatsAppLogin, WhatsA
 import { DRIVER_ROUTES } from '../config/routes';
 import { Car, Phone, Loader2, AlertCircle, ArrowRight } from 'lucide-react';
 import { normalizePhone, isValidPhone } from '../utils/phone';
+import { useMasterContent } from '../services/masterContent';
 
 declare global {
   interface Window {
@@ -15,6 +16,7 @@ declare global {
 }
 
 export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => {
+  const masterContent = useMasterContent('driver');
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -184,9 +186,9 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
             </div>
           </div>
           <div>
-            <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] opacity-70">הדרך שלך מתחילה כאן</p>
-            <h1 className="max-w-sm text-4xl font-black leading-tight lg:text-5xl">כל הנסיעות.<br />במקום אחד.</h1>
-            <p className="mt-5 max-w-sm text-sm leading-7 opacity-75">התחבר כדי לנהל נסיעות, לבדוק הכנסות ולהישאר מעודכן בזמן אמת.</p>
+            <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] opacity-70">{masterContent['login.hero.eyebrow'] ?? 'הדרך שלך מתחילה כאן'}</p>
+            <h1 className="max-w-sm text-4xl font-black leading-tight lg:text-5xl">{masterContent['login.hero.title'] ?? <>כל הנסיעות.<br />במקום אחד.</>}</h1>
+            <p className="mt-5 max-w-sm text-sm leading-7 opacity-75">{masterContent['login.hero.description'] ?? 'התחבר כדי לנהל נסיעות, לבדוק הכנסות ולהישאר מעודכן בזמן אמת.'}</p>
           </div>
           <p className="text-xs opacity-60">מערכת נהגים מאובטחת · TAXIPRO</p>
         </div>
