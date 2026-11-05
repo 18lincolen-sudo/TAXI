@@ -164,7 +164,7 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
                         href={authLink}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="mt-3 inline-flex min-h-10 items-center justify-center rounded-lg border border-emerald-700 px-4 font-bold underline"
+                        className="driver-whatsapp-link mt-3 inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-bold"
                     >
                         פתיחת וואטסאפ
                     </a>

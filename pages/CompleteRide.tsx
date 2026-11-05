@@ -71,27 +71,26 @@ export const CompleteRide: React.FC = () => {
 
     // Helper functions for status pill
     const getStatusPillClass = (status: string) => {
-        const base = 'px-2 py-1 rounded-full text-xs font-medium';
         switch (status.toLowerCase()) {
             case 'assigned':
             case 'confirmed':
-                return `${base} bg-blue-50 text-blue-800 border border-blue-200`;
+                return 'driver-status-pill driver-status-assigned';
             case 'arrived':
-                return `${base} bg-teal-50 text-teal-800 border border-teal-200`;
+                return 'driver-status-pill driver-status-arrived';
             case 'in_progress':
             case 'driver_en_route':
             case 'passenger_picked_up':
-                return `${base} bg-indigo-50 text-indigo-800 border border-indigo-200`;
+                return 'driver-status-pill driver-status-progress';
             case 'completed':
-                return `${base} bg-emerald-50 text-emerald-800 border border-emerald-200`;
+                return 'driver-status-pill driver-status-completed';
             case 'cancelled':
-                return `${base} bg-rose-50 text-rose-800 border border-rose-200`;
+                return 'driver-status-pill driver-status-cancelled';
             case 'waiting_approval':
             case 'pending':
             case 'broadcasted':
-                return `${base} bg-amber-50 text-amber-800 border border-amber-200`;
+                return 'driver-status-pill driver-status-pending';
             default:
-                return `${base} bg-slate-50 text-slate-500 border border-slate-200`;
+                return 'driver-status-pill driver-status-default';
         }
     };
 
@@ -508,7 +507,7 @@ export const CompleteRide: React.FC = () => {
     }
 
     return (
-        <div className="driver-complete-shell min-h-screen bg-surface flex items-center justify-center p-4 font-sans text-slate-900" dir="rtl">
+        <div className="driver-complete-shell min-h-screen bg-surface flex items-center justify-center p-4 font-sans" dir="rtl">
             <div className="driver-complete-card dashboard-panel p-4 sm:p-8 rounded-[2.5rem] w-full max-w-3xl shadow-2xl relative overflow-hidden">
                 <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-amber-400 via-orange-500 to-red-500"></div>
 
@@ -526,16 +525,16 @@ export const CompleteRide: React.FC = () => {
                                  <div>
                                      {/* Status Pill */}
                                      <div className="flex items-center gap-2">
-                                         <div className={getStatusPillClass(orderStatus)}>
-                                             <span className="text-xs font-medium">{getStatusLabel(orderStatus)}</span>
+                                         <div className={getStatusPillClass(orderStatus)} role="status">
+                                             <span>{getStatusLabel(orderStatus)}</span>
                                          </div>
                                      </div>
                                  </div>
-                                 <div className="text-xs font-bold text-slate-500">#{orderId}</div>
+                                 <div className="driver-ride-order-id">הזמנה <bdi dir="ltr">#{orderId}</bdi></div>
                              </div>
                              {/* Map Thumbnail */}
                              {rideDetails ? (
-                                 <div className="h-48 mt-4 rounded-lg overflow-hidden">
+                                 <div className="driver-ride-map mt-4 rounded-xl overflow-hidden">
                                      <DriverMap
                                          apiKey={rideDetails.google_maps_api_key || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''}
                                          pickupLat={toCoordinate(rideDetails.pickupLat ?? rideDetails.pickup_lat)}
@@ -547,20 +546,22 @@ export const CompleteRide: React.FC = () => {
                                      />
                                  </div>
                              ) : (
-                                 <div className="h-48 mt-4 rounded-lg bg-slate-600 animate-pulse" aria-label="טוען מפה" />
+                                 <div className="driver-ride-map mt-4 rounded-xl animate-pulse" aria-label="טוען מפה" />
                              )}
                              {/* Address Pair */}
-                             <div className="driver-ride-addresses mt-4 space-y-2">
-                                 <div className="flex items-start gap-2">
-                                     <MapPin className="text-blue-500 w-5 h-5" />
-                                     <p className="text-slate-900">{formatAddress(rideDetails?.pickupExactAddress ?? rideDetails?.pickupAddress ?? rideDetails?.pickup_address)}</p>
-                                 </div>
-                                 <div className="flex items-start gap-2">
-                                     <MapPin className="text-red-500 w-5 h-5" />
-                                     <p className="text-slate-900">{formatAddress(rideDetails?.destinationExactAddress ?? rideDetails?.destinationAddress ?? rideDetails?.destination_address)}</p>
+                             <div className="driver-ride-addresses mt-4">
+                                 <div className="driver-ride-address-grid">
+                                     <section className="driver-ride-address driver-ride-address-pickup" aria-label="כתובת איסוף">
+                                         <div className="driver-ride-address-label"><MapPin aria-hidden="true" /> איסוף</div>
+                                         <p>{formatAddress(rideDetails?.pickupExactAddress || rideDetails?.pickupAddress || rideDetails?.pickup_address)}</p>
+                                     </section>
+                                     <section className="driver-ride-address driver-ride-address-destination" aria-label="כתובת יעד">
+                                         <div className="driver-ride-address-label"><MapPin aria-hidden="true" /> יעד</div>
+                                         <p>{formatAddress(rideDetails?.destinationExactAddress || rideDetails?.destinationAddress || rideDetails?.destination_address)}</p>
+                                     </section>
                                  </div>
                               {rideDetails?.paymentCompleted && (
-                                  <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-950">
+                                  <div className="driver-ride-passenger rounded-xl bg-emerald-50 p-3 text-sm text-emerald-950">
                                       <p className="font-bold">נוסע: {rideDetails.customerName || rideDetails.customer_name || 'נוסע'}</p>
                                       {(rideDetails.customerPhone || rideDetails.customer_phone) && (
                                           <a
@@ -587,7 +588,7 @@ export const CompleteRide: React.FC = () => {
                               )}
                              </div>
                              {/* Estimated Fare */}
-                             <div className="mt-4 flex items-center justify-between">
+                             <div className="driver-ride-fare mt-4 flex items-center justify-between">
                                  <span className="text-sm font-medium text-slate-500">הערכת תשלום</span>
                                  <span className="text-2xl font-bold text-gold-500">₪{rideDetails?.price ?? 0}</span>
                              </div>

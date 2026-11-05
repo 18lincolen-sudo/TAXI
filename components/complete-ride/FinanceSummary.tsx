@@ -14,7 +14,7 @@ export const FinanceSummary: React.FC<FinanceSummaryProps> = ({ financeData }) =
                     <h3 className="text-2xl sm:text-3xl md:text-4xl font-black break-words">₪{Math.round(financeData?.driverProfit || 0)}</h3>
                 </div>
                 <div className="text-left w-full sm:w-auto">
-                    <p className="text-slate-400 text-[10px] sm:text-xs font-bold uppercase tracking-wide">מחיר מלא</p>
+                    <p className="text-slate-400 text-xs font-bold uppercase tracking-wide">מחיר מלא</p>
                     <p className="text-base sm:text-lg md:text-xl font-bold">₪{financeData?.fullPrice || 0}</p>
                 </div>
             </div>

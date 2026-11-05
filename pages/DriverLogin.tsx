@@ -262,7 +262,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
                 href={authSession.waLink}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-12 bg-gold-500 text-midnight-950 font-bold py-3 rounded-xl flex items-center justify-center"
+                className="driver-whatsapp-link w-full min-h-12 font-bold py-3 rounded-xl flex items-center justify-center"
               >
                 פתיחת וואטסאפ ושליחת הודעת אימות
               </a>

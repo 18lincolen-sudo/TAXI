@@ -601,7 +601,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                 href="https://wa.me/972549946953"
                 target="_blank"
                 rel="noreferrer"
-                className="btn-primary w-full text-base flex items-center justify-center gap-3"
+                className="driver-whatsapp-link w-full text-base flex items-center justify-center gap-3"
               >
                 <Phone size={18} />
                 צור קשר ב-WhatsApp

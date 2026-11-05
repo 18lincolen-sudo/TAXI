@@ -13,7 +13,13 @@ const DriverRegistration = lazy(() => import('../pages/DriverRegistration').then
 const AcceptRide = lazy(() => import('../pages/AcceptRide').then(m => ({ default: m.AcceptRide })));
 const CompleteRide = lazy(() => import('../pages/CompleteRide').then(m => ({ default: m.CompleteRide })));
 const PaymentPortal = lazy(() => import('../pages/PaymentPortal').then(m => ({ default: m.PaymentPortal })));
-const LoadingSpinner = () => <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF \u05D0\u05EA \u05E4\u05D5\u05E8\u05D8\u05DC \u05D4\u05E0\u05D4\u05D2...'} theme="dark" dir="rtl" />;
+const LoadingSpinner: React.FC<{ isDarkTheme: boolean }> = ({ isDarkTheme }) => (
+    <TaxiLoadingScreen
+        label={'\u05D8\u05D5\u05E2\u05DF \u05D0\u05EA \u05E4\u05D5\u05E8\u05D8\u05DC \u05D4\u05E0\u05D4\u05D2...'}
+        theme={isDarkTheme ? 'dark' : 'light'}
+        dir="rtl"
+    />
+);
 
 // Move ProtectedPortal OUTSIDE the main component to prevent remount on every render
 const ProtectedPortal: React.FC<{ isAuthenticated: boolean; onLogout: () => void }> = ({ isAuthenticated, onLogout }) => {
@@ -25,9 +31,10 @@ const ProtectedPortal: React.FC<{ isAuthenticated: boolean; onLogout: () => void
 const DriverRouteView: React.FC<{
     isAuthenticated: boolean;
     firebaseSessionReady: boolean;
+    isDarkTheme: boolean;
     onLogin: () => void;
     onLogout: () => void;
-}> = ({ isAuthenticated, firebaseSessionReady, onLogin, onLogout }) => {
+}> = ({ isAuthenticated, firebaseSessionReady, isDarkTheme, onLogin, onLogout }) => {
     const location = useLocation();
     const transitionKey = location.pathname;
     const reduceMotion = useReducedMotion();
@@ -42,7 +49,7 @@ const DriverRouteView: React.FC<{
                 exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
                 transition={{ duration: reduceMotion ? 0 : 0.2, ease: 'easeOut' }}
             >
-                <Suspense fallback={<LoadingSpinner />}>
+                <Suspense fallback={<LoadingSpinner isDarkTheme={isDarkTheme} />}>
                     <Routes location={location}>
                         {/* Home is login (or redirect to portal if authenticated) */}
                         <Route
@@ -57,7 +64,7 @@ const DriverRouteView: React.FC<{
                         <Route path={DRIVER_ROUTES.portal} element={
                             firebaseSessionReady
                                 ? <ProtectedPortal isAuthenticated={isAuthenticated} onLogout={onLogout} />
-                                : <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF \u05D0\u05EA \u05E4\u05D5\u05E8\u05D8\u05DC \u05D4\u05E0\u05D4\u05D2...'} theme="light" dir="rtl" />
+                                : <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF \u05D0\u05EA \u05E4\u05D5\u05E8\u05D8\u05DC \u05D4\u05E0\u05D4\u05D2...'} theme={isDarkTheme ? 'dark' : 'light'} dir="rtl" />
                         } />
                         <Route path={DRIVER_ROUTES.register} element={<DriverRegistration />} />
                         <Route path={DRIVER_ROUTES.acceptRide} element={<AcceptRide />} />
@@ -112,6 +119,9 @@ export const DriverApp: React.FC = () => {
 
     useEffect(() => {
         localStorage.setItem('driver-theme', isDarkTheme ? 'dark' : 'light');
+        document.body.classList.toggle('driver-theme-light', !isDarkTheme);
+        document.body.style.colorScheme = isDarkTheme ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDarkTheme ? '#070D18' : '#F1F5F9');
     }, [isDarkTheme]);
 
     return (
@@ -122,6 +132,7 @@ export const DriverApp: React.FC = () => {
                     <DriverRouteView
                         isAuthenticated={isAuthenticated}
                         firebaseSessionReady={firebaseSessionReady}
+                        isDarkTheme={isDarkTheme}
                         onLogin={handleLogin}
                         onLogout={handleLogout}
                     />

@@ -36,7 +36,7 @@ export const InvoiceCard: React.FC<InvoiceCardProps> = ({ orderId, paymentMethod
                         </div>
                     </div>
                     <div className="rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3 sm:text-left">
-                        <p className="text-[11px] font-bold text-slate-400">מספר הזמנה</p>
+                        <p className="text-xs font-bold text-slate-400">מספר הזמנה</p>
                         <p className="mt-1 font-mono text-lg font-black text-white">#{orderId || '—'}</p>
                     </div>
                 </div>

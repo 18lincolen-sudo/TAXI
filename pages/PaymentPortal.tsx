@@ -389,7 +389,7 @@ const statusRef = useRef(status);
                             href={`https://wa.me/${paymentData.paymentPhone.replace(/\D/g, '')}?text=${encodeURIComponent('היי, שילמתי על הזמנה ' + orderId + ' ומחכה לאישור')}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="driver-state-secondary-button"
+                            className="driver-state-secondary-button driver-whatsapp-link"
                         >
                             שליחת הודעה לסדרן
                         </a>
@@ -446,7 +446,7 @@ const statusRef = useRef(status);
 
                  {/* Amount Display */}
                  <div className="text-center mb-6 rounded-3xl border border-amber-300/20 bg-gradient-to-br from-amber-300 to-orange-500 px-5 py-6 text-slate-950 shadow-xl shadow-amber-950/20">
-                     <p className="text-slate-400 text-xs font-black tracking-widest uppercase mb-2">סכום לתשלום</p>
+                     <p className="driver-payment-amount-label text-xs font-black tracking-widest uppercase mb-2">סכום לתשלום</p>
                      <p className="text-5xl font-black text-slate-950">₪{Math.round(paymentData?.commission ?? 0)}</p>
                  </div>
 
