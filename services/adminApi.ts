@@ -182,6 +182,36 @@ export const getTaxiNews = () => sendToBackend<any>('getTaxiNews');
 export const getRevenueStats = (period: 'day' | 'week' | 'month' = 'week') =>
   sendToBackend<any>('getRevenueStats', { period });
 
+export interface BusinessHealthReport {
+  month: string;
+  currency: 'ILS';
+  orderCount: number;
+  cancelledCount: number;
+  cancellationRate: number | null;
+  completedUnpaidCount: number;
+  completedPaidRideCount: number;
+  grossFareRevenue: number;
+  actualStationCommission: number;
+  missingCommissionCount: number;
+  commissionDataComplete: boolean;
+  expenses: {
+    recorded: boolean;
+    categories: Record<'infrastructure' | 'marketing' | 'payroll' | 'communications' | 'other', number>;
+    total: number;
+  };
+  netContribution: number | null;
+  contributionPerPaidRide: number | null;
+  repeatCustomers: number;
+  identifiableCustomers: number;
+  repeatCustomerRate: number | null;
+  repeatCustomerDefinition: string;
+}
+
+export const getBusinessHealthReport = (payload: {
+  month: string;
+  expenses?: BusinessHealthReport['expenses']['categories'];
+}) => sendToBackend<BusinessHealthReport>('getBusinessHealthReport', payload);
+
 export const getDemandHeatmap = () =>
   sendToBackend<any>('getDemandHeatmap');
 

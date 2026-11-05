@@ -1,16 +1,26 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { packageGas } from '../scripts/package-gas.mjs';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const gasRoot = path.join(repositoryRoot, 'GS');
-const mapping = JSON.parse(await fs.readFile(path.join(gasRoot, 'modules.json'), 'utf8'));
-const mappedFiles = mapping.modules.flatMap((module) => module.files);
+const listGasFiles = async directory => {
+  const entries = await fs.readdir(directory, { withFileTypes: true });
+  const nested = await Promise.all(entries.map(async entry => {
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) return listGasFiles(entryPath);
+    return entry.isFile() && entry.name.endsWith('.gs') ? [entryPath] : [];
+  }));
+  return nested.flat();
+};
+const gasFiles = (await listGasFiles(gasRoot))
+  .map(file => path.relative(gasRoot, file).split(path.sep).join('/'))
+  .sort();
+const claspConfig = JSON.parse(await fs.readFile(path.join(gasRoot, '.clasp.json'), 'utf8'));
+const pushOrder = claspConfig.filePushOrder;
 const addedOperationalActions = [
   'completeWhatsAppLogin',
   'getManagedTriggerStatus',
@@ -18,12 +28,13 @@ const addedOperationalActions = [
   'deleteManagedTriggers',
   'getFirebaseSyncQueueStatus',
   'retryFirebaseSyncQueue',
-  'getPilotMetrics'
+  'getPilotMetrics',
+  'getBusinessHealthReport'
 ];
 
 test('GS retains all API action names and every source file parses', async () => {
   const handlerSources = await Promise.all(
-    mappedFiles
+    gasFiles
       .filter((file) => file.startsWith('api/ActionHandlers.') && !file.endsWith('ActionHandlers.gs'))
       .map((file) => fs.readFile(path.join(gasRoot, file), 'utf8'))
   );
@@ -34,7 +45,7 @@ test('GS retains all API action names and every source file parses', async () =>
   const registeredActionNames = vm.runInNewContext(
     `${handlerSources.join('\n')}\n${registrySource}\nObject.keys(ActionHandlers)`
   );
-  const migratedSources = await Promise.all(mappedFiles.map((file) => fs.readFile(path.join(gasRoot, file), 'utf8')));
+  const migratedSources = await Promise.all(gasFiles.map((file) => fs.readFile(path.join(gasRoot, file), 'utf8')));
   const architectureMap = await fs.readFile(path.join(gasRoot, 'ARCHITECTURE.md'), 'utf8');
   const documentedInventory = architectureMap
     .split('### Authentication and access', 2)[1]
@@ -42,19 +53,19 @@ test('GS retains all API action names and every source file parses', async () =>
   const documentedActions = [...documentedInventory.matchAll(/`([^`]+)`/g)]
     .map((match) => match[1]);
 
-  assert.equal(migratedActionNames.length, 129);
-  assert.equal(new Set(migratedActionNames).size, 129);
+  assert.equal(migratedActionNames.length, 130);
+  assert.equal(new Set(migratedActionNames).size, 130);
   for (const name of addedOperationalActions) assert.ok(migratedActionNames.includes(name), `${name} must be available`);
   assert.deepEqual([...registeredActionNames].sort(), [...migratedActionNames].sort());
   assert.deepEqual([...documentedActions].sort(), [...migratedActionNames].sort());
-  for (const [index, relativePath] of mappedFiles.entries()) {
+  for (const [index, relativePath] of gasFiles.entries()) {
     assert.doesNotThrow(() => new Function(migratedSources[index]), `${relativePath} must parse as JavaScript`);
   }
 });
 
 test('GS modules load together with the complete set of runtime facades', async () => {
   const sources = await Promise.all(
-    mappedFiles.map((file) => fs.readFile(path.join(gasRoot, file), 'utf8'))
+    pushOrder.map((file) => fs.readFile(path.join(gasRoot, file), 'utf8'))
   );
   const source = sources.join('\n');
 
@@ -65,7 +76,7 @@ test('GS modules load together with the complete set of runtime facades', async 
     `NotificationQueue, NotificationService, OrderService, SettingsService, WhatsAppService, Utils })`
   );
 
-  assert.equal(Object.keys(runtime.ActionHandlers).length, 129);
+  assert.equal(Object.keys(runtime.ActionHandlers).length, 130);
   assert.equal(typeof runtime.AuthService.loginWithFirebaseToken, 'function');
   assert.equal(typeof runtime.NotificationService.handleTelegramMessage, 'function');
   assert.equal(typeof runtime.NotificationService.sendAdminAlert, 'function');
@@ -174,29 +185,13 @@ test('GS failed-notification tracking uses an existing OrderService update metho
   assert.deepEqual(JSON.parse(JSON.stringify(orderUpdates[0][1])), { configured: true });
 });
 
-test('GS packaging preserves the domain hierarchy and Apps Script manifest', async () => {
+test('clasp configuration pushes every GAS source in explicit order from the GS root', async () => {
   const claspIgnore = await fs.readFile(path.join(gasRoot, '.claspignore'), 'utf8');
-  assert.match(claspIgnore, /^modules\.json$/m);
+  assert.equal(claspConfig.rootDir, '');
+  assert.ok(claspConfig.scriptId);
+  assert.equal(new Set(pushOrder).size, pushOrder.length);
+  assert.deepEqual([...pushOrder].sort(), gasFiles);
+  assert.ok(pushOrder.every(file => file.includes('/')));
+  assert.match(claspIgnore, /^\.\*$/m);
   assert.match(claspIgnore, /^!appsscript\.json$/m);
-  const temporaryRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'taxi-gas-package-'));
-  const outputPath = path.join(temporaryRoot, 'package');
-  try {
-    const result = await packageGas(outputPath);
-    assert.equal(result.sourceCount, mappedFiles.length);
-
-    const outputFiles = await Promise.all(mappedFiles.map(async (file) => {
-      const source = await fs.readFile(path.join(gasRoot, file));
-      const packaged = await fs.readFile(path.join(outputPath, file));
-      assert.deepEqual(packaged, source);
-      return file;
-    }));
-    assert.deepEqual([...outputFiles].sort(), [...mappedFiles].sort());
-    assert.deepEqual(
-      await fs.readFile(path.join(outputPath, 'appsscript.json')),
-      await fs.readFile(path.join(gasRoot, mapping.manifest))
-    );
-    await assert.rejects(packageGas(outputPath), /not empty/);
-  } finally {
-    await fs.rm(temporaryRoot, { recursive: true, force: true });
-  }
 });

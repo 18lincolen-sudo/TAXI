@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { MapPin, Navigation, Loader2 } from 'lucide-react';
 import { ISRAEL_CITIES, type City } from '../locations';
 import { searchAddress } from '../services/passengerApi';
-import { usePassengerI18n } from '../config/passengerI18n';
+import { useOptionalPassengerI18n } from '../config/passengerI18n';
 
 interface StreetDataCity {
   cityCode: string;
@@ -62,7 +62,8 @@ export const CityAutocomplete: React.FC<CityAutocompleteProps> = ({
   className,
   onSelect
 }) => {
-  const { t } = usePassengerI18n();
+  const passengerI18n = useOptionalPassengerI18n();
+  const t = passengerI18n?.t ?? ((source: string) => source);
   const [isOpen, setIsOpen] = useState(false);
   const [filteredCities, setFilteredCities] = useState<CityOption[]>([]);
   const [streetDataCities, setStreetDataCities] = useState<CityOption[]>([]);

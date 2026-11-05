@@ -93,7 +93,6 @@ export const driverApi = {
     const normalizedPhone = payload.phone.replace(/\D/g, '');
     console.log('[driverApi.acceptRide] Sending:', {
       orderId: payload.orderId,
-      phone: normalizedPhone,
       hasToken: !!token
     });
     return sendToBackend('acceptRideByPhone', { ...payload, phone: normalizedPhone }, { token });

@@ -1180,3 +1180,6 @@ export const usePassengerI18n = (): PassengerI18nContextValue => {
     if (!context) throw new Error('usePassengerI18n must be used within PassengerI18nProvider');
     return context;
 };
+
+export const useOptionalPassengerI18n = (): PassengerI18nContextValue | null =>
+    useContext(PassengerI18nContext);

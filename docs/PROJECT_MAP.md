@@ -33,10 +33,10 @@ GAS is the business-operation boundary for orders and identity-scoped actions. F
 ├── store/                Redux store and slices
 ├── hooks/                Shared React hooks
 ├── utils/                API/data/phone/status/browser utility functions
-├── GS/                   GAS source tree; package manifest is GS/modules.json
+├── GS/                   GAS source and clasp project root
 ├── bridge/               Render Node.js/Express WhatsApp Bridge
-├── scripts/              Build, packaging, audit, and release scripts
-├── tests/                Node test suite, including GAS source/package checks
+├── scripts/              Build, audit, and release scripts
+├── tests/                Node test suite, including GAS source/order checks
 ├── public/                Static web assets and PWA assets
 ├── android/, ios/         Capacitor native wrappers
 ├── netlify/               Netlify-specific assets/configuration
@@ -271,7 +271,7 @@ The Bridge owns dispatcher, driver and passenger WhatsApp sessions; persists Bai
 
 ## 7. GAS source hierarchy
 
-`GS/modules.json` is the packaging manifest (`formatVersion: 1`, GAS manifest `appsscript.json`). It groups 139 source files into these domains:
+`GS/` is the GAS deployment root and contains 139 `.gs` source files, `.clasp.json`, `.claspignore`, and the Apps Script manifest `appsscript.json`. Run `clasp push` from this directory; `.clasp.json` explicitly orders every `.gs` file for upload.
 
 | GAS area | Scope |
 |---|---|
@@ -286,11 +286,13 @@ The Bridge owns dispatcher, driver and passenger WhatsApp sessions; persists Bai
 | `domain/settings/` | Settings read/write/cache/security/reset |
 | `integrations/` | Firebase, WhatsApp, Bridge and connectivity |
 | `notifications/` | Notification construction, queue, delivery, invitations and escalation |
-| `reporting/` | Dashboards, ratings, statistics, billing and reports |
+| `reporting/` | Dashboards, ratings, statistics, billing, monthly expenses and business health reports |
 | `operations/` | Setup, maintenance, system monitoring, triggers, reset and administration |
 | `communications/` | News and publishing |
 
-`GS/` is ignored by the root `.gitignore` in this checkout. `npm run gas:package` creates the deployable `GS-package` from `GS/modules.json`; packaging success does not itself deploy to Apps Script.
+The admin analytics view includes a monthly business health report. It counts only completed, paid rides for fare/commission metrics, calculates cancellations against orders created in the month, and defines a repeat customer as one with at least two completed, paid rides in the selected month. Administrators enter actual monthly expenses by category; the report does not substitute configured marketing budgets or infer missing commission values. The `getBusinessHealthReport` GAS action is admin-only.
+
+The GAS source is intentionally excluded from the root Git worktree in this checkout. There is no intermediate `GS-package` directory or GAS packaging command; use the configured `GS/` project directly with clasp.
 
 ## 8. Visual system and typography
 
@@ -331,12 +333,11 @@ The presets and tokens describe available conventions; individual pages still co
 | `npm run build:all` | Runs the repository multi-target build script |
 | `npm run build:netlify` | Maps the Netlify site name to its fixed target and publishes that app to `dist`; rejects unknown/conflicting targets |
 | `npm run verify:netlify-deploy` | Checks the live Netlify homepage, SPA fallback and assets; passenger checks also cover pre-rendered routes, canonical, sitemap and noindex headers |
-| `npm run gas:package` | Packages GAS modules into `GS-package` |
 | `npm run lint` | TypeScript check (`tsc --noEmit`) |
 | `npm test` | Root Node test suite |
 | `npm run audit:integration` | Integration audit script |
 
-`scripts/netlify-target.mjs` fixes the site map: `taxi-pro-il` → passenger, `taxipro-il` → driver and `admenachem-il` → admin. `scripts/netlify-build.mjs` rejects unknown or conflicting mappings, builds the target to `dist`, and validates the upload contents. Passenger builds pre-render public content routes and generate `sitemap.xml` from the route list and blog articles; their canonical domain is `https://taxi-pro-il.netlify.app`. For admin it also builds a driver app under `dist/driver-app` and copies its HTML to `dist/driver.html`. For manual multi-site releases, `npm run build:all` outputs `dist/passenger`, `dist/driver` and `dist/admin`; upload only the matching folder to each Netlify site. Run `npm run verify:netlify-deploy` after publishing to test the live URL and SPA/assets; the admin check also verifies its embedded driver portal. `netlify.toml` publishes `dist` and provides SPA fallback routing. Render remains a separate deployment of the Bridge from `bridge/` through `render.yaml`. GAS packaging/deployment is a separate step.
+`scripts/netlify-target.mjs` fixes the site map: `taxi-pro-il` → passenger, `taxipro-il` → driver and `admenachem-il` → admin. `scripts/netlify-build.mjs` rejects unknown or conflicting mappings, builds the target to `dist`, and validates the upload contents. Passenger builds pre-render public content routes and generate `sitemap.xml` from the route list and blog articles; their canonical domain is `https://taxi-pro-il.netlify.app`. For admin it also builds a driver app under `dist/driver-app` and copies its HTML to `dist/driver.html`. For manual multi-site releases, `npm run build:all` outputs `dist/passenger`, `dist/driver` and `dist/admin`; upload only the matching folder to each Netlify site. Run `npm run verify:netlify-deploy` after publishing to test the live URL and SPA/assets; the admin check also verifies its embedded driver portal. `netlify.toml` publishes `dist` and provides SPA fallback routing. Render remains a separate deployment of the Bridge from `bridge/` through `render.yaml`. Upload GAS source directly from `GS/` with `clasp push`; a versioned Web App deployment may require its separate deployment update step.
 
 ### Current deployment boundaries
 
@@ -344,13 +345,13 @@ The presets and tokens describe available conventions; individual pages still co
 - Render deploys only the WhatsApp Bridge; a Netlify site mapping never changes the Render service.
 - Pilot telemetry lives in Firebase RTDB for 30 days and is shown to admins in the notification-queue view. GAS code and the Firebase rule change must be deployed separately; run managed-trigger setup to start the 15-minute sampling.
 - Render environment secrets are configured in the Render dashboard; `render.yaml` marks secret values with `sync: false`.
-- GAS must be packaged and deployed separately; changing local files or creating `GS-package` does not publish to the Web App.
+- GAS source is uploaded directly from `GS/` with clasp; `clasp push` updates the Apps Script project, and versioned Web App deployments may need a separate deployment update.
 - Firebase Hosting is configured to publish `dist/passenger`; Firebase Realtime Database rules are in `database.rules.json`.
 - Android/iOS wrappers are under `android/` and `ios/` and use Capacitor.
 
 ## 10. Tests and safe change boundaries
 
-- Root tests live in `tests/*.test.mjs`; GAS packaging/source structure, order assignment/idempotency, Bridge reset/CORS, authentication and notifications have focused coverage.
+- Root tests live in `tests/*.test.mjs`; GAS source/order, order assignment/idempotency, Bridge reset/CORS, authentication and notifications have focused coverage.
 - Bridge tests are defined in `bridge/package.json`.
 - UI-only changes should preserve route names, action payloads, handlers, state transitions and role guards.
 - Order/state changes need regression tests for assignment races, payment branches, cancellation and terminal completion.

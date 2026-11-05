@@ -4,12 +4,35 @@ import {
     AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
     PieChart, Pie, Cell, Legend
 } from 'recharts';
-import { Download, TrendingUp, BarChart3, PieChart as PieChartIcon, Zap, Users, ArrowUpRight, DollarSign, Calendar, RefreshCw } from 'lucide-react';
+import { Download, TrendingUp, BarChart3, PieChart as PieChartIcon, Zap, Users, ArrowUpRight, DollarSign, Calendar, RefreshCw, Calculator } from 'lucide-react';
 import { Order } from '../types';
-import { getRevenueStats, getDemandHeatmap, getDriverLeaderboard, generateCommissionReport } from '../services/adminApi';
+import { BusinessHealthReport, getBusinessHealthReport, getRevenueStats, getDemandHeatmap, getDriverLeaderboard, generateCommissionReport } from '../services/adminApi';
 import { motion } from 'framer-motion';
 
 const COLORS = ['#d8f044', '#47d9d0', '#f6bd60', '#ff7185', '#82aaff'];
+const EXPENSE_CATEGORIES = [
+    { key: 'infrastructure', label: 'תשתיות ואירוח' },
+    { key: 'marketing', label: 'שיווק' },
+    { key: 'payroll', label: 'שכר וכוח אדם' },
+    { key: 'communications', label: 'תקשורת ושירותים' },
+    { key: 'other', label: 'הוצאות אחרות' },
+] as const;
+type ExpenseCategory = typeof EXPENSE_CATEGORIES[number]['key'];
+type MonthlyExpenseInputs = Record<ExpenseCategory, string>;
+
+const emptyExpenseInputs = (): MonthlyExpenseInputs => ({
+    infrastructure: '',
+    marketing: '',
+    payroll: '',
+    communications: '',
+    other: '',
+});
+
+const formatShekels = (amount: number | null) =>
+    amount === null ? 'לא זמין' : `₪${amount.toLocaleString('he-IL', { maximumFractionDigits: 2 })}`;
+
+const formatPercent = (amount: number | null) =>
+    amount === null ? 'לא זמין' : `${amount.toLocaleString('he-IL', { maximumFractionDigits: 1 })}%`;
 
 export const AdminAnalytics = () => {
     const historicalOrders: Order[] = useSelector((state: any) => state.orders.historicalOrders || []);
@@ -22,6 +45,88 @@ export const AdminAnalytics = () => {
     const [isDownloading, setIsDownloading] = useState(false);
     const [fetchError, setFetchError] = useState('');
     const [refreshKey, setRefreshKey] = useState(0);
+    const [financialMonth, setFinancialMonth] = useState(() => {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    });
+    const [businessReport, setBusinessReport] = useState<BusinessHealthReport | null>(null);
+    const [expenseInputs, setExpenseInputs] = useState<MonthlyExpenseInputs>(emptyExpenseInputs);
+    const [businessReportLoading, setBusinessReportLoading] = useState(true);
+    const [businessReportSaving, setBusinessReportSaving] = useState(false);
+    const [businessReportError, setBusinessReportError] = useState('');
+    const [businessReportNotice, setBusinessReportNotice] = useState('');
+
+    useEffect(() => {
+        let isCurrent = true;
+        setBusinessReportLoading(true);
+        setBusinessReport(null);
+        setExpenseInputs(emptyExpenseInputs());
+        setBusinessReportError('');
+        setBusinessReportNotice('');
+
+        getBusinessHealthReport({ month: financialMonth })
+            .then(response => {
+                if (!response.ok || !response.data) {
+                    throw new Error(response.error || 'טעינת הדוח העסקי נכשלה.');
+                }
+                if (!isCurrent) return;
+                setBusinessReport(response.data);
+                setExpenseInputs(response.data.expenses.recorded
+                    ? {
+                        infrastructure: String(response.data.expenses.categories.infrastructure),
+                        marketing: String(response.data.expenses.categories.marketing),
+                        payroll: String(response.data.expenses.categories.payroll),
+                        communications: String(response.data.expenses.categories.communications),
+                        other: String(response.data.expenses.categories.other),
+                    }
+                    : emptyExpenseInputs());
+            })
+            .catch(error => {
+                if (isCurrent) {
+                    setBusinessReportError(error instanceof Error ? error.message : 'טעינת הדוח העסקי נכשלה.');
+                }
+            })
+            .finally(() => {
+                if (isCurrent) setBusinessReportLoading(false);
+            });
+
+        return () => { isCurrent = false; };
+    }, [financialMonth]);
+
+    const handleCalculateBusinessReport = async (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        const missingCategory = EXPENSE_CATEGORIES.find(({ key }) => {
+            const value = expenseInputs[key].trim();
+            return !value || !Number.isFinite(Number(value)) || Number(value) < 0;
+        });
+        if (missingCategory) {
+            setBusinessReportError(`יש להזין הוצאה תקינה ולא שלילית בקטגוריה: ${missingCategory.label}.`);
+            return;
+        }
+
+        setBusinessReportSaving(true);
+        setBusinessReportError('');
+        setBusinessReportNotice('');
+        try {
+            const expenses: Record<ExpenseCategory, number> = {
+                infrastructure: Number(expenseInputs.infrastructure),
+                marketing: Number(expenseInputs.marketing),
+                payroll: Number(expenseInputs.payroll),
+                communications: Number(expenseInputs.communications),
+                other: Number(expenseInputs.other),
+            };
+            const response = await getBusinessHealthReport({ month: financialMonth, expenses });
+            if (!response.ok || !response.data) {
+                throw new Error(response.error || 'שמירת ההוצאות וחישוב הדוח נכשלו.');
+            }
+            setBusinessReport(response.data);
+            setBusinessReportNotice('ההוצאות נשמרו והדוח חושב מחדש.');
+        } catch (error) {
+            setBusinessReportError(error instanceof Error ? error.message : 'שמירת ההוצאות וחישוב הדוח נכשלו.');
+        } finally {
+            setBusinessReportSaving(false);
+        }
+    };
 
     useEffect(() => {
         const fetchAllStats = async () => {
@@ -194,6 +299,128 @@ export const AdminAnalytics = () => {
                     </button>
                 </div>
             )}
+
+            <section className="admin-card space-y-6" aria-labelledby="business-health-title">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <div className="flex items-center gap-3">
+                            <Calculator className="text-emerald-500" size={24} />
+                            <h3 id="business-health-title" className="text-2xl font-black text-slate-900">דוח כדאיות עסקי חודשי</h3>
+                        </div>
+                        <p className="mt-2 text-sm text-slate-500">
+                            החישוב מבוסס על נסיעות שהושלמו ושולמו ועל העמלות שנרשמו בפועל.
+                            שיעור הביטולים מחושב מכלל ההזמנות שנוצרו בחודש; לקוח חוזר ביצע לפחות שתי נסיעות כאלה באותו חודש.
+                        </p>
+                    </div>
+                </div>
+
+                <form onSubmit={handleCalculateBusinessReport} className="space-y-5">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        <label className="space-y-2 text-sm font-bold text-slate-700">
+                            חודש הדוח
+                            <input
+                                type="month"
+                                value={financialMonth}
+                                onChange={event => setFinancialMonth(event.target.value)}
+                                required
+                                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                            />
+                        </label>
+                        {EXPENSE_CATEGORIES.map(({ key, label }) => (
+                            <label key={key} className="space-y-2 text-sm font-bold text-slate-700">
+                                הוצאות — {label} (₪)
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    inputMode="decimal"
+                                    value={expenseInputs[key]}
+                                    onChange={event => setExpenseInputs(current => ({ ...current, [key]: event.target.value }))}
+                                    required
+                                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                                />
+                            </label>
+                        ))}
+                    </div>
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-xs text-slate-500">יש להזין את הוצאות החודש בפועל בכל הקטגוריות. ערך 0 פירושו שלא הייתה הוצאה בקטגוריה.</p>
+                        <button
+                            type="submit"
+                            disabled={businessReportSaving || businessReportLoading}
+                            className="admin-button-primary inline-flex min-h-11 items-center justify-center gap-2 disabled:opacity-60"
+                        >
+                            <Calculator size={18} className={businessReportSaving ? 'animate-pulse' : ''} />
+                            {businessReportSaving ? 'שומר ומחשב…' : 'שמור הוצאות וחשב דוח'}
+                        </button>
+                    </div>
+                </form>
+
+                {businessReportError && (
+                    <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm font-semibold text-rose-900">
+                        {businessReportError}
+                    </div>
+                )}
+                {businessReportNotice && (
+                    <div role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm font-semibold text-emerald-900">
+                        {businessReportNotice}
+                    </div>
+                )}
+                {businessReportLoading && (
+                    <p role="status" className="text-sm font-bold text-slate-500">טוען נתונים ומחשב את תמונת המצב…</p>
+                )}
+
+                {businessReport && !businessReportLoading && (
+                    <>
+                        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+                            {[
+                                { label: 'הזמנות שנוצרו', value: businessReport.orderCount.toLocaleString('he-IL') },
+                                { label: 'נסיעות שהושלמו ושולמו', value: businessReport.completedPaidRideCount.toLocaleString('he-IL') },
+                                { label: 'מחזור נסיעות', value: formatShekels(businessReport.grossFareRevenue) },
+                                { label: 'עמלת תחנה בפועל', value: formatShekels(businessReport.actualStationCommission) },
+                                { label: 'הוצאות חודשיות', value: businessReport.expenses.recorded ? formatShekels(businessReport.expenses.total) : 'טרם הוזנו' },
+                                { label: 'יתרה לאחר הוצאות מדווחות', value: businessReport.expenses.recorded ? formatShekels(businessReport.netContribution) : 'טרם חושבה' },
+                                { label: 'יתרה לנסיעה ששולמה', value: businessReport.expenses.recorded ? formatShekels(businessReport.contributionPerPaidRide) : 'טרם חושבה' },
+                                { label: 'שיעור ביטולים', value: formatPercent(businessReport.cancellationRate) },
+                                { label: 'שיעור לקוחות חוזרים', value: businessReport.repeatCustomerRate === null
+                                    ? 'לא זמין'
+                                    : `${formatPercent(businessReport.repeatCustomerRate)} (${businessReport.repeatCustomers}/${businessReport.identifiableCustomers})` },
+                                { label: 'ביטולים בחודש', value: businessReport.cancelledCount.toLocaleString('he-IL') },
+                            ].map(metric => (
+                                <div key={metric.label} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                                    <p className="text-xs font-bold text-slate-500">{metric.label}</p>
+                                    <p className="mt-2 text-lg font-black text-slate-900">{metric.value}</p>
+                                </div>
+                            ))}
+                        </div>
+                        <p className="text-xs text-slate-500">
+                            היתרה מחושבת כעמלות שנרשמו בפועל פחות ההוצאות המדווחות; היא אינה תחליף לדוח חשבונאי. היתרה לנסיעה מחלקת את הסכום במספר הנסיעות שהושלמו ושולמו.
+                        </p>
+
+                        {businessReport.expenses.recorded && (
+                            <div className="rounded-2xl border border-slate-200 p-4">
+                                <h4 className="mb-3 font-black text-slate-900">פירוט הוצאות לחודש {businessReport.month}</h4>
+                                <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                    {EXPENSE_CATEGORIES.map(({ key, label }) => (
+                                        <div key={key} className="flex justify-between gap-3 text-sm">
+                                            <dt className="text-slate-500">{label}</dt>
+                                            <dd className="font-bold text-slate-900">{formatShekels(businessReport.expenses.categories[key])}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            </div>
+                        )}
+
+                        {(businessReport.completedUnpaidCount > 0 || !businessReport.commissionDataComplete || !businessReport.expenses.recorded) && (
+                            <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                                <p className="font-black">הערות לאיכות הנתונים</p>
+                                {!businessReport.expenses.recorded && <p className="mt-1">הוצאות החודש עדיין לא דווחו; היתרה לאחר הוצאות אינה מחושבת.</p>}
+                                {businessReport.completedUnpaidCount > 0 && <p className="mt-1">{businessReport.completedUnpaidCount} נסיעות שהושלמו אך אינן מסומנות כשולמו לא נכללו במדדי ההכנסה והעמלה.</p>}
+                                {!businessReport.commissionDataComplete && <p className="mt-1">{businessReport.missingCommissionCount} נסיעות שהושלמו ושולמו חסרות סכום עמלה; היתרה אינה מוצגת כדי למנוע מסקנה מטעה.</p>}
+                            </div>
+                        )}
+                    </>
+                )}
+            </section>
 
             {/* Core Metrics Grid */}
             <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">

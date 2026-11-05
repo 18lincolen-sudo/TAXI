@@ -1,7 +1,7 @@
 {
-  "startedAt": "2026-10-14T16:20:34.098Z",
-  "finishedAt": "2026-10-14T16:20:59.036Z",
-  "ok": true,
+  "startedAt": "2026-11-03T19:07:34.504Z",
+  "finishedAt": "2026-11-03T19:07:50.053Z",
+  "ok": false,
   "results": [
     {
       "name": "env.required",
@@ -12,54 +12,13 @@
     },
     {
       "name": "render.health",
-      "ok": true,
-      "status": 200,
-      "sessions": {
-        "dispatcher": {
-          "connected": true,
-          "queueDepth": 0
-        },
-        "driver": {
-          "connected": true,
-          "queueDepth": 0
-        },
-        "passenger": {
-          "connected": true,
-          "queueDepth": 0
-        }
-      }
+      "ok": false,
+      "error": "HTTP 503"
     },
     {
       "name": "render.status",
-      "ok": true,
-      "status": 200,
-      "connected": true,
-      "roles": {
-        "dispatcher": {
-          "connected": true,
-          "queueDepth": 0,
-          "waitingForQr": false,
-          "qr": null,
-          "qrDataUrl": null,
-          "hebrewName": "מנהל (ניהול)"
-        },
-        "driver": {
-          "connected": true,
-          "queueDepth": 0,
-          "waitingForQr": false,
-          "qr": null,
-          "qrDataUrl": null,
-          "hebrewName": "נהג"
-        },
-        "passenger": {
-          "connected": true,
-          "queueDepth": 0,
-          "waitingForQr": false,
-          "qr": null,
-          "qrDataUrl": null,
-          "hebrewName": "נוסע"
-        }
-      }
+      "ok": false,
+      "error": "HTTP 503"
     },
     {
       "name": "gas.bridgeConfig",
@@ -90,28 +49,28 @@
           "status": 200,
           "loaded": true,
           "reloadLoaded": true,
-          "sample": "הצטרפו למהפכת הנסיעות. הזמנת מונית נוחה, בטוחה ומהירה ישר מהוואטסאפ שלך. התחברות כמנויהירשם כנוסע חדש"
+          "sample": "שפת הממשק עברית English Русский Français አማርኛ TAXIPRO / נסיעה בראש שקט הדרך שלך מתחילה כאן מונית בדרך. המחיר ברור. מזיני"
         },
         {
           "path": "/admin.html",
           "status": 200,
           "loaded": true,
           "reloadLoaded": true,
-          "sample": "TAXIPRO Premium Dispatch Platform כתובת תשתית (Endpoint) מזהה משתמש סיסמת אבטחה כניסה למערכת TAXIPRO • מערכת ניהול"
+          "sample": "מצב בהיר TAXIPRO Premium Dispatch Platform כתובת תשתית (Endpoint) מזהה משתמש סיסמת אבטחה כניסה למערכת TAXIPRO • מערכת ני"
         },
         {
           "path": "/driver.html",
           "status": 200,
           "loaded": true,
           "reloadLoaded": true,
-          "sample": "פורטל נהגים הזדהות מאובטחת באמצעות וואטסאפ או גוגל טלפון נייד שלח קוד אימות בוואטסאפ או לא רשום? לחץ כאן להרשמה מהירה"
+          "sample": "כהה TAXIPRO פורטל נהגים הדרך שלך מתחילה כאן כל הנסיעות. במקום אחד. התחבר כדי לנהל נסיעות, לבדוק הכנסות ולהישאר מעודכן בז"
         },
         {
           "path": "/passenger.html",
           "status": 200,
           "loaded": true,
           "reloadLoaded": true,
-          "sample": "הצטרפו למהפכת הנסיעות. הזמנת מונית נוחה, בטוחה ומהירה ישר מהוואטסאפ שלך. התחברות כמנויהירשם כנוסע חדש"
+          "sample": "שפת הממשק עברית English Русский Français አማርኛ עמוד לא נמצא העמוד שחיפשת אינו קיים או שהוסר. חזרה לדף הבית"
         }
       ],
       "consoleErrors": []

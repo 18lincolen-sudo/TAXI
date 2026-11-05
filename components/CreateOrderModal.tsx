@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { debounce } from 'lodash';
 import { MessageSquare, Save, Send, X, Loader2, Calculator, Check } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
@@ -56,6 +56,9 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
     const [notificationStatus, setNotificationStatus] = useState<'idle' | 'sent' | 'delivered' | 'failed'>('idle');
     const [pickupCityCode, setPickupCityCode] = useState('');
     const [destinationCityCode, setDestinationCityCode] = useState('');
+    const [pickupCitySelected, setPickupCitySelected] = useState(false);
+    const [destinationCitySelected, setDestinationCitySelected] = useState(false);
+    const priceRequestId = useRef(0);
 
     const { register, control, handleSubmit, setValue, watch, formState: { errors, isSubmitting } } = useForm<CreateOrderForm>({
         resolver: zodResolver(createOrderSchema) as any,
@@ -89,27 +92,29 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
         }
     });
 
-    const calculatePriceExplicit = async () => {
-        const [pickupLat, pickupLng, destLat, destLng, pickupAddr, destAddr, pickupExact, destExact] = watch(['pickupLat', 'pickupLng', 'destLat', 'destLng', 'pickupAddress', 'destinationAddress', 'pickupExactAddress', 'destinationExactAddress']);
-        const date = watch('pickupDate');
-        const time = watch('pickupTime');
+    const invalidatePrice = useCallback(() => {
+        priceRequestId.current += 1;
+        setIsCalculating(false);
+        setValue('price', 0, { shouldDirty: true, shouldValidate: true });
+    }, [setValue]);
 
-        if (!pickupAddr || !destAddr) {
-            setToast({ message: 'חובה לבחור עיר איסוף ויעד לפני חישוב', type: 'error' });
-            return;
-        }
-
+    const calculatePriceForRoute = useCallback(async (route: {
+        pickupAddress: string;
+        pickupExactAddress: string;
+        destinationAddress: string;
+        destinationExactAddress: string;
+        pickupLat: number;
+        pickupLng: number;
+        destLat: number;
+        destLng: number;
+        pickupDate: string;
+        pickupTime: string;
+    }) => {
+        const requestId = ++priceRequestId.current;
         setIsCalculating(true);
         try {
-            const res = await calculatePrice({
-                pickupAddress: pickupAddr,
-                pickupExactAddress: pickupExact || '',
-                destinationAddress: destAddr,
-                destinationExactAddress: destExact || '',
-                pickupLat, pickupLng, destLat, destLng,
-                pickupDate: date,
-                pickupTime: time
-            });
+            const res = await calculatePrice(route);
+            if (requestId !== priceRequestId.current) return;
 
             if (res.ok && res.data && res.data.price) {
                 setValue('price', res.data.price, { shouldDirty: true, shouldValidate: true });
@@ -121,12 +126,79 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                 setToast({ message: 'חישוב מחיר נכשל: ' + (res.error || 'שגיאה בשרת'), type: 'error' });
             }
         } catch (e) {
+            if (requestId !== priceRequestId.current) return;
             console.error("Price calc failed", e);
             setToast({ message: 'שגיאה בתקשורת לחישוב מחיר', type: 'error' });
         } finally {
-            setIsCalculating(false);
+            if (requestId === priceRequestId.current) setIsCalculating(false);
         }
+    }, [setValue]);
+
+    const calculatePriceExplicit = () => {
+        const [pickupLat, pickupLng, destLat, destLng, pickupAddr, destAddr, pickupExact, destExact] = watch(['pickupLat', 'pickupLng', 'destLat', 'destLng', 'pickupAddress', 'destinationAddress', 'pickupExactAddress', 'destinationExactAddress']);
+        if (!pickupAddr || !destAddr) {
+            setToast({ message: 'חובה לבחור עיר איסוף ויעד לפני חישוב', type: 'error' });
+            return;
+        }
+        void calculatePriceForRoute({
+            pickupAddress: pickupAddr,
+            pickupExactAddress: pickupExact || '',
+            destinationAddress: destAddr,
+            destinationExactAddress: destExact || '',
+            pickupLat,
+            pickupLng,
+            destLat,
+            destLng,
+            pickupDate: watch('pickupDate'),
+            pickupTime: watch('pickupTime')
+        });
     };
+
+    const watchedPickupAddress = watch('pickupAddress');
+    const watchedDestinationAddress = watch('destinationAddress');
+    const watchedPickupExactAddress = watch('pickupExactAddress');
+    const watchedDestinationExactAddress = watch('destinationExactAddress');
+    const watchedPickupLat = watch('pickupLat');
+    const watchedPickupLng = watch('pickupLng');
+    const watchedDestLat = watch('destLat');
+    const watchedDestLng = watch('destLng');
+    const watchedPickupDate = watch('pickupDate');
+    const watchedPickupTime = watch('pickupTime');
+
+    useEffect(() => {
+        if (!pickupCitySelected || !destinationCitySelected || !watchedPickupAddress || !watchedDestinationAddress) return;
+
+        const timer = window.setTimeout(() => {
+            void calculatePriceForRoute({
+                pickupAddress: watchedPickupAddress,
+                pickupExactAddress: watchedPickupExactAddress || '',
+                destinationAddress: watchedDestinationAddress,
+                destinationExactAddress: watchedDestinationExactAddress || '',
+                pickupLat: watchedPickupLat,
+                pickupLng: watchedPickupLng,
+                destLat: watchedDestLat,
+                destLng: watchedDestLng,
+                pickupDate: watchedPickupDate,
+                pickupTime: watchedPickupTime
+            });
+        }, 600);
+
+        return () => window.clearTimeout(timer);
+    }, [
+        pickupCitySelected,
+        destinationCitySelected,
+        watchedPickupAddress,
+        watchedDestinationAddress,
+        watchedPickupExactAddress,
+        watchedDestinationExactAddress,
+        watchedPickupLat,
+        watchedPickupLng,
+        watchedDestLat,
+        watchedDestLng,
+        watchedPickupDate,
+        watchedPickupTime,
+        calculatePriceForRoute
+    ]);
 
     const onSubmit = async (data: any) => {
         try {
@@ -199,6 +271,8 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                         value={field.value || ''}
                                         onChange={(value) => {
                                             field.onChange(value);
+                                            invalidatePrice();
+                                            setPickupCitySelected(false);
                                             setPickupCityCode('');
                                             setValue('pickupExactAddress', '');
                                             setValue('pickupLat', 0);
@@ -207,7 +281,10 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                         onSelect={(city: any) => {
                                             const cityName = city.hebrew || city.name || city.english || city;
                                             field.onChange(cityName);
+                                            setPickupCitySelected(true);
                                             setPickupCityCode(String(city.cityCode || ''));
+                                            setValue('pickupLat', 0);
+                                            setValue('pickupLng', 0);
                                             if (city.lat && city.lng) {
                                                 setValue('pickupLat', city.lat);
                                                 setValue('pickupLng', city.lng);
@@ -228,7 +305,12 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                         cityName={watch('pickupAddress') || ''}
                                         apiKey={googleMapsApiKey}
                                         value={field.value || ''}
-                                        onChange={field.onChange}
+                                        onChange={(value) => {
+                                            field.onChange(value);
+                                            invalidatePrice();
+                                            setValue('pickupLat', 0);
+                                            setValue('pickupLng', 0);
+                                        }}
                                         onSelect={(place) => {
                                             field.onChange(place.address);
                                             if (place.lat !== undefined && place.lng !== undefined) {
@@ -255,6 +337,8 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                         value={field.value || ''}
                                         onChange={(value) => {
                                             field.onChange(value);
+                                            invalidatePrice();
+                                            setDestinationCitySelected(false);
                                             setDestinationCityCode('');
                                             setValue('destinationExactAddress', '');
                                             setValue('destLat', 0);
@@ -263,7 +347,10 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                         onSelect={(city: any) => {
                                             const cityName = city.hebrew || city.name || city.english || city;
                                             field.onChange(cityName);
+                                            setDestinationCitySelected(true);
                                             setDestinationCityCode(String(city.cityCode || ''));
+                                            setValue('destLat', 0);
+                                            setValue('destLng', 0);
                                             if (city.lat && city.lng) {
                                                 setValue('destLat', city.lat);
                                                 setValue('destLng', city.lng);
@@ -284,7 +371,12 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                         cityName={watch('destinationAddress') || ''}
                                         apiKey={googleMapsApiKey}
                                         value={field.value || ''}
-                                        onChange={field.onChange}
+                                        onChange={(value) => {
+                                            field.onChange(value);
+                                            invalidatePrice();
+                                            setValue('destLat', 0);
+                                            setValue('destLng', 0);
+                                        }}
                                         onSelect={(place) => {
                                             field.onChange(place.address);
                                             if (place.lat !== undefined && place.lng !== undefined) {
@@ -317,7 +409,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                             <div className="space-y-2">
                                 <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest px-1">תאריך איסוף</label>
                                 <input 
-                                    {...register('pickupDate')} 
+                                    {...register('pickupDate', { onChange: invalidatePrice })}
                                     type="date" 
                                     className="w-full bg-white border border-slate-200 rounded-xl p-3 text-slate-900 font-bold outline-none focus:ring-2 focus:ring-primary/20 transition-all cursor-pointer" 
                                     style={{ backgroundColor: '#ffffff', color: '#1e293b' }}
@@ -326,7 +418,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                             <div className="space-y-2">
                                 <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest px-1">שעת איסוף</label>
                                 <input 
-                                    {...register('pickupTime')} 
+                                    {...register('pickupTime', { onChange: invalidatePrice })}
                                     type="time" 
                                     className="w-full bg-white border border-slate-200 rounded-xl p-3 text-slate-900 font-bold outline-none focus:ring-2 focus:ring-primary/20 transition-all cursor-pointer" 
                                     style={{ backgroundColor: '#ffffff', color: '#1e293b' }}
@@ -348,7 +440,13 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                             {/* Input row */}
                             <div className="flex items-center gap-3">
                                 <input
-                                    {...register('price', { valueAsNumber: true })}
+                                    {...register('price', {
+                                        valueAsNumber: true,
+                                        onChange: () => {
+                                            priceRequestId.current += 1;
+                                            setIsCalculating(false);
+                                        }
+                                    })}
                                     value={watch('price') || ''}
                                     type="number"
                                     min="0"

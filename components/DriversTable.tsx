@@ -5,6 +5,7 @@ import { TableSkeleton, CardSkeleton } from './Skeleton';
 import { updateDriverStatus, clearDriverDebt } from '../services/adminApi';
 import { useNavigate } from 'react-router-dom';
 import { ConfirmationModal } from './ConfirmationModal';
+import { normalizePhone } from '../utils/phone';
 
 interface ConfirmationState {
   mode: 'toggle' | 'approve' | 'debt';
@@ -39,6 +40,7 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
 
     const visibleDrivers = React.useMemo(() => {
         const query = search.trim().toLocaleLowerCase('he');
+        const phoneQuery = /\d/.test(search) ? normalizePhone(search) : '';
         const statusPriority: Record<string, number> = {
             pending_approval: 0, pending: 0, unverified: 0, blocked: 1, active: 2, deleted: 3
         };
@@ -50,7 +52,8 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
                     && !(driverFilter === 'blocked' && driver.status === 'blocked')) return false;
                 if (driverFilter === 'attention' && !needsAttention(driver)) return false;
                 if (query && ![driver.driverName, driver.phone, driver.driverId, driver.serviceArea, driver.taxiPlateNumber]
-                    .filter(Boolean).join(' ').toLocaleLowerCase('he').includes(query)) return false;
+                    .filter(Boolean).join(' ').toLocaleLowerCase('he').includes(query)
+                    && !(phoneQuery && normalizePhone(driver.phone || '').includes(phoneQuery))) return false;
                 return true;
             })
             .sort((a, b) => (statusPriority[a.status] ?? 4) - (statusPriority[b.status] ?? 4));
