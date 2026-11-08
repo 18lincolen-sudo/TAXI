@@ -340,7 +340,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ orderId, o
                     <div className="flex justify-between items-start mb-4">
                         <h3 className="font-bold text-gray-500 uppercase text-xs flex items-center gap-2"><User size={14} /> פרטי לקוח</h3>
                         <div className="flex gap-2">
-                            <button type="button" onClick={() => openWhatsApp(order.customerPhone)} className="p-2 bg-green-100 text-green-700 rounded-full hover:bg-green-200"><MessageSquare size={16} /></button>
+                            <button type="button" onClick={() => openWhatsApp(order.customerPhone)} aria-label="שליחת הודעה ללקוח ב־WhatsApp" className="admin-whatsapp-link p-2 bg-green-100 text-green-700 rounded-full hover:bg-green-200"><MessageSquare size={16} /></button>
                             <a href={`tel:${order.customerPhone}`} className="p-2 bg-blue-100 text-blue-700 rounded-full hover:bg-blue-200"><Phone size={16} /></a>
                         </div>
                     </div>
@@ -556,7 +556,8 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ orderId, o
                                 <button
                                     type="button"
                                     onClick={() => openWhatsApp(order.driverPhone || '')}
-                                    className="inline-flex items-center gap-2 px-3 py-2 bg-green-100 text-green-700 rounded-full hover:bg-green-200 text-xs font-black"
+                                    aria-label="פתיחת WhatsApp עם הנהג"
+                                    className="admin-whatsapp-link inline-flex items-center gap-2 px-3 py-2 bg-green-100 text-green-700 rounded-full hover:bg-green-200 text-xs font-black"
                                 >
                                     <MessageSquare size={16} />
                                     פתח וואטסאפ
@@ -660,7 +661,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ orderId, o
             <footer className="p-4 sm:p-5 bg-white border-t border-slate-200 flex flex-wrap gap-2.5 shrink-0">
                 {editMode ? (
                     <>
-                        <button type="button" onClick={handleSubmit(handleSave)} disabled={isSubmitting} className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold transition flex justify-center items-center gap-2 shadow-sm">
+                        <button type="button" onClick={handleSubmit(handleSave)} disabled={isSubmitting} className="admin-confirm-button flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 rounded-xl font-semibold transition flex justify-center items-center gap-2 shadow-sm">
                             {isSubmitting ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />} שמור שינויים
                         </button>
                         <button type="button" onClick={() => { setEditMode(false); reset(); }} className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold transition border border-slate-200">ביטול</button>
@@ -679,13 +680,13 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ orderId, o
                             <Pencil size={18} /> עריכה
                         </button>
                         {order.status !== 'cancelled' && (
-                            <button type="button" onClick={handleCancelOrder} className="px-4 py-2.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-xl font-semibold hover:bg-rose-100 transition flex items-center gap-2"><Trash2 size={18} /> ביטול</button>
+                            <button type="button" onClick={handleCancelOrder} className="admin-danger-button px-4 py-2.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-xl font-semibold hover:bg-rose-100 transition flex items-center gap-2"><Trash2 size={18} /> ביטול</button>
                         )}
                     </>
                 )}
 
                 {!editMode && order.driverId && order.status !== 'completed' && order.status !== 'cancelled' && (!order.paymentCompleted || String(order.paymentCompleted) === 'WAITING_APPROVAL') && (
-                    <button type="button" onClick={handleApprovePayment} className={`md:flex-1 px-6 py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition w-full md:w-auto ${String(order.paymentCompleted) === 'WAITING_APPROVAL' ? 'bg-orange-500 text-white hover:bg-orange-600 shadow-md transform hover:scale-105' : 'bg-indigo-50 text-indigo-600 border border-indigo-100 hover:bg-indigo-100'}`}>
+                    <button type="button" onClick={handleApprovePayment} className={`admin-confirm-button md:flex-1 px-6 py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition w-full md:w-auto ${String(order.paymentCompleted) === 'WAITING_APPROVAL' ? 'bg-orange-500 text-white hover:bg-orange-600 shadow-md transform hover:scale-105' : 'bg-indigo-50 text-indigo-600 border border-indigo-100 hover:bg-indigo-100'}`}>
                         <CheckCircle size={18} /> {String(order.paymentCompleted) === 'WAITING_APPROVAL' ? 'אשר תשלום (ממתין)' : 'אישור תשלום'}
                     </button>
                 )}

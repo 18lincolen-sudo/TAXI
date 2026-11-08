@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { driverApi, getSystemSettings } from '../services/driverApi';
 import { DRIVER_ROUTES } from '../config/routes';
-import { Check, CheckCircle, Loader2, XCircle, Clock, MapPin, DollarSign, Smartphone, CreditCard, ExternalLink, ShieldCheck, Info, Sparkles, Copy, Navigation, Phone } from 'lucide-react';
+import { Check, CheckCircle, Loader2, XCircle, Clock, MapPin, DollarSign, Smartphone, CreditCard, ExternalLink, ShieldCheck, Info, Sparkles, Copy, Navigation, Phone, Mic, MicOff, Volume2 } from 'lucide-react';
 import { Toast } from '../components/Toast';
 import { DriverMap } from '../components/DriverMap';
 import { DriverStatePanel } from '../components/DriverStatePanel';
@@ -13,6 +13,49 @@ import { BitInstructions } from '../components/complete-ride/BitInstructions';
 import { InvoiceCard } from '../components/complete-ride/InvoiceCard';
 import { closeWindowOrFallback } from '../utils/closeWindow';
 import { getStatusConfig } from '../utils/statusConfig';
+
+interface SpeechRecognitionResultLike {
+    0: { transcript: string };
+}
+
+interface SpeechRecognitionEventLike {
+    results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface BrowserSpeechRecognition {
+    lang: string;
+    continuous: boolean;
+    interimResults: boolean;
+    onstart: (() => void) | null;
+    onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+    onerror: ((event: { error: string }) => void) | null;
+    onend: (() => void) | null;
+    start: () => void;
+    stop: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
+type SpeechRecognitionWindow = Window & {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+};
+
+const isApprovalConfirmed = (value: unknown) =>
+    value === true || ['true', '1', 'yes', 'approved'].includes(String(value ?? '').trim().toLowerCase());
+
+const speakHebrew = (text: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return false;
+    try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'he-IL';
+        window.speechSynthesis.speak(utterance);
+        return true;
+    } catch (error) {
+        console.warn('[CompleteRide] Hebrew speech synthesis failed:', error);
+        return false;
+    }
+};
 
 const getGreeting = () => {
     const hour = new Date().getHours();
@@ -66,8 +109,25 @@ export const CompleteRide: React.FC = () => {
     const [isLoadingStatus, setIsLoadingStatus] = useState(true);
     const [statusLoadAttempt, setStatusLoadAttempt] = useState(0);
     const [statusLoadError, setStatusLoadError] = useState(false);
+    const [voiceEnabled, setVoiceEnabled] = useState(false);
+    const [isVoiceListening, setIsVoiceListening] = useState(false);
+    const [voiceMessage, setVoiceMessage] = useState('');
     const isSubmitting = status === 'submitting';
     const statusRef = useRef(status);
+    const orderStatusRef = useRef(orderStatus);
+    const voiceEnabledRef = useRef(false);
+    const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+    const voiceRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const voiceCommandHandlerRef = useRef<(transcript: string) => void>(() => undefined);
+    const voiceActionPendingRef = useRef(false);
+    const autoSpokenOrderIdRef = useRef<string | null>(null);
+    const speechRecognitionConstructor = typeof window === 'undefined'
+        ? undefined
+        : (window as SpeechRecognitionWindow).SpeechRecognition || (window as SpeechRecognitionWindow).webkitSpeechRecognition;
+    const paymentApproved = isApprovalConfirmed(rideDetails?.paymentApproved ?? rideDetails?.payment_approved);
+    const managerApproved = isApprovalConfirmed(rideDetails?.managerApproved ?? rideDetails?.manager_approved);
+    const canRevealDestination = paymentApproved && managerApproved;
+    const destinationAddress = rideDetails?.destinationExactAddress || rideDetails?.destinationAddress || rideDetails?.destination_address || '';
 
     // Helper functions for status pill
     const getStatusPillClass = (status: string) => {
@@ -142,6 +202,135 @@ export const CompleteRide: React.FC = () => {
         return 'חזרה לפורטל';
     };
 
+    const speakDestination = () => {
+        const didSpeak = speakHebrew(canRevealDestination && destinationAddress
+            ? destinationAddress
+            : 'הכתובת חסומה, יש להמתין לאישור תשלום ומנהל');
+        if (!didSpeak) setVoiceMessage('הדפדפן אינו תומך בהקראה קולית או ששירות ההקראה אינו זמין.');
+    };
+
+    const handleVoiceCommand = (transcript: string) => {
+        const command = transcript.replace(/[.,!?؟]/g, '').trim().toLowerCase();
+        if (['תקריא', 'תקריא כתובת'].includes(command)) {
+            speakDestination();
+            return;
+        }
+        if (['הגעתי', 'הגעתי ליעד'].includes(command)) {
+            if (!voiceActionPendingRef.current && orderStatusRef.current === 'paid' && statusRef.current === 'confirming') {
+                voiceActionPendingRef.current = true;
+                void handleArrived();
+            }
+            return;
+        }
+        if (['התחלתי', 'התחל נסיעה'].includes(command)) {
+            if (!voiceActionPendingRef.current && orderStatusRef.current === 'arrived' && statusRef.current === 'confirming') {
+                voiceActionPendingRef.current = true;
+                void handleStartRide();
+            }
+            return;
+        }
+        if (['סיימתי', 'סיימתי נסיעה'].includes(command)) {
+            if (!voiceActionPendingRef.current && orderStatusRef.current === 'in_progress' && statusRef.current === 'confirming') {
+                voiceActionPendingRef.current = true;
+                void handleComplete();
+            }
+            return;
+        }
+        if (
+            !voiceActionPendingRef.current
+            && ['שילמתי', 'בוצע תשלום'].includes(command)
+            && statusRef.current === 'payment_required'
+        ) {
+            voiceActionPendingRef.current = true;
+            void handlePaymentReport();
+        }
+    };
+    voiceCommandHandlerRef.current = handleVoiceCommand;
+
+    const stopVoiceRecognition = () => {
+        voiceEnabledRef.current = false;
+        setVoiceEnabled(false);
+        setIsVoiceListening(false);
+        setVoiceMessage('');
+        if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
+        voiceRestartTimerRef.current = null;
+        const recognition = recognitionRef.current;
+        recognitionRef.current = null;
+        if (recognition) {
+            try {
+                recognition.stop();
+            } catch (error) {
+                console.warn('[CompleteRide] Could not stop speech recognition:', error);
+            }
+        }
+    };
+
+    const startVoiceRecognition = () => {
+        if (!speechRecognitionConstructor) {
+            setVoiceMessage('הדפדפן אינו תומך בזיהוי דיבור. מומלץ לפתוח את הקישור בגרסה עדכנית של Chrome או Edge.');
+            return;
+        }
+
+        const recognition = new speechRecognitionConstructor();
+        recognition.lang = 'he-IL';
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.onstart = () => {
+            setIsVoiceListening(true);
+            setVoiceMessage('');
+        };
+        recognition.onresult = event => {
+            const lastResult = event.results[event.results.length - 1];
+            if (lastResult?.[0]?.transcript) {
+                voiceCommandHandlerRef.current(lastResult[0].transcript.trim().toLowerCase());
+            }
+        };
+        recognition.onerror = event => {
+            setIsVoiceListening(false);
+            if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                voiceEnabledRef.current = false;
+                setVoiceEnabled(false);
+                setVoiceMessage('הגישה למיקרופון נדחתה. לשינוי ההרשאה, לחצו על סמל המנעול בשורת הכתובת ואפשרו שימוש במיקרופון.');
+            } else if (event.error === 'audio-capture') {
+                voiceEnabledRef.current = false;
+                setVoiceEnabled(false);
+                setVoiceMessage('לא נמצא מיקרופון זמין. בדקו את חיבור המיקרופון והרשאות הדפדפן.');
+            } else {
+                setVoiceMessage('זיהוי הדיבור נתקל בשגיאה. המערכת תנסה להתחבר מחדש.');
+            }
+        };
+        recognition.onend = () => {
+            setIsVoiceListening(false);
+            if (!voiceEnabledRef.current || recognitionRef.current !== recognition) return;
+            voiceRestartTimerRef.current = setTimeout(() => {
+                if (!voiceEnabledRef.current || recognitionRef.current !== recognition) return;
+                try {
+                    recognition.start();
+                } catch (error) {
+                    voiceEnabledRef.current = false;
+                    recognitionRef.current = null;
+                    setVoiceEnabled(false);
+                    setVoiceMessage('לא ניתן להפעיל מחדש את המיקרופון. לחצו על הפעלת מצב קולי ונסו שוב.');
+                    console.warn('[CompleteRide] Speech recognition restart failed:', error);
+                }
+            }, 500);
+        };
+
+        recognitionRef.current = recognition;
+        voiceEnabledRef.current = true;
+        setVoiceEnabled(true);
+        setVoiceMessage('');
+        try {
+            recognition.start();
+        } catch (error) {
+            voiceEnabledRef.current = false;
+            recognitionRef.current = null;
+            setVoiceEnabled(false);
+            setVoiceMessage('לא ניתן להפעיל את המיקרופון. בדקו את הרשאות הדפדפן ונסו שוב.');
+            console.warn('[CompleteRide] Speech recognition start failed:', error);
+        }
+    };
+
     const formatAddress = (addr: string | undefined) => addr || 'כתובת לא זמינה';
     const toCoordinate = (value: unknown): number | string | undefined => {
         if (value === null || value === undefined || value === '') return undefined;
@@ -151,6 +340,66 @@ export const CompleteRide: React.FC = () => {
     useEffect(() => {
         statusRef.current = status;
     }, [status]);
+
+    useEffect(() => {
+        orderStatusRef.current = orderStatus;
+    }, [orderStatus]);
+
+    useEffect(() => {
+        if (status !== 'submitting') voiceActionPendingRef.current = false;
+    }, [status]);
+
+    useEffect(() => () => {
+        voiceEnabledRef.current = false;
+        if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
+        try {
+            recognitionRef.current?.stop();
+        } catch (error) {
+            console.warn('[CompleteRide] Could not stop speech recognition on unmount:', error);
+        }
+        recognitionRef.current = null;
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    }, []);
+
+    useEffect(() => {
+        if (!canRevealDestination || !destinationAddress || !orderId || autoSpokenOrderIdRef.current === orderId) return;
+        autoSpokenOrderIdRef.current = orderId;
+        if (!speakHebrew(destinationAddress)) {
+            setVoiceMessage('הדפדפן אינו תומך בהקראה קולית או ששירות ההקראה אינו זמין.');
+        }
+    }, [canRevealDestination, destinationAddress, orderId]);
+
+    useEffect(() => {
+        if (
+            status !== 'confirming'
+            || !orderId
+            || !phone
+            || !['assigned', 'paid', 'arrived', 'in_progress'].includes(orderStatus)
+            || canRevealDestination
+        ) return;
+
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const pollApprovals = async () => {
+            try {
+                const response = await driverApi.getOrderDetails(orderId, phone);
+                if (!stopped && response.ok && response.data) {
+                    setRideDetails(response.data);
+                    const latestStatus = normalizeRideStatus(response.data.status);
+                    if (latestStatus) setOrderStatus(latestStatus);
+                }
+            } catch (error) {
+                console.warn('[CompleteRide] Approval status check failed; realtime updates remain active:', error);
+            }
+            if (!stopped) timer = setTimeout(pollApprovals, 10000);
+        };
+
+        timer = setTimeout(pollApprovals, 10000);
+        return () => {
+            stopped = true;
+            if (timer) clearTimeout(timer);
+        };
+    }, [status, orderId, phone, orderStatus, canRevealDestination]);
 
     useEffect(() => {
         const hasSession = !!(localStorage.getItem('taxi_driver_token') || localStorage.getItem('taxi_auth_token'));
@@ -339,6 +588,7 @@ export const CompleteRide: React.FC = () => {
 
                 unsubscribe = listenToOrder(orderId, (updatedOrder) => {
                 if (!updatedOrder) return;
+                setRideDetails((previous: any) => previous ? { ...previous, ...updatedOrder } : updatedOrder);
 
                 // Sync Status
                 if (updatedOrder.status) {
@@ -510,6 +760,25 @@ export const CompleteRide: React.FC = () => {
         <div className="driver-complete-shell min-h-screen bg-surface flex items-center justify-center p-4 font-sans" dir="rtl">
             <div className="driver-complete-card dashboard-panel p-4 sm:p-8 rounded-[2.5rem] w-full max-w-3xl shadow-2xl relative overflow-hidden">
                 <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-amber-400 via-orange-500 to-red-500"></div>
+                <section className="driver-voice-control" aria-label="מצב קולי">
+                    <button
+                        type="button"
+                        onClick={voiceEnabled ? stopVoiceRecognition : startVoiceRecognition}
+                        disabled={!voiceEnabled && !speechRecognitionConstructor}
+                        aria-pressed={voiceEnabled}
+                        className={`driver-voice-toggle ${isVoiceListening ? 'is-listening' : ''}`}
+                    >
+                        {isVoiceListening ? <Mic size={20} aria-hidden="true" /> : <MicOff size={20} aria-hidden="true" />}
+                        {voiceEnabled ? 'כבה מצב קולי' : 'הפעל מצב קולי'}
+                    </button>
+                    <span className={`driver-voice-status ${isVoiceListening ? 'is-listening' : ''}`} role="status" aria-live="polite">
+                        {isVoiceListening ? 'המיקרופון פעיל ומאזין' : voiceEnabled ? 'מתחברים למיקרופון...' : 'המיקרופון אינו פעיל'}
+                    </span>
+                    {voiceMessage && <p className="driver-voice-message" role="alert">{voiceMessage}</p>}
+                    {!speechRecognitionConstructor && (
+                        <p className="driver-voice-message" role="status">הדפדפן אינו תומך בזיהוי דיבור. מומלץ לפתוח את הקישור בגרסה עדכנית של Chrome או Edge.</p>
+                    )}
+                </section>
 
                  {(status === 'confirming' || (status === 'submitting' && submittingFrom === 'confirming')) && (
                      <div className="space-y-6">
@@ -533,7 +802,7 @@ export const CompleteRide: React.FC = () => {
                                  <div className="driver-ride-order-id">הזמנה <bdi dir="ltr">#{orderId}</bdi></div>
                              </div>
                              {/* Map Thumbnail */}
-                             {rideDetails ? (
+                             {rideDetails && canRevealDestination ? (
                                  <div className="driver-ride-map mt-4 rounded-xl overflow-hidden">
                                      <DriverMap
                                          apiKey={rideDetails.google_maps_api_key || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || ''}
@@ -546,7 +815,9 @@ export const CompleteRide: React.FC = () => {
                                      />
                                  </div>
                              ) : (
-                                 <div className="driver-ride-map mt-4 rounded-xl animate-pulse" aria-label="טוען מפה" />
+                                 <div className="driver-ride-map mt-4 rounded-xl" role="status">
+                                     {rideDetails ? 'המפה תוצג לאחר אישור תשלום ואישור מנהל' : 'טוענים מפה'}
+                                 </div>
                              )}
                              {/* Address Pair */}
                              <div className="driver-ride-addresses mt-4">
@@ -557,7 +828,10 @@ export const CompleteRide: React.FC = () => {
                                      </section>
                                      <section className="driver-ride-address driver-ride-address-destination" aria-label="כתובת יעד">
                                          <div className="driver-ride-address-label"><MapPin aria-hidden="true" /> יעד</div>
-                                         <p>{formatAddress(rideDetails?.destinationExactAddress || rideDetails?.destinationAddress || rideDetails?.destination_address)}</p>
+                                         <p>{canRevealDestination ? formatAddress(destinationAddress) : 'הכתובת תוצג לאחר אישור תשלום ואישור מנהל'}</p>
+                                         <button type="button" className="driver-read-address" onClick={speakDestination}>
+                                             <Volume2 size={16} aria-hidden="true" /> הקרא כתובת
+                                         </button>
                                      </section>
                                  </div>
                               {rideDetails?.paymentCompleted && (
@@ -573,10 +847,12 @@ export const CompleteRide: React.FC = () => {
                                           </a>
                                       )}
                                       {(rideDetails.pickupNotes || rideDetails.pickup_notes) && <p className="mt-2">הערות איסוף: {rideDetails.pickupNotes || rideDetails.pickup_notes}</p>}
-                                      {(rideDetails.destinationNotes || rideDetails.destination_notes) && <p className="mt-1">הערות יעד: {rideDetails.destinationNotes || rideDetails.destination_notes}</p>}
+                                      {canRevealDestination && (rideDetails.destinationNotes || rideDetails.destination_notes) && (
+                                          <p className="mt-1">הערות יעד: {rideDetails.destinationNotes || rideDetails.destination_notes}</p>
+                                      )}
                                   </div>
                               )}
-                              {getWazeLink() && (
+                              {(orderStatus !== 'in_progress' || canRevealDestination) && getWazeLink() && (
                                   <a
                                       href={getWazeLink()}
                                       target="_blank"

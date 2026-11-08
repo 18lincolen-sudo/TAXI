@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { CheckCircle, DollarSign, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { DRIVER_ROUTES } from '../../config/routes';
@@ -28,15 +28,39 @@ export const AcceptRideSuccess: React.FC<AcceptRideSuccessProps> = ({
             ...(targetPhone ? { phone: targetPhone } : {})
         }).toString()}`
         : DRIVER_ROUTES.payment;
+    const redirectTimer = useRef<number | null>(null);
+    const hasNavigated = useRef(false);
+
+    const continueToPayment = useCallback(() => {
+        if (!orderId || hasNavigated.current) return;
+        hasNavigated.current = true;
+        if (redirectTimer.current !== null) {
+            window.clearTimeout(redirectTimer.current);
+            redirectTimer.current = null;
+        }
+        if (targetPhone) localStorage.setItem('driver_phone', targetPhone);
+        navigate(paymentPath, { replace: true });
+    }, [navigate, orderId, paymentPath, targetPhone]);
 
     useEffect(() => {
-        if (!orderId) return;
-        const timer = window.setTimeout(() => {
-            if (targetPhone) localStorage.setItem('driver_phone', targetPhone);
-            navigate(paymentPath, { replace: true });
-        }, 900);
-        return () => window.clearTimeout(timer);
-    }, [navigate, orderId, paymentPath, targetPhone]);
+        if (!orderId || hasNavigated.current) return;
+        redirectTimer.current = window.setTimeout(continueToPayment, 900);
+        return () => {
+            if (redirectTimer.current !== null) {
+                window.clearTimeout(redirectTimer.current);
+                redirectTimer.current = null;
+            }
+        };
+    }, [continueToPayment, orderId]);
+
+    const closeSuccess = () => {
+        hasNavigated.current = true;
+        if (redirectTimer.current !== null) {
+            window.clearTimeout(redirectTimer.current);
+            redirectTimer.current = null;
+        }
+        handleClose();
+    };
 
     return (
         <DriverStatePanel
@@ -63,12 +87,7 @@ export const AcceptRideSuccess: React.FC<AcceptRideSuccessProps> = ({
             </p>
 
             <button
-                onClick={() => {
-                    if (targetPhone) {
-                        localStorage.setItem('driver_phone', targetPhone);
-                    }
-                    navigate(paymentPath, { replace: true });
-                }}
+                onClick={continueToPayment}
                 className="driver-state-primary-button"
             >
                 <DollarSign size={20} />
@@ -76,7 +95,7 @@ export const AcceptRideSuccess: React.FC<AcceptRideSuccessProps> = ({
             </button>
 
             <button
-                onClick={handleClose}
+                onClick={closeSuccess}
                 className="driver-state-secondary-button"
             >
                 סגור חלונית

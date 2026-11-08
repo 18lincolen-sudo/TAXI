@@ -1423,9 +1423,11 @@ a {
   .text-slate-900,
   .text-slate-800,
   .text-slate-700,
+  .text-slate-950,
   .text-gray-900,
   .text-gray-800,
   .text-gray-700,
+  .text-gray-950,
   .text-black
 ) {
   color: var(--admin-text);
@@ -4001,6 +4003,95 @@ a {
   }
 }
 
+.app-shell-driver .driver-complete-shell .driver-voice-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1.5rem 0;
+  padding: 0.875rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 1rem;
+  background: #f8fafc;
+}
+
+.app-shell-driver .driver-complete-shell .driver-voice-toggle {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  padding: 0.65rem 1rem;
+  background: #334155;
+  color: #fff;
+  font-weight: 800;
+}
+
+.app-shell-driver .driver-complete-shell .driver-voice-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.app-shell-driver .driver-complete-shell .driver-voice-toggle.is-listening {
+  background: #15803d;
+  animation: driver-mic-pulse 1.6s ease-in-out infinite;
+}
+
+.app-shell-driver .driver-complete-shell .driver-voice-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #64748b;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.app-shell-driver .driver-complete-shell .driver-voice-status::before {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: #94a3b8;
+  content: "";
+}
+
+.app-shell-driver .driver-complete-shell .driver-voice-status.is-listening {
+  color: #166534;
+}
+
+.app-shell-driver .driver-complete-shell .driver-voice-status.is-listening::before {
+  background: #22c55e;
+  box-shadow: 0 0 0 4px rgb(34 197 94 / 16%);
+}
+
+.app-shell-driver .driver-complete-shell .driver-voice-message {
+  flex-basis: 100%;
+  margin: 0;
+  color: #b91c1c;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.app-shell-driver .driver-complete-shell .driver-read-address {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+  color: #1d4ed8;
+  font-weight: 800;
+}
+
+@keyframes driver-mic-pulse {
+  50% { box-shadow: 0 0 0 7px rgb(34 197 94 / 18%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell-driver .driver-complete-shell .driver-voice-toggle.is-listening {
+    animation: none;
+  }
+}
+
 .app-shell-passenger {
   --passenger-ink: #111827;
   --passenger-ink-soft: #1f2937;
@@ -5248,4 +5339,662 @@ a {
 
 .app-shell-driver .driver-whatsapp-link:active {
   transform: translateY(0);
+}
+
+.app-shell-admin .admin-whatsapp-link {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid #15803d;
+  border-radius: 14px;
+  padding: 12px 18px;
+  background: #4ade80;
+  color: #052e16;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.app-shell-admin .admin-whatsapp-link:hover {
+  border-color: #166534;
+  background: #22c55e;
+  color: #052e16;
+  box-shadow: 0 8px 18px rgba(22, 163, 74, 0.2);
+}
+
+.app-shell-admin.admin-theme-light .admin-whatsapp-link {
+  border-color: #15803d;
+  background: #25d366;
+  color: #052e16;
+}
+
+.app-shell-admin.admin-theme-light .admin-whatsapp-link:hover {
+  border-color: #166534;
+  background: #22c55e;
+  color: #052e16;
+}
+
+.app-shell-admin .admin-whatsapp-link:focus-visible {
+  outline: 3px solid var(--admin-accent);
+  outline-offset: 3px;
+}
+
+.app-shell-admin:not(.admin-theme-light) :is(
+  .text-amber-500,
+  .text-amber-600,
+  .text-amber-700,
+  .text-amber-800,
+  .text-amber-900,
+  .text-amber-950,
+  .text-yellow-500,
+  .text-yellow-600,
+  .text-yellow-700,
+  .text-yellow-800,
+  .text-yellow-900,
+  .text-orange-500,
+  .text-orange-600,
+  .text-orange-700,
+  .text-orange-800,
+  .text-orange-900
+) {
+  color: #fcd34d;
+}
+
+.app-shell-admin:not(.admin-theme-light) :is(
+  .text-indigo-500,
+  .text-indigo-600,
+  .text-indigo-700,
+  .text-indigo-800,
+  .text-indigo-900,
+  .text-indigo-950,
+  .text-blue-500,
+  .text-blue-600,
+  .text-blue-700,
+  .text-blue-800,
+  .text-blue-900,
+  .text-violet-500,
+  .text-violet-600,
+  .text-violet-700,
+  .text-violet-800,
+  .text-violet-900,
+  .text-purple-500,
+  .text-purple-600,
+  .text-purple-700,
+  .text-purple-800,
+  .text-purple-900
+) {
+  color: #c7d2fe;
+}
+
+.app-shell-admin:not(.admin-theme-light) :is(
+  .text-green-500,
+  .text-green-600,
+  .text-green-700,
+  .text-green-800,
+  .text-green-900,
+  .text-emerald-500,
+  .text-emerald-600,
+  .text-emerald-700,
+  .text-emerald-800,
+  .text-emerald-900,
+  .text-teal-500,
+  .text-teal-600,
+  .text-teal-700,
+  .text-teal-800,
+  .text-teal-900
+) {
+  color: #86efac;
+}
+
+.app-shell-admin:not(.admin-theme-light) :is(
+  .text-red-500,
+  .text-red-600,
+  .text-red-700,
+  .text-red-800,
+  .text-red-900,
+  .text-rose-500,
+  .text-rose-600,
+  .text-rose-700,
+  .text-rose-800,
+  .text-rose-900
+) {
+  color: #fda4af;
+}
+
+/* Admin application design system: neutral surfaces and action-only colors. */
+.app-shell-admin {
+  --admin-page: #f2f4f7;
+  --admin-page-deep: #e9edf2;
+  --admin-surface: #fff;
+  --admin-surface-raised: #f7f8fa;
+  --admin-surface-inset: #eef1f4;
+  --admin-border: #d6dce5;
+  --admin-text: #192330;
+  --admin-text-secondary: #3c4857;
+  --admin-text-muted: #586574;
+  --admin-control: #fff;
+  --admin-control-hover: #f1f3f6;
+  --admin-control-border: #cbd3dd;
+  --admin-control-text: #293645;
+  --admin-accent: #e7ebf0;
+  --admin-accent-hover: #dce2e9;
+  --admin-confirm: #21834f;
+  --admin-confirm-hover: #196b40;
+  --admin-confirm-text: #176b3e;
+  --admin-setup-text: #176b3e;
+  --admin-danger: #c43d48;
+  --admin-danger-hover: #a92c38;
+  --admin-danger-fill: #c43d48;
+  --admin-danger-fill-hover: #a92c38;
+  --admin-info: #2459a6;
+  --admin-success-bg: #eaf3ed;
+  --admin-success-text: #155d39;
+  --admin-danger-bg: #f7eeee;
+  --admin-danger-text: #8d343b;
+  color: var(--admin-text);
+  font-family: "Heebo", "Inter", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+.app-shell-admin:not(.admin-theme-light) {
+  --admin-page: #11161d;
+  --admin-page-deep: #0c1117;
+  --admin-surface: #1a212b;
+  --admin-surface-raised: #202833;
+  --admin-surface-inset: #141b23;
+  --admin-border: #394452;
+  --admin-text: #f1f4f7;
+  --admin-text-secondary: #d1d8e0;
+  --admin-text-muted: #adb7c3;
+  --admin-control: #202833;
+  --admin-control-hover: #2a3542;
+  --admin-control-border: #414e5d;
+  --admin-control-text: #eef2f6;
+  --admin-accent: #2a3542;
+  --admin-accent-hover: #364252;
+  --admin-confirm: #267c4e;
+  --admin-confirm-hover: #2e8e5b;
+  --admin-confirm-text: #7ddd9d;
+  --admin-setup-text: #7ddd9d;
+  --admin-danger: #a93642;
+  --admin-danger-hover: #bd414c;
+  --admin-danger-fill: #a93642;
+  --admin-danger-fill-hover: #bd414c;
+  --admin-info: #91b9ff;
+  --admin-success-bg: #20362b;
+  --admin-success-text: #b7ddc5;
+  --admin-danger-bg: #3a272b;
+  --admin-danger-text: #efc1c4;
+}
+
+body.admin-theme-light {
+  background: #f2f4f7;
+  color: #192330;
+}
+
+.app-shell-admin,
+.app-shell-admin .admin-shell,
+.app-shell-admin .admin-shell > main {
+  background: var(--admin-page);
+  color: var(--admin-text);
+  font-family: inherit;
+}
+
+.app-shell-admin .admin-sidebar {
+  border-color: var(--admin-border);
+  background: var(--admin-surface);
+  box-shadow: none;
+}
+
+.app-shell-admin .admin-brand [class*="bg-gold-"] {
+  border-color: var(--admin-border);
+  background: var(--admin-surface-inset);
+  color: var(--admin-text);
+}
+
+.app-shell-admin .admin-user-avatar {
+  border-color: var(--admin-border);
+  background: var(--admin-surface-inset);
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin:not(.admin-theme-light) .admin-nav-link[aria-current="page"],
+.app-shell-admin.admin-theme-light .admin-nav-link[aria-current="page"] {
+  border-color: var(--admin-border);
+  background: var(--admin-surface-inset);
+  color: var(--admin-text);
+  box-shadow: inset -3px 0 var(--admin-text-muted);
+}
+
+.app-shell-admin :is(.admin-top-header, .admin-mobile-header) {
+  border-color: var(--admin-border);
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  box-shadow: none;
+}
+
+.app-shell-admin :is(.admin-content, .admin-login) {
+  color: var(--admin-text);
+  font-family: inherit;
+}
+
+.app-shell-admin :is(.admin-content, .admin-login) :is(h1, h2, h3, h4) {
+  color: var(--admin-text);
+  font-family: inherit;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+}
+
+.app-shell-admin :is(.admin-content, .admin-login) h1 { font-size: clamp(1.5rem, 2vw, 1.875rem); }
+.app-shell-admin :is(.admin-content, .admin-login) h2 { font-size: clamp(1.2rem, 1.5vw, 1.4rem); }
+.app-shell-admin :is(.admin-content, .admin-login) h3 { font-size: 1.1rem; }
+.app-shell-admin :is(.admin-content, .admin-login) h4 { font-size: 1rem; }
+
+.app-shell-admin :is(.admin-content, .admin-login) :is(p, li, label, td, th, small, input, select, textarea) {
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.app-shell-admin :is(.admin-content, .admin-login) :is(label, legend) {
+  color: var(--admin-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.app-shell-admin :is(.admin-content, .admin-login) :is(input, select, textarea) {
+  min-height: 44px;
+  border: 1px solid var(--admin-border);
+  border-radius: 9px;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  font-size: 0.9375rem;
+}
+
+.app-shell-admin :is(.admin-content, .admin-login) :is(input, select, textarea)::placeholder {
+  color: var(--admin-text-muted);
+  opacity: 1;
+}
+
+.app-shell-admin :is(.admin-content, .admin-login) :is(input, select, textarea):focus-visible {
+  border-color: #708097;
+  outline: 2px solid color-mix(in srgb, #708097 35%, transparent);
+  outline-offset: 1px;
+}
+
+.app-shell-admin :is(.admin-content, .admin-login) button:not(.admin-confirm-button):not(.admin-danger-button):not(.admin-whatsapp-link):not(.admin-action-sync):not(.admin-action-setup):not(.admin-action-info):not(.admin-action-danger):not(.admin-payment-alert-acknowledge),
+.app-shell-admin :is(button.admin-neutral-button, a.admin-button-primary, a.admin-button-secondary, a.btn-primary, a.btn-secondary, [role="tab"]) {
+  box-sizing: border-box;
+  min-height: 44px;
+  border: 1px solid var(--admin-control-border);
+  border-radius: 9px;
+  padding: 0.625rem 0.875rem;
+  background: var(--admin-control);
+  color: var(--admin-control-text);
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transform: none;
+}
+
+.app-shell-admin :is(.admin-content, .admin-login) button:not(.admin-confirm-button):not(.admin-danger-button):not(.admin-whatsapp-link):not(.admin-action-sync):not(.admin-action-setup):not(.admin-action-info):not(.admin-action-danger):not(.admin-payment-alert-acknowledge):hover:not(:disabled),
+.app-shell-admin :is(button.admin-neutral-button, a.admin-button-primary, a.admin-button-secondary, a.btn-primary, a.btn-secondary, [role="tab"]):hover:not(:disabled) {
+  border-color: var(--admin-control-border);
+  background: var(--admin-control-hover);
+  color: var(--admin-control-text);
+  box-shadow: none;
+  transform: none;
+}
+
+.app-shell-admin :is(button, a, [role="button"], [role="tab"]):focus-visible {
+  outline: 2px solid #718198;
+  outline-offset: 2px;
+}
+
+.app-shell-admin :is(.admin-content, .admin-login) button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.app-shell-admin .admin-content button.admin-confirm-button,
+.app-shell-admin .admin-login button.admin-confirm-button,
+.app-shell-admin button.admin-confirm-button,
+.app-shell-admin a.admin-confirm-button {
+  border: 1px solid var(--admin-control-border);
+  background: var(--admin-control);
+  color: var(--admin-confirm-text);
+  box-shadow: none;
+}
+
+.app-shell-admin .admin-content button.admin-confirm-button:hover:not(:disabled),
+.app-shell-admin .admin-login button.admin-confirm-button:hover:not(:disabled),
+.app-shell-admin button.admin-confirm-button:hover:not(:disabled),
+.app-shell-admin a.admin-confirm-button:hover {
+  border-color: var(--admin-control-border);
+  background: var(--admin-control-hover);
+  color: var(--admin-confirm-text);
+}
+
+.app-shell-admin .admin-content button.admin-danger-button,
+.app-shell-admin .admin-login button.admin-danger-button,
+.app-shell-admin button.admin-danger-button,
+.app-shell-admin a.admin-danger-button {
+  border: 1px solid var(--admin-control-border);
+  background: var(--admin-control);
+  color: var(--admin-danger-text);
+  box-shadow: none;
+}
+
+.app-shell-admin .admin-content button.admin-danger-button:hover:not(:disabled),
+.app-shell-admin .admin-login button.admin-danger-button:hover:not(:disabled),
+.app-shell-admin button.admin-danger-button:hover:not(:disabled),
+.app-shell-admin a.admin-danger-button:hover {
+  border-color: var(--admin-control-border);
+  background: var(--admin-control-hover);
+  color: var(--admin-danger-text);
+}
+
+.app-shell-admin .admin-content button.admin-danger-button.admin-danger-button--solid,
+.app-shell-admin .admin-login button.admin-danger-button.admin-danger-button--solid,
+.app-shell-admin button.admin-danger-button.admin-danger-button--solid,
+.app-shell-admin a.admin-danger-button.admin-danger-button--solid {
+  border-color: var(--admin-danger-fill);
+  background: var(--admin-danger-fill);
+  color: #fff;
+}
+
+.app-shell-admin .admin-content button.admin-danger-button.admin-danger-button--solid:hover:not(:disabled),
+.app-shell-admin .admin-login button.admin-danger-button.admin-danger-button--solid:hover:not(:disabled),
+.app-shell-admin button.admin-danger-button.admin-danger-button--solid:hover:not(:disabled),
+.app-shell-admin a.admin-danger-button.admin-danger-button--solid:hover {
+  border-color: var(--admin-danger-fill-hover);
+  background: var(--admin-danger-fill-hover);
+  color: #fff;
+}
+
+.app-shell-admin .admin-content button.admin-action-info,
+.app-shell-admin .admin-content button.admin-action-sync,
+.app-shell-admin .admin-login button.admin-action-info,
+.app-shell-admin .admin-login button.admin-action-sync {
+  border-color: var(--admin-control-border);
+  background: var(--admin-control);
+  color: var(--admin-info);
+}
+
+.app-shell-admin .admin-content button.admin-action-setup,
+.app-shell-admin .admin-login button.admin-action-setup {
+  border-color: var(--admin-control-border);
+  background: var(--admin-control);
+  color: var(--admin-setup-text);
+}
+
+.app-shell-admin .admin-content button.admin-action-setup:hover:not(:disabled),
+.app-shell-admin .admin-login button.admin-action-setup:hover:not(:disabled) {
+  border-color: var(--admin-control-border);
+  background: var(--admin-control-hover);
+  color: var(--admin-setup-text);
+}
+
+.app-shell-admin .admin-content button.admin-action-info:hover:not(:disabled),
+.app-shell-admin .admin-content button.admin-action-sync:hover:not(:disabled),
+.app-shell-admin .admin-login button.admin-action-info:hover:not(:disabled),
+.app-shell-admin .admin-login button.admin-action-sync:hover:not(:disabled) {
+  border-color: var(--admin-control-border);
+  background: var(--admin-control-hover);
+  color: var(--admin-info);
+}
+
+.app-shell-admin .admin-content button.admin-action-danger,
+.app-shell-admin .admin-content button.admin-action-danger:hover:not(:disabled),
+.app-shell-admin .admin-login button.admin-action-danger,
+.app-shell-admin .admin-login button.admin-action-danger:hover:not(:disabled) {
+  border-color: var(--admin-control-border);
+  background: var(--admin-control);
+  color: var(--admin-danger-text);
+}
+
+.app-shell-admin .admin-content :is(
+  .admin-card, .admin-panel, .admin-section, .dashboard-panel, .dashboard-summary-card,
+  .table-container, .surface-card, [role="dialog"]
+) {
+  border-color: var(--admin-border);
+  border-radius: 12px;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  box-shadow: none;
+}
+
+.admin-payment-alert-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(15 23 42 / 58%);
+  backdrop-filter: blur(3px);
+}
+
+.admin-payment-alert {
+  position: relative;
+  width: min(100%, 28rem);
+  padding: 2rem;
+  border: 1px solid var(--admin-control-border);
+  border-radius: 1rem;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 28%);
+  text-align: center;
+}
+
+.admin-payment-alert-close {
+  position: absolute;
+  top: 0.75rem;
+  inset-inline-end: 0.75rem;
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 1px solid var(--admin-control-border);
+  border-radius: 0.625rem;
+  background: var(--admin-control);
+  color: var(--admin-control-text);
+  cursor: pointer;
+}
+
+.admin-payment-alert-icon {
+  display: grid;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin: 0 auto 1rem;
+  place-items: center;
+  border-radius: 1rem;
+  background: var(--admin-control);
+  color: var(--admin-confirm-text);
+}
+
+.admin-payment-alert h2 {
+  margin: 0;
+  color: var(--admin-text);
+  font-size: 1.35rem;
+  font-weight: 750;
+}
+
+.admin-payment-alert > p {
+  margin: 0.5rem 0 1.25rem;
+  color: var(--admin-text-muted);
+  line-height: 1.55;
+}
+
+.admin-payment-alert-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  text-align: start;
+}
+
+.admin-payment-alert-details > div {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--admin-control-border);
+  border-radius: 0.75rem;
+  background: var(--admin-control);
+}
+
+.admin-payment-alert-details > div:last-child {
+  grid-column: 1 / -1;
+}
+
+.admin-payment-alert-details dt {
+  color: var(--admin-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.admin-payment-alert-details dd {
+  overflow-wrap: anywhere;
+  margin: 0.25rem 0 0;
+  color: var(--admin-text);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.admin-payment-alert-details dd.admin-payment-alert-amount {
+  color: var(--admin-confirm-text);
+  font-size: 1.15rem;
+}
+
+.app-shell-admin .admin-content button.admin-payment-alert-acknowledge {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+  padding: 0.625rem 1.25rem;
+  border: 1px solid var(--admin-control-border);
+  border-radius: 0.625rem;
+  background: var(--admin-control);
+  color: var(--admin-confirm-text);
+  font-weight: 700;
+}
+
+.admin-payment-alert-queue {
+  display: block;
+  margin-top: 0.75rem;
+  color: var(--admin-text-muted);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 420px) {
+  .admin-payment-alert {
+    padding: 1.5rem 1rem;
+  }
+}
+
+.app-shell-admin .admin-content :is(
+  [class*="bg-amber-"], [class*="bg-yellow-"], [class*="bg-orange-"],
+  [class*="bg-blue-"], [class*="bg-indigo-"], [class*="bg-cyan-"],
+  [class*="bg-purple-"], [class*="bg-violet-"], [class*="bg-pink-"],
+  [class*="bg-green-"], [class*="bg-emerald-"], [class*="bg-teal-"],
+  [class*="bg-red-"], [class*="bg-rose-"], [class*="bg-gold-"], [class*="bg-primary-"]
+):not(button):not(.admin-whatsapp-link) {
+  border-color: var(--admin-border);
+  background-color: var(--admin-surface-raised);
+}
+
+.app-shell-admin .admin-content :is(
+  [class*="text-amber-"], [class*="text-yellow-"], [class*="text-orange-"],
+  [class*="text-blue-"], [class*="text-indigo-"], [class*="text-cyan-"],
+  [class*="text-purple-"], [class*="text-violet-"], [class*="text-pink-"],
+  [class*="text-green-"], [class*="text-emerald-"], [class*="text-teal-"],
+  [class*="text-red-"], [class*="text-rose-"], [class*="text-gold-"], [class*="text-primary-"]
+):not(button):not(.admin-whatsapp-link) {
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin .admin-content :is(button, a[role="button"], [role="button"]) [class*="text-"] {
+  color: inherit;
+}
+
+.app-shell-admin .admin-confirmation-icon--neutral {
+  border-color: var(--admin-border);
+  background: var(--admin-surface-inset);
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin .admin-confirmation-icon--success {
+  border-color: var(--admin-confirm);
+  background: var(--admin-success-bg);
+  color: var(--admin-success-text);
+}
+
+.app-shell-admin .admin-confirmation-icon--danger {
+  border-color: var(--admin-danger);
+  background: var(--admin-danger-bg);
+  color: var(--admin-danger-text);
+}
+
+.app-shell-admin .admin-whatsapp-link,
+.app-shell-admin .admin-whatsapp-link:hover {
+  border-color: #16803e;
+  background: #25d366;
+  color: #052e16;
+}
+
+@media (min-width: 380px) {
+  .app-shell-admin .admin-content .grid.grid-cols-1:not([class*="sm:grid-cols-"]):not([class*="md:grid-cols-"]):not([class*="lg:grid-cols-"]):not([class*="xl:grid-cols-"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .app-shell-admin .admin-content .grid.grid-cols-1:has(> button:nth-of-type(2)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .app-shell-admin .admin-content :is(
+    .flex.flex-col:has(> button:nth-of-type(2)),
+    .flex.flex-col:has(> a:nth-of-type(2)),
+    .space-y-2:has(> button:nth-of-type(2)),
+    .space-y-3:has(> button:nth-of-type(2))
+  ) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .app-shell-admin .admin-content :is(
+    .flex.flex-col:has(> button:nth-of-type(2)),
+    .flex.flex-col:has(> a:nth-of-type(2)),
+    .space-y-2:has(> button:nth-of-type(2)),
+    .space-y-3:has(> button:nth-of-type(2))
+  ) > :is(button, a) {
+    width: 100%;
+    min-width: 0;
+    margin-block: 0;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-shell-admin .admin-content .admin-dashboard-page .grid.grid-cols-1:has(> button:nth-of-type(2)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell-admin :is(button, [role="button"], [role="tab"]) {
+    transition-duration: 0.01ms;
+  }
 }

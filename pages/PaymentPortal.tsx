@@ -74,6 +74,10 @@ const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
 const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'bit' | 'paybox' | 'credit' | null>(null);
 const [loadAttempt, setLoadAttempt] = useState(0);
 const statusRef = useRef(status);
+const paymentInfoRequestRef = useRef<{
+    key: string;
+    request: ReturnType<typeof driverApi.getPaymentInfo>;
+} | null>(null);
 
     useEffect(() => {
         statusRef.current = status;
@@ -139,10 +143,22 @@ const statusRef = useRef(status);
             return;
         }
 
+        let isActive = true;
         const fetchPaymentInfo = async () => {
+            const requestKey = `${orderId}\u0000${activePhone}`;
+            let pendingRequest = paymentInfoRequestRef.current;
+            if (!pendingRequest || pendingRequest.key !== requestKey) {
+                pendingRequest = {
+                    key: requestKey,
+                    request: driverApi.getPaymentInfo(orderId, activePhone)
+                };
+                paymentInfoRequestRef.current = pendingRequest;
+            }
+            const { request } = pendingRequest;
             try {
                 // Fetch order details from Sheets (Source of Truth)
-                const res = await driverApi.getPaymentInfo(orderId, activePhone);
+                const res = await request;
+                if (!isActive) return;
 
                 if (res.ok && res.data) {
                     setPaymentData(res.data);
@@ -194,10 +210,12 @@ const statusRef = useRef(status);
                     }
                 }
             } catch (e) {
-                if (statusRef.current === 'loading') {
+                if (isActive && statusRef.current === 'loading') {
                     setStatus('error');
                     setErrorMessage('שגיאת תקשורת בטעינת הפרטים.');
                 }
+            } finally {
+                if (paymentInfoRequestRef.current?.request === request) paymentInfoRequestRef.current = null;
             }
         };
 
@@ -217,6 +235,7 @@ const statusRef = useRef(status);
             timeoutId = setTimeout(() => {
                 if (statusRef.current === 'waiting_approval' || statusRef.current === 'active') {
                     fetchPaymentInfo().finally(() => {
+                        if (!isActive) return;
                         // Increase delay by 1.5x
                         pollDelay = Math.min(pollDelay * 1.5, maxDelay);
                         schedulePoll();
@@ -228,6 +247,7 @@ const statusRef = useRef(status);
         schedulePoll();
 
         return () => {
+            isActive = false;
             clearTimeout(timeoutId);
         };
     }, [orderId, phone, searchParams, activePhone, navigate, loadAttempt]);

@@ -122,7 +122,7 @@ export const StationPromoModal: React.FC<StationPromoModalProps> = ({ isOpen, on
                             href="https://wa.me/972549946953?text=שלום, אשמח לקבל פרטים על מערכת Taxi Pro"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="block w-full py-4 bg-white/5 border border-white/10 text-white hover:bg-white/10 text-center rounded-2xl font-bold text-base transition-all"
+                            className="admin-whatsapp-link w-full py-4 text-base"
                         >
                             שוחח עם מומחה בוואטסאפ
                         </a>

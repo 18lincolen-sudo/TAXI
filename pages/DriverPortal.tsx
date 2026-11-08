@@ -16,6 +16,13 @@ interface DriverPortalProps {
 }
 
 const SYNC_DISTANCE_THRESHOLD = 50;
+const canShowRideDestination = (ride: Order) => {
+  const isApproved = (value: boolean | string | undefined) =>
+    value === true || ['true', '1', 'yes', 'approved'].includes(String(value ?? '').trim().toLowerCase());
+  return ride.status === 'completed'
+    || (isApproved(ride.paymentApproved) && isApproved(ride.managerApproved));
+};
+
 const getDistanceMeters = (a: { lat: number, lng: number }, b: { lat: number, lng: number }) => {
   const toRad = (value: number) => (value * Math.PI) / 180;
   const latDiff = toRad(b.lat - a.lat);
@@ -721,7 +728,9 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                   <div className="flex justify-between items-end">
                     <div className="flex-1 pl-4">
                       <p className="font-bold text-slate-900 text-base truncate mb-0.5 group-hover:text-blue-700 transition-colors">{ride.pickupAddress}</p>
-                      <p className="text-xs text-slate-500 truncate font-medium">{ride.destinationAddress}</p>
+                      <p className="text-xs text-slate-500 truncate font-medium">
+                        {canShowRideDestination(ride) ? ride.destinationAddress : 'הכתובת תוצג לאחר אישור תשלום ואישור מנהל'}
+                      </p>
                     </div>
                     <span className="text-xl font-bold text-blue-700">₪{ride.price}</span>
                   </div>

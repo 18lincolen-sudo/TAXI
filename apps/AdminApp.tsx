@@ -6,6 +6,7 @@ import { ADMIN_ROUTES } from '../config/routes';
 import { sendToBackend } from '../services/adminApi';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
 import { AdminThemeToggle } from '../components/AdminThemeToggle';
+import { AdminPaymentAlerts } from '../components/AdminPaymentAlerts';
 
 // Lazy-loaded pages
 const Login = lazy(() => import('../pages/Login').then(m => ({ default: m.Login })));
@@ -26,7 +27,11 @@ const ProtectedRoutes: React.FC<{
     onToggleTheme: () => void;
 }> = ({ isAuthenticated, isDarkTheme, onLogout, onToggleTheme }) => {
     if (!isAuthenticated) return <Navigate to="/" replace />;
-    return <AdminLayout onLogout={onLogout} isDarkTheme={isDarkTheme} onToggleTheme={onToggleTheme}><Outlet /></AdminLayout>;
+    return (
+        <AdminLayout onLogout={onLogout} isDarkTheme={isDarkTheme} onToggleTheme={onToggleTheme}>
+            <Outlet />
+        </AdminLayout>
+    );
 };
 
 export const AdminApp: React.FC = () => {
@@ -44,6 +49,8 @@ export const AdminApp: React.FC = () => {
     useEffect(() => {
         localStorage.setItem('admin-theme', isDarkTheme ? 'dark' : 'light');
         document.documentElement.style.colorScheme = isDarkTheme ? 'dark' : 'light';
+        document.body.classList.toggle('admin-theme-light', !isDarkTheme);
+        document.body.style.colorScheme = isDarkTheme ? 'dark' : 'light';
         document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDarkTheme ? '#111319' : '#f3f5f8');
     }, [isDarkTheme]);
 
@@ -106,6 +113,7 @@ export const AdminApp: React.FC = () => {
         <div className={`app-shell-admin relative ${isDarkTheme ? '' : 'admin-theme-light'}`} dir="rtl">
             <ErrorBoundary>
                 <HashRouter>
+                    <AdminPaymentAlerts enabled={isAuthenticated} />
                     <Suspense fallback={<LoadingSpinner />}>
                         <Routes>
                             {/* Home is login (or redirect to dashboard if authenticated) */}

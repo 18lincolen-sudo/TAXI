@@ -238,7 +238,7 @@ export const ManualDriverAdd: React.FC = () => {
                     <button 
                         type="submit" 
                         disabled={isLoading}
-                        className="admin-button-primary min-h-11 inline-flex items-center gap-2"
+                        className="admin-confirm-button admin-button-primary min-h-11 inline-flex items-center gap-2"
                     >
                         {isLoading ? <Loader2 className="animate-spin" /> : <UserPlus size={20} />}
                         הוסף נהג

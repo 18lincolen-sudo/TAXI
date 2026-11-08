@@ -24,6 +24,10 @@ export interface Order {
   pickupNotes?: string;
   destinationNotes?: string;
   paymentCompleted?: boolean | string;
+  paymentApproved?: boolean | string;
+  managerApproved?: boolean | string;
+  paymentReported?: boolean | string;
+  paymentStatus?: string;
   commission?: number;
   driverProfit?: number;
   passengers?: number | string;
@@ -272,6 +276,8 @@ export interface RideDetailsData {
   pickupExactAddress?: string;
   destinationExactAddress?: string;
   paymentCompleted?: boolean | string;
+  paymentApproved?: boolean | string;
+  managerApproved?: boolean | string;
   updatedAt?: string;
   serverTime?: number;
   paymentPhone?: string;

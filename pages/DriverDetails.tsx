@@ -149,7 +149,7 @@ export const DriverDetails: React.FC = () => {
             <button
               type="button"
               onClick={() => setConfirmOpen(true)}
-              className="min-h-11 w-full px-4 bg-red-50 text-red-700 hover:bg-red-100 rounded-xl font-bold text-sm transition border border-red-200"
+              className="admin-danger-button admin-danger-button--solid min-h-11 w-full px-4 rounded-xl font-bold text-sm transition"
             >
               אפס חוב נהג (₪{driver.debt ?? 0})
             </button>

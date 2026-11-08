@@ -476,7 +476,7 @@ export const Settings: React.FC = () => {
             <p className="text-gray-500 text-sm">עריכה ישירה של נתוני הגוגל-שיטס</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={fetchSettings} className="admin-button-secondary inline-flex min-h-11 items-center gap-2">
+            <button type="button" onClick={fetchSettings} className="admin-action-sync admin-button-secondary inline-flex min-h-11 items-center gap-2">
               <Loader2 className={status === 'loading' ? "animate-spin" : ""} size={20} />
               רענן
             </button>
@@ -498,7 +498,7 @@ export const Settings: React.FC = () => {
                   setToast({ message: 'שגיאה בהתקנה: ' + res.error, type: 'error' });
                 }
               }
-            }} className="admin-button-secondary inline-flex min-h-11 items-center gap-2">
+            }} className="admin-action-setup admin-button-secondary inline-flex min-h-11 items-center gap-2">
               <Zap size={20} />
               התקן
             </button>
@@ -522,7 +522,7 @@ export const Settings: React.FC = () => {
                 type="button"
                 onClick={refreshOperationalStatus}
                 disabled={isRunningSystemAction}
-                className="admin-button-secondary inline-flex min-h-11 items-center gap-2 text-sm disabled:opacity-50"
+                className="admin-action-sync admin-button-secondary inline-flex min-h-11 items-center gap-2 text-sm disabled:opacity-50"
               >
                 <Loader2 size={16} className={isRunningSystemAction ? 'animate-spin' : ''} />
                 רענן סטטוס
@@ -550,7 +550,7 @@ export const Settings: React.FC = () => {
                     type="button"
                     onClick={handleInstallManagedTriggers}
                     disabled={isRunningSystemAction}
-                    className="min-h-11 rounded-xl bg-indigo-700 px-4 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
+                    className="admin-action-setup min-h-11 rounded-xl bg-slate-800 px-4 text-sm font-bold disabled:opacity-50"
                   >
                     התקן / תקן טריגרים
                   </button>
@@ -558,7 +558,7 @@ export const Settings: React.FC = () => {
                     type="button"
                     onClick={handleDeleteManagedTriggers}
                     disabled={isRunningSystemAction}
-                    className="min-h-11 rounded-xl bg-red-700 px-4 text-sm font-bold text-white hover:bg-red-800 disabled:opacity-50"
+                    className="admin-danger-button admin-danger-button--solid min-h-11 rounded-xl px-4 text-sm font-bold disabled:opacity-50"
                   >
                     הסר טריגרים מנוהלים
                   </button>
@@ -587,7 +587,7 @@ export const Settings: React.FC = () => {
                     type="button"
                     onClick={handleRetryFirebaseQueue}
                     disabled={isRunningSystemAction}
-                    className="min-h-11 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                    className="admin-action-sync min-h-11 rounded-xl bg-slate-800 px-4 text-sm font-bold disabled:opacity-50"
                   >
                     נסה שוב רשומות שנכשלו
                   </button>
@@ -595,7 +595,7 @@ export const Settings: React.FC = () => {
                     type="button"
                     onClick={handleForceFirebaseSync}
                     disabled={isRunningSystemAction}
-                    className="min-h-11 rounded-xl bg-slate-800 px-4 text-sm font-bold text-white hover:bg-slate-900 disabled:opacity-50"
+                    className="admin-action-sync min-h-11 rounded-xl bg-slate-800 px-4 text-sm font-bold disabled:opacity-50"
                   >
                     סנכרון מלא עכשיו
                   </button>
@@ -636,7 +636,7 @@ export const Settings: React.FC = () => {
                   type="button"
                   onClick={handleWakeUp}
                   disabled={isWakingUp || isCheckingBridge}
-                  className="min-h-11 flex items-center gap-2 px-4 bg-amber-500 text-white rounded-xl font-bold text-sm hover:bg-amber-600 disabled:opacity-50 transition-all"
+                  className="admin-action-sync min-h-11 flex items-center gap-2 px-4 rounded-xl font-bold text-sm disabled:opacity-50 transition-all"
                   title="שולח בקשה ארוכה (75 שניות) כדי להעיר את שרת Render ממצב שינה"
                 >
                   <Power size={16} className={isWakingUp ? 'animate-pulse' : ''} />
@@ -655,7 +655,7 @@ export const Settings: React.FC = () => {
                   type="button"
                   onClick={() => checkBridgeConnection()}
                   disabled={isCheckingBridge}
-                  className="min-h-11 flex items-center gap-2 px-4 bg-indigo-600 text-white rounded-xl font-bold text-sm hover:bg-indigo-700 disabled:opacity-50 transition-all"
+                  className="admin-action-sync min-h-11 flex items-center gap-2 px-4 rounded-xl font-bold text-sm disabled:opacity-50 transition-all"
                 >
                   <Loader2 size={16} className={isCheckingBridge ? 'animate-spin' : ''} />
                   {isCheckingBridge ? 'בודק...' : 'בדוק שוב'}

@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const readSource = path => fs.readFile(new URL(path, import.meta.url), 'utf8');
 
-const [adminAppSource, i18nSource, cityAutocompleteSource, createOrderSource, driversTableSource, driverApiSource, completeRideSource, stylesSource, driverAppSource, paymentPortalSource, driverLoginSource, driverPortalSource, identityFormSource] =
+const [adminAppSource, i18nSource, cityAutocompleteSource, createOrderSource, driversTableSource, driverApiSource, completeRideSource, stylesSource, driverAppSource, paymentPortalSource, driverLoginSource, driverPortalSource, identityFormSource, orderDetailsModalSource, stationPromoSource] =
   await Promise.all([
     readSource('../apps/AdminApp.tsx'),
     readSource('../config/passengerI18n.tsx'),
@@ -18,7 +18,9 @@ const [adminAppSource, i18nSource, cityAutocompleteSource, createOrderSource, dr
     readSource('../pages/PaymentPortal.tsx'),
     readSource('../pages/DriverLogin.tsx'),
     readSource('../pages/DriverPortal.tsx'),
-    readSource('../components/accept-ride/DriverIdentityForm.tsx')
+    readSource('../components/accept-ride/DriverIdentityForm.tsx'),
+    readSource('../components/OrderDetailsModal.tsx'),
+    readSource('../components/StationPromoModal.tsx')
   ]);
 
 test('city autocomplete can render without the passenger-only i18n provider', () => {
@@ -97,4 +99,85 @@ test('driver portal fixed navigation remains viewport-fixed inside animated rout
   const routeViewStyles = stylesSource.match(/\.app-shell-driver \.driver-route-view\s*\{[^}]*\}/)?.[0] || '';
   assert.match(routeViewStyles, /min-height:\s*100dvh/);
   assert.doesNotMatch(routeViewStyles, /will-change:/);
+});
+
+test('admin light mode is synchronized with the document body and WhatsApp actions use theme-aware green', () => {
+  assert.match(adminAppSource, /document\.body\.classList\.toggle\('admin-theme-light', !isDarkTheme\)/);
+  assert.match(adminAppSource, /document\.body\.style\.colorScheme = isDarkTheme \? 'dark' : 'light'/);
+  assert.match(orderDetailsModalSource, /שליחת הודעה ללקוח ב־WhatsApp[\s\S]*admin-whatsapp-link/);
+  assert.match(orderDetailsModalSource, /פתיחת WhatsApp עם הנהג[\s\S]*admin-whatsapp-link/);
+  assert.match(stationPromoSource, /admin-whatsapp-link w-full py-4/);
+  assert.match(stylesSource, /\.app-shell-admin \.admin-whatsapp-link[\s\S]*background: #4ade80;[\s\S]*color: #052e16/);
+  assert.match(stylesSource, /\.app-shell-admin\.admin-theme-light \.admin-whatsapp-link[\s\S]*background: #25d366;[\s\S]*color: #052e16/);
+  assert.match(stylesSource, /--admin-text-secondary: #3c4857/);
+  assert.match(stylesSource, /--admin-text-secondary: #d1d8e0/);
+});
+
+test('admin pages share semantic theme tokens, typography, button variants, and responsive two-column layouts', () => {
+  assert.match(stylesSource, /--admin-success-bg:[\s\S]*--admin-danger-bg:/);
+  assert.match(stylesSource, /\.app-shell-admin :is\(\.admin-content, \.admin-login\) :is\(h1, h2, h3, h4\)/);
+  assert.match(stylesSource, /\.app-shell-admin :is\(\.admin-content, \.admin-login\) button[\s\S]*?min-height: 44px;[\s\S]*?border-radius: 9px;/);
+  assert.match(stylesSource, /button\.admin-danger-button/);
+  assert.match(stylesSource, /\.admin-content :is\(button, a\[role="button"\], \[role="button"\]\) \[class\*="text-"\]\s*\{\s*color: inherit;/);
+  assert.match(stylesSource, /\.admin-content \.grid\.grid-cols-1:not\(\[class\*="sm:grid-cols-"\]\)[\s\S]*?repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(stylesSource, /\.admin-content \.grid\.grid-cols-1:has\(> button:nth-of-type\(2\)\)[\s\S]*?repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(stylesSource, /\.flex\.flex-col:has\(> button:nth-of-type\(2\)\)[\s\S]*?repeat\(2, minmax\(0, 1fr\)\)/);
+});
+
+test('admin action colors are neutral by default with explicit confirmation and cancellation variants', async () => {
+  assert.match(stylesSource, /Admin application design system: neutral surfaces and action-only colors/);
+  assert.match(stylesSource, /\.app-shell-admin :is\(\.admin-content, \.admin-login\) button:not\(\.admin-confirm-button\)[\s\S]*?background: var\(--admin-control\)/);
+  assert.match(stylesSource, /\.app-shell-admin \.admin-content button\.admin-confirm-button[\s\S]*?background: var\(--admin-control\)[\s\S]*?color: var\(--admin-confirm-text\)/);
+  assert.match(stylesSource, /\.app-shell-admin \.admin-content button\.admin-danger-button[\s\S]*?background: var\(--admin-control\)[\s\S]*?color: var\(--admin-danger-text\)/);
+  assert.match(stylesSource, /\.app-shell-admin \.admin-content button\.admin-action-sync[\s\S]*?color: var\(--admin-info\)/);
+  assert.match(stylesSource, /\.app-shell-admin \.admin-content button\.admin-action-setup[\s\S]*?background: var\(--admin-control\)[\s\S]*?color: var\(--admin-setup-text\)/);
+  assert.match(stylesSource, /button\.admin-danger-button\.admin-danger-button--solid[\s\S]*?background: var\(--admin-danger-fill\)/);
+  assert.match(stylesSource, /--admin-control-text: #293645/);
+  assert.match(stylesSource, /--admin-control-text: #eef2f6/);
+  assert.match(stylesSource, /:not\(\.admin-action-setup\)/);
+  assert.match(stylesSource, /:not\(\.admin-action-sync\)/);
+  const settingsSource = await readSource('../pages/Settings.tsx');
+  assert.match(settingsSource, /admin-action-setup admin-button-secondary[\s\S]*>\s*<Zap size=\{20\} \/>[\s\S]*התקן/);
+  assert.match(stylesSource, /\.app-shell-admin \.admin-whatsapp-link,[\s\S]*?background: #25d366/);
+  assert.match(orderDetailsModalSource, /admin-danger-button[\s\S]*?> ביטול/);
+  assert.match(orderDetailsModalSource, /admin-confirm-button[\s\S]*handleApprovePayment/);
+  assert.match(orderDetailsModalSource, /className="admin-confirm-button[^"]*"/);
+  assert.match(adminAppSource, /document\.body\.classList\.toggle\('admin-theme-light', !isDarkTheme\)/);
+});
+
+test('payment reports show a global alert with driver, commission, order, and a sound cue', async () => {
+  const paymentAlertsSource = await readSource('../components/AdminPaymentAlerts.tsx');
+  const dashboardSource = await readSource('../pages/AdminDashboard.tsx');
+  assert.match(adminAppSource, /<AdminPaymentAlerts enabled=\{isAuthenticated\} \/>/);
+  assert.match(paymentAlertsSource, /listenToActiveOrders/);
+  assert.match(paymentAlertsSource, /if \(!enabled\)/);
+  assert.match(paymentAlertsSource, /hasInitialSnapshot\.current/);
+  assert.match(paymentAlertsSource, /isWaitingForPaymentApproval/);
+  assert.match(paymentAlertsSource, /driverName: order\.driverName/);
+  assert.match(paymentAlertsSource, /order\.commission/);
+  assert.match(paymentAlertsSource, /role="alertdialog"/);
+  assert.match(paymentAlertsSource, /playPaymentAlertTone/);
+  assert.doesNotMatch(paymentAlertsSource, /order\.price/);
+  assert.doesNotMatch(dashboardSource, /new Notification\(['"]תשלום ממתין לאישור/);
+});
+
+test('accepting a ride can only navigate to payment once even when the manual CTA races the redirect', async () => {
+  const successSource = await readSource('../components/accept-ride/AcceptRideSuccess.tsx');
+  const acceptRideSource = await readSource('../pages/AcceptRide.tsx');
+  assert.match(successSource, /const hasNavigated = useRef\(false\)/);
+  assert.match(successSource, /const continueToPayment = useCallback/);
+  assert.match(successSource, /window\.clearTimeout\(redirectTimer\.current\)/);
+  assert.match(successSource, /setTimeout\(continueToPayment, 900\)/);
+  assert.match(successSource, /onClick=\{continueToPayment\}/);
+  assert.equal((successSource.match(/navigate\(paymentPath/g) || []).length, 1);
+  assert.match(acceptRideSource, /acceptanceRequestInProgress\.current/);
+});
+
+test('payment route deduplicates the initial request across React strict-mode effect replay', async () => {
+  const paymentSource = await readSource('../pages/PaymentPortal.tsx');
+  assert.match(paymentSource, /paymentInfoRequestRef/);
+  assert.match(paymentSource, /pendingRequest\.key !== requestKey/);
+  assert.match(paymentSource, /const \{ request \} = pendingRequest/);
+  assert.match(paymentSource, /let isActive = true/);
+  assert.match(paymentSource, /isActive = false/);
 });

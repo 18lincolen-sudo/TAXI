@@ -1,0 +1,50 @@
+- generic [ref=e3]:
+  - generic [ref=e4]:
+    - generic [ref=e9]: שפת הממשק
+    - combobox "שפת הממשק" [ref=e10] [cursor=pointer]:
+      - option "עברית" [selected]
+      - option "English"
+      - option "Русский"
+      - option "Français"
+      - option "አማርኛ"
+  - main [ref=e12]:
+    - generic [ref=e13]:
+      - generic [ref=e16]:
+        - text: TAXIPRO
+        - generic [ref=e17]: /
+        - text: נסיעה בראש שקט
+      - generic [ref=e18]:
+        - paragraph [ref=e19]: הדרך שלך מתחילה כאן
+        - heading "מונית בדרך. המחיר ברור." [level=1] [ref=e21]: מונית בדרך.המחיר ברור.
+        - paragraph [ref=e22]: מזינים איסוף ויעד, בודקים את פרטי הנסיעה וממשיכים להזמנה — בתהליך פשוט וברור.
+        - generic [ref=e23]:
+          - generic [ref=e24]: פרטי מחיר לפני שליחת ההזמנה
+          - generic [ref=e29]: איסוף ויעד במקום אחד
+          - generic [ref=e34]: מעקב ועדכונים על מצב הנסיעה
+      - generic [aria-hidden] [ref=e39]:
+        - generic [ref=e40]:
+          - generic [ref=e41]: המסלול שלך
+          - generic [ref=e42]: 01 — 02
+        - generic [ref=e45]:
+          - generic [ref=e46]: איסוף
+          - strong [ref=e47]: הנקודה שלך
+        - generic [ref=e54]:
+          - generic [ref=e55]: יעד
+          - strong [ref=e56]: הדרך פתוחה
+    - generic [ref=e61]:
+      - paragraph [ref=e66]: מתחילים לנסוע
+      - heading "איך תרצו להמשיך?" [level=2] [ref=e67]
+      - paragraph [ref=e68]: התחברו לחשבון קיים או צרו חשבון חדש בכמה צעדים.
+      - generic [ref=e69]:
+        - button "התחברות לחשבון" [ref=e70] [cursor=pointer]
+        - button "יצירת חשבון חדש" [ref=e73] [cursor=pointer]
+      - paragraph [ref=e77]: הכניסה מאובטחת באמצעות שליחת הודעה מחשבון הוואטסאפ שלך.
+      - navigation "מידע ושירות לנוסעים" [ref=e78]:
+        - link "שאלות נפוצות" [ref=e79] [cursor=pointer]:
+          - /url: /faq
+        - link "אודות" [ref=e80] [cursor=pointer]:
+          - /url: /about
+        - link "שירותים" [ref=e81] [cursor=pointer]:
+          - /url: /services
+        - link "פרטיות" [ref=e82] [cursor=pointer]:
+          - /url: /privacy-policy

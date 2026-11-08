@@ -1,1557 +1,168 @@
-אני רוצה שנבצע את כל התיקונים הבאים - התיקונים הם רק בעיצוב 
+# TAXIPRO — מערכת העיצוב כפי שהיא ממומשת
 
-המערכת הנוכחית שלך כוללת Passenger, Driver ו־Admin, עם React/Vite, GAS, Firebase RTDB ו־WhatsApp bridge, ולכן ה־Design System להלן מפריד בין **שפה ויזואלית משותפת** לבין **UX ייעודי לכל תפקיד**. 
+המסמך מתאר את העיצוב שממומש כרגע במאגר. הוא נועד לתעד את הממשק הקיים, ולא להציע עיצוב מחדש או לקבוע שכל המסכים הישנים כבר משתמשים באותם משתנים ורכיבים.
 
-# TAXIPRO — Complete Design System v1.0
+המראה בפועל נקבע משילוב של `index.css`, `tailwind.config.js`, מעטפת התפקיד הפעילה וסגנונות העמוד והרכיב. כשיש ביניהם הבדלים, יש לבדוק את שרשרת ה־CSS הסופית ואת הרכיב שמציג את המסך.
 
-## 1. Brand Direction
+## 1. המוצר והשפה החזותית
 
-**Brand personality:**
+ל־TAXIPRO שלושה ממשקים ייעודיים לתפקיד:
 
-* Premium
-* Professional
-* Fast
-* Reliable
-* Operational
-* Modern
-* Calm under pressure
-* Enterprise-grade
+| ממשק | מבנה ושימוש | ערכת הנושא בפועל |
+| --- | --- | --- |
+| נוסעים | הזמנה ציבורית, מעקב וחשבון | ממשק צרכני בהיר; תומך בעברית, אנגלית, רוסית, צרפתית ואמהרית |
+| נהגים | פורטל נהג וזרימות נסיעה, עם דגש על שימוש בנייד | ערכת תפעול כהה כברירת מחדל, עם אפשרות מעבר לבהירה |
+| מנהלים | אפליקציית ניהול מוגנת, סרגל צד וכותרת עמוד | ערכת ניהול כהה כברירת מחדל, עם אפשרות מעבר לבהירה |
 
-### Design principle
+הממשקים חולקים רכיבי React וחלק מהיסודות החזותיים, אך אינם משתמשים בעור אחיד. מעטפות תפקיד, סגנונות של עמודים ומחלקות Tailwind ותיקות יוצרים הבדלים מכוונים והיסטוריים. יש להעדיף את הדפוס שממומש באותו תפקיד על פני הנחה שכל המסכים צריכים להיראות זהים.
 
-> **"Complex operations. Simple experience."**
+## 2. מקורות האמת
 
-המערכת יכולה לבצע הרבה דברים מאחורי הקלעים, אבל המשתמש לא צריך להרגיש את המורכבות.
+יש לבדוק את הקבצים הבאים כדי להבין את המראה הקיים:
 
----
+| תחום | מקור |
+| --- | --- |
+| משתני CSS, סגנונות בסיס, מעטפות תפקיד ודריסות רכיבים | `index.css` |
+| צבעים, גופנים, ריווח, פינות, צללים ונקודות שבירה של Tailwind | `tailwind.config.js` |
+| ערכת הנושא ושפת הנוסעים | `apps/PassengerApp.tsx`, `config/passengerI18n.tsx` |
+| ערכת הנושא ומסכי הנהג | `apps/DriverApp.tsx`, `pages/DriverPortal.tsx` |
+| ערכת הנושא ומעטפת המנהלים | `apps/AdminApp.tsx`, `components/AdminLayout.tsx` |
+| לוחות מצב חוזרים של הנהג | `components/DriverStatePanel.tsx` |
 
-# 2. Color System
+ב־`index.css` יש שכבות ודריסות חוזרות לפי תפקיד. הגדרה מוקדמת בקובץ עשויה להידרס בהמשך. המשתנים הם בסיס משותף שימושי, אך אינם מעידים שכל עמוד אכן משתמש בהם.
 
-## 2.1 Core palette
+## 3. צבעים ממומשים
 
-### Midnight
+### משתני CSS משותפים
 
-```css
---tp-midnight-950: #070D18;
---tp-midnight-900: #0B1220;
---tp-midnight-800: #111A2B;
---tp-midnight-700: #162238;
---tp-midnight-600: #1C2940;
-```
+פלטת `:root` המשותפת ב־`index.css` כוללת:
 
-שימוש:
+| משתנה | ערך | שימוש |
+| --- | --- | --- |
+| `--tp-midnight-950` | `#070D18` | הרקע הכהה ביותר |
+| `--tp-midnight-900` | `#0B1220` | משטחים וניווט כהים |
+| `--tp-midnight-800` | `#111A2B` | משטח כהה מוגבה |
+| `--tp-midnight-700` | `#162238` | משטח כהה נוסף |
+| `--tp-midnight-600` | `#1C2940` | משטח כהה נוסף |
+| `--tp-gold-500` | `#C9A45C` | משתנה הדגשה זהוב וחם |
+| `--tp-gold-400` | `#D4B36F` | זהב בהיר יותר |
+| `--tp-gold-300` | `#E1C78F` | זהב בהיר |
+| `--tp-gold-600` | `#A9823D` | זהב כהה יותר |
+| `--tp-gold-700` | `#80632F` | הזהב הכהה ביותר |
+| `--tp-success` | `#22C55E` | הצלחה |
+| `--tp-warning` | `#F59E0B` | אזהרה |
+| `--tp-danger` | `#EF4444` | שגיאה וסכנה |
+| `--tp-info` | `#38BDF8` | מידע |
 
-* Admin background
-* Driver background
-* Sidebar
-* Navigation
-* Modal background
-* Dark map interface
+מוגדרים גם צבעי רקע סמנטיים להצלחה, אזהרה, סכנה ומידע. צבעי בסיס נפוצים בממשק הבהיר הם `#F6F8FC` לרקע, `#FFFFFF` למשטח, `#F1F5F9` למשטח משני ו־`#E2E8F0` לגבולות.
 
----
+### פלטות לפי תפקיד
 
-## 2.2 Brand Gold
+* **נוסעים:** רקע ומשטחים בהירים, טקסט כהה וקריא והדגשות כחולות מופיעים בתהליכי ההזמנה והחשבון.
+* **נהגים:** המעטפת הכהה מבוססת על משפחת midnight. בערכת הנושא הבהירה הרקע הוא בקירוב `#F1F4F8`, המשטחים לבנים והטקסט והגבולות בגווני כהה ואפור. במסכי נסיעה ותשלום נעשה שימוש גם בכחול, ירוק, ענבר ואדום להבחנה בין פעולות ומצבים.
+* **מנהלים:** ההגדרות המאוחרות והפעילות של ערכת הנושא הכהה משתמשות בגרפיט כמעט שחור ובהדגשת ליים (`#D8F044`). הערכה הבהירה משתמשת ברקע אפור בהיר, משטחים לבנים, גבולות אפורים והדגשה בהירה בגווני ליים לניווט הפעיל.
 
-```css
---tp-gold-500: #C9A45C;
---tp-gold-400: #D4B36F;
---tp-gold-300: #E1C78F;
---tp-gold-600: #A9823D;
---tp-gold-700: #80632F;
-```
+### הבדל חשוב בין שמות צבעי gold
 
-### שימוש
+משתני ה־CSS החמים `--tp-gold-*` אינם זהים למחלקות Tailwind בשם `gold-*`. ב־`tailwind.config.js` סולם `gold` הוותיק ממופה לכחול (לרבות `#3B82F6`, `#2563EB` וגוונים קרובים); גם `primary` ו־`accent` מבוססים על כחול. המחלקה `.btn-primary` ב־`index.css` משתמשת במשתנה הזהב החם, בעוד רכיבים ועמודים אחרים משתמשים לעיתים בכחול או בצבעים מפורשים. לפני תיעוד או שינוי צבע יש לבדוק את הסלקטור ואת הדריסות בפועל, ולא להסיק את המראה משם המחלקה בלבד.
 
-Gold מיועד ל:
+## 4. טיפוגרפיה
 
-* Primary actions
-* Active navigation
-* Brand
-* Important metrics
-* Premium indicators
-* Focus states
-* Selected elements
+מחסנית הגופנים המשותפת היא `Inter`, אחריו `Heebo`, אחריו `system-ui` ולבסוף `sans-serif`. במעטפות הנהג והניהול, המיועדות בעיקר לממשק עברי, `Heebo` מופיע לפני `Inter`.
 
-**אסור** להפוך את כל המערכת לזהב.
+סולם הגדלים המוגדר ב־CSS:
 
-Gold הוא accent.
+| משתנה | גודל |
+| --- | ---: |
+| `--tp-text-xs` | 12px |
+| `--tp-text-sm` | 13px |
+| `--tp-text-md` | 14px |
+| `--tp-text-base` | 15px |
+| `--tp-text-lg` | 16px |
+| `--tp-text-xl` | 18px |
+| `--tp-text-2xl` | 20px |
+| `--tp-text-3xl` | 24px |
+| `--tp-text-4xl` | 28px |
+| `--tp-text-5xl` | 32px |
+| `--tp-text-6xl` | 40px |
 
----
+גודל הטקסט הבסיסי בגוף העמוד הוא 15px וגובה השורה הוא 1.6. בפועל נעשה שימוש במשקלים 400 עד 900; משקלים כבדים נפוצים בכותרות, מחירי נסיעה ולוחות הנהג, ואינם אסורים במימוש הקיים.
 
-# 3. Semantic Colors
+## 5. ערכות נושא ומבנה לפי תפקיד
 
-```css
---tp-success: #22C55E;
---tp-success-bg: rgba(34,197,94,.10);
+### נוסעים
 
---tp-warning: #F59E0B;
---tp-warning-bg: rgba(245,158,11,.10);
+מעטפת הנוסעים בהירה כברירת מחדל. `config/passengerI18n.tsx` תומך בשפות `he`,‏ `en`,‏ `ru`,‏ `fr` ו־`am`; עברית מגדירה כיווניות RTL, והשפות האחרות מגדירות LTR. יש לשמור על כיווניות קריאה למספרי טלפון, מזהי הזמנות, מחירים ונתונים טכניים.
 
---tp-danger: #EF4444;
---tp-danger-bg: rgba(239,68,68,.10);
+עמודי הנוסעים מיועדים לתהליכים צרכניים: הזמנה, פרטי מסלול, הצגת מחיר, מעקב, פרופיל ותוכן ציבורי. לכל עמוד עשויים להיות פריסה ובקרות משלו; אין להניח שכל המסכים משתמשים באותו כרטיס בית או באותו סרגל ניווט תחתון.
 
---tp-info: #38BDF8;
---tp-info-bg: rgba(56,189,248,.10);
-```
+### נהגים
 
-### משמעות
+מעטפת הנהג כהה כברירת מחדל ושומרת את בחירת ערכת הנושא של הנהג. ערכת הנושא הבהירה נתמכת כחלק מאותה אפליקציה. לניווט הנייד בפורטל ארבעה יעדים: נסיעות, מפה, הכנסות ופרופיל.
 
-| צבע   | משמעות                       |
-| ----- | ---------------------------- |
-| Green | Success / Online / Completed |
-| Amber | Warning / Pending            |
-| Red   | Error / Cancelled / Offline  |
-| Blue  | Information                  |
-| Gold  | Brand / Primary action       |
+מסכי הנסיעה מציגים לפי הזרימה את ההזמנה הפעילה, האיסוף והיעד, פעולות קשר וניווט, מצב התשלום ואת הפעולה הבאה. מחזור הנסיעה הממומש כולל דיווח ואישור תשלום, הגעה לאיסוף, התחלת הנסיעה והשלמתה. לוחות מצב חוזרים משתמשים ברכיב `DriverStatePanel`; לפרטי הנסיעה, התשלום וההשלמה יש פריסות ייעודיות.
 
----
+### מנהלים
 
-# 4. Text Colors
+מעטפת הניהול כהה כברירת מחדל ושומרת את בחירת ערכת הנושא. `AdminLayout` כולל סרגל צד למחשב, כותרת עמוד בגובה 64px, סרגל צד שניתן לצמצם מ־240px ל־72px, ובנייד כותרת ומגירת ניווט. הניווט הראשי כולל לוח בקרה, אנליטיקה, שיווק, פרסום, הגדרות והוספת נהג.
 
-```css
---tp-text-primary: #F8FAFC;
---tp-text-secondary: #CBD5E1;
---tp-text-muted: #94A3B8;
---tp-text-disabled: #64748B;
-```
+הסגנון הכהה הפעיל של הממשק הניהולי הוא גרפיט/שחור עם הדגשות ליים. הערכה הבהירה משנה את הרקע, המשטחים, הגבולות, הטקסט, הניווט והשדות; היא אינה אותה ערכה בהירה של הנוסעים.
 
-### Light theme
+## 6. ריווח, פינות ומשטחים
 
-```css
---tp-light-bg: #F6F8FC;
---tp-light-surface: #FFFFFF;
---tp-light-surface-2: #F1F5F9;
+ב־`index.css` וב־`tailwind.config.js` מוגדר סולם ריווח המבוסס על 4px: ‏4, 8, 12, 16, 20, 24, 32, 40, 48 ו־64px. ברכיבים משותפים חדשים, יש להעדיף את המשתנים או את מחלקות Tailwind המתאימות כאשר הן מתאימות לרכיב.
 
---tp-light-text: #0F172A;
---tp-light-text-secondary: #475569;
---tp-light-text-muted: #64748B;
-```
+סולם הפינות המשותף הוא 6, 8, 12 ו־16px, וכן פינה עגולה מלאה. `surface-card` וכרטיסי הניהול ולוח הבקרה הנפוצים משתמשים ברדיוס של 12px ובצל מצומצם או ללא צל. אלה אינם כללים קשיחים לכל עמוד: בזרימות קיימות יש כרטיסים מעוגלים יותר, ערכים מותאמים, הצללות חזקות ולוחות מצב ממותגים. יש לשמר את הדפוס הקיים בעמוד, אלא אם הבקשה היא לאחד אותו.
 
----
+ה־CSS והגדרות Tailwind מספקים גם צללים קטנים, בינוניים, גדולים ואפקטי הצלחה/זהב. הצללות משמשות באופן סלקטיבי; משטחים כהים רבים נשענים יותר על גבולות וניגודיות רקע.
 
-# 5. Theme Architecture
+## 7. בקרות ואינטראקציה
 
-## Admin
+* סגנון `.btn-primary` המשותף משתמש במשתנה הזהב החם, בטקסט כהה ובגובה מינימלי של 44px. `.btn-accent` הוא סגנון פעולה כחול.
+* כלל מאוחר יותר במעטפות הניהול והנהג מגדיר גובה מינימלי של 42px ורדיוס בקרה של 13px. סגנונות של עמוד או מחלקות עזר עשויים לדרוס ערכים אלה.
+* הממשקים כוללים פעולות ראשיות, משניות, מסגרת, סכנה ומצבי מערכת. הצבעים והמידות משתנים לפי תפקיד וזרימה; לא כל כפתור קיים משתמש ב־`.btn-primary`.
+* לשדות קלט, בחירה, טקסט ותיבות סימון יש עיצוב ומידות ברמת העמוד. בטפסים חדשים יש לשייך תוויות והודעות שגיאה לשדות ולהשתמש בדפוסים הקיימים.
+* `index.css` מגדיר מסגרת `:focus-visible` ברורה. כללים מאוחרים יותר של הנהג והניהול עשויים להציג מסגרת ליים, ולכן יש לבדוק את התוצאה הסופית לפי המעטפת.
+* האייקונים מגיעים מ־Lucide React. אין להחליף תווית טקסט באייקון בלבד כשהפעולה אינה מובנת מאליה.
+* אנימציות משמשות למשוב ולמעברי מסכים. ברכיבים שתומכים בכך יש לכבד את הגדרת הפחתת התנועה.
 
-```text
-Dark Premium
-```
+## 8. סטטוסים ומשוב
 
-## Driver
+ירוק, ענבר, אדום וכחול משמשים למצבי הצלחה, אזהרה/המתנה, סכנה/שגיאה ומידע. יש לוודא שהמצב מובן גם מטקסט או מתווית נגישה, ולא מצבע בלבד. פורטל הנהג ומסכי הנסיעה מציגים תוויות למשתמש והפעולה הבאה, במקום להסתמך על קודי backend גולמיים.
 
-```text
-Dark Operational
-```
+מצבי טעינה, שגיאה, היעדר נתונים והצלחה ממומשים לפי זרימה. יש להשתמש ברכיב מצב קיים כאשר העמוד כבר פועל בדפוס הזה, ולא להניח שכל העמודים משתמשים באותו Toast, Skeleton או Modal.
 
-## Passenger
+## 9. התאמה למסכים
 
-```text
-Light Consumer
-```
+נקודות השבירה המוגדרות ב־Tailwind:
 
-אבל שלושתם משתמשים באותם:
+| נקודת שבירה | רוחב |
+| --- | ---: |
+| `sm` | 640px |
+| `md` | 768px |
+| `lg` | 1024px |
+| `xl` | 1280px |
+| `2xl` | 1536px |
 
-* Brand colors
-* Status colors
-* Typography
-* Radius
-* Components
-* Icons
-* Spacing
-* Interaction rules
+בפריסת הניהול, סרגל הצד מוסתר בנייד ומוחלף בכותרת ובמגירת ניווט; ממסך `md` ומעלה מוצג סרגל הצד. פורטל הנהג מכוון בראש ובראשונה לנייד. עמודי הנוסעים והעמודים השונים משתמשים במחלקות Tailwind רספונסיביות, והפריסה עשויה להשתנות בין מסלולים.
 
-כך הם מרגישים כמו **מוצר אחד**.
+יש לשמור על נגישות הפעולה הראשית, למנוע גלילה אופקית ולשמור על קריאות פרטי הנסיעה במסכים צרים. אין לקבוע אותה רשת או מספר עמודות לכל לוחות הבקרה.
 
----
+## 10. RTL, נגישות והצגת נתונים
 
-# 6. Typography
+* מעטפות הניהול והנהג הן RTL. כיווניות הנוסעים נקבעת לפי השפה שנבחרה.
+* יש לשמור על תצוגת LTR למספרי טלפון, מזהי הזמנות, קואורדינטות ונתונים טכניים כשצריך.
+* יש לשמור על חיווי מיקוד גלוי, לתת שם נגיש לפקדים שמציגים אייקון בלבד, ולשלב טקסט או אייקון עם צבעי סטטוס.
+* יש לשמור על אזורי לחיצה נוחים. כללי המעטפת מגדירים גובה מינימלי לבקרות, אך עדיין צריך לבדוק את גודל אזור הלחיצה בפועל בכל מסלול.
+* יש להציג מחירים עם סימן השקל ולשמור על קריאותם לצד טקסט עברי.
 
-## Font
+## 11. גבולות שינוי
 
-Primary:
+המסמך עוסק בשכבת התצוגה: צבעים, טיפוגרפיה, ריווח, פריסה, רכיבים, אינטראקציות והתאמה למסכים. שינוי עיצוב בלבד אינו אמור לשנות אימות, פעולות GAS, נתיבי Firebase, מעברי סטטוס בהזמנה, עיבוד תשלום או התנהגות WhatsApp/Telegram.
 
-```text
-Inter
-```
+לפני שינוי עיצוב:
 
-Hebrew fallback:
-
-```text
-Heebo
-```
-
-### Scale
-
-```css
---text-xs: 12px;
---text-sm: 13px;
---text-md: 14px;
---text-base: 15px;
---text-lg: 16px;
---text-xl: 18px;
---text-2xl: 20px;
---text-3xl: 24px;
---text-4xl: 28px;
---text-5xl: 32px;
---text-6xl: 40px;
-```
-
-### Weight
-
-```text
-400 Regular
-500 Medium
-600 Semibold
-700 Bold
-```
-
-לא להשתמש ב־800/900 אלא אם יש סיבה אמיתית.
-
----
-
-# 7. Typography hierarchy
-
-### Page title
-
-```text
-28–32px
-700
-```
-
-### Section title
-
-```text
-18–20px
-600
-```
-
-### Card title
-
-```text
-15–16px
-600
-```
-
-### Body
-
-```text
-14–15px
-400
-```
-
-### Secondary
-
-```text
-13px
-400
-```
-
-### KPI
-
-```text
-28–36px
-700
-```
-
----
-
-# 8. Spacing System
-
-בסיס:
-
-```text
-4px
-```
-
-Scale:
-
-```css
---space-1: 4px;
---space-2: 8px;
---space-3: 12px;
---space-4: 16px;
---space-5: 20px;
---space-6: 24px;
---space-8: 32px;
---space-10: 40px;
---space-12: 48px;
---space-16: 64px;
-```
-
-### כלל
-
-כל המרווחים במערכת חייבים להגיע מה־spacing scale.
-
-לא:
-
-```css
-margin: 17px;
-```
-
-כן:
-
-```css
-margin: var(--space-4);
-```
-
----
-
-# 9. Border Radius
-
-```css
---radius-sm: 6px;
---radius-md: 8px;
---radius-lg: 12px;
---radius-xl: 16px;
---radius-full: 9999px;
-```
-
-### שימוש
-
-| Component | Radius |
-| --------- | -----: |
-| Input     |    8px |
-| Button    |    8px |
-| Card      |   12px |
-| Modal     |   16px |
-| Badge     |   Full |
-| Avatar    |   Full |
-
----
-
-# 10. Borders
-
-Dark:
-
-```css
-border: 1px solid rgba(255,255,255,.07);
-```
-
-Hover:
-
-```css
-border: 1px solid rgba(255,255,255,.12);
-```
-
-Active:
-
-```css
-border: 1px solid rgba(201,164,92,.45);
-```
-
-Light:
-
-```css
-border: 1px solid #E2E8F0;
-```
-
----
-
-# 11. Shadows
-
-### Small
-
-```css
-0 2px 8px rgba(0,0,0,.12)
-```
-
-### Medium
-
-```css
-0 8px 24px rgba(0,0,0,.18)
-```
-
-### Large
-
-```css
-0 16px 48px rgba(0,0,0,.25)
-```
-
-Dark UI צריכה להסתמך יותר על borders ו־surface elevation מאשר על shadows.
-
----
-
-# 12. Buttons
-
-## Primary
-
-Gold background.
-
-```text
-[ + Create Order ]
-```
-
-מאפיינים:
-
-* 40–44px height
-* 8px radius
-* 14px font
-* 600 weight
-* Gold background
-* Dark text
-
-Hover:
-
-Gold becomes slightly lighter.
-
-Active:
-
-Gold becomes darker.
-
----
-
-## Secondary
-
-```text
-[ View Details ]
-```
-
-Dark surface + border.
-
----
-
-## Ghost
-
-לפעולות משניות:
-
-```text
-[ Cancel ]
-```
-
----
-
-## Danger
-
-```text
-[ Cancel Ride ]
-```
-
-Red.
-
----
-
-# 13. Button sizing
-
-```text
-Small: 32px
-Medium: 40px
-Large: 48px
-```
-
-ברירת המחדל:
-
-**40px**
-
----
-
-# 14. Inputs
-
-```text
-Height: 44px
-Radius: 8px
-Padding: 12px
-```
-
-מבנה:
-
-```text
-Pickup Location
-
-┌────────────────────────────┐
-│ 📍  Enter pickup location  │
-└────────────────────────────┘
-```
-
-Focus:
-
-```text
-Gold border
-subtle gold glow
-```
-
----
-
-# 15. Cards
-
-Card:
-
-```text
-background: #111A2B
-border: 1px solid rgba(255,255,255,.07)
-border-radius: 12px
-padding: 20px
-```
-
-לא להוסיף shadow לכל Card.
-
----
-
-# 16. KPI Cards
-
-מבנה:
-
-```text
-┌─────────────────────────────┐
-│ ACTIVE RIDES           ↗    │
-│                             │
-│ 24                          │
-│ +12% from yesterday         │
-└─────────────────────────────┘
-```
-
-### היררכיה
-
-Label → Value → Trend
-
-לא:
-
-Icon → 5 numbers → 3 badges → graph → button.
-
----
-
-# 17. Status Badges
-
-```text
-● ONLINE
-● OFFLINE
-● WAITING
-● ASSIGNED
-● ON THE WAY
-● COMPLETED
-● CANCELLED
-```
-
-מבנה:
-
-```text
-● ON THE WAY
-```
-
-לא להשתמש רק בריבוע צבעוני.
-
----
-
-# 18. Driver Status
-
-### Online
-
-🟢
-
-### Available
-
-🟢
-
-### Busy
-
-🟡
-
-### Offline
-
-⚪ / muted
-
-### Suspended
-
-🔴
-
----
-
-# 19. Order Status System
-
-```text
-NEW
-↓
-PENDING
-↓
-BROADCASTED
-↓
-ASSIGNED
-↓
-DRIVER_EN_ROUTE
-↓
-PASSENGER_PICKED_UP
-↓
-IN_PROGRESS
-↓
-PAYMENT_PENDING
-↓
-COMPLETED
-```
-
-Exceptional:
-
-```text
-CANCELLED
-FAILED
-EXPIRED
-```
-
-ה־UI צריך להציג status human-readable ולא את enum הטכני.
-
----
-
-# 20. Admin Layout
-
-```text
-┌────────────┬──────────────────────────────────────┐
-│            │ Header                               │
-│            ├──────────────────────────────────────┤
-│ Sidebar    │                                      │
-│            │ Main Content                         │
-│            │                                      │
-│            │                                      │
-│            │                                      │
-└────────────┴──────────────────────────────────────┘
-```
-
-Desktop:
-
-```text
-Sidebar: 240px
-Header: 64px
-```
-
-Collapsed sidebar:
-
-```text
-72px
-```
-
----
-
-# 21. Sidebar
-
-```text
-TAXIPRO
-Dispatch Platform
-
-◉ Dashboard
-◉ Live Operations
-◉ Orders
-◉ Drivers
-◉ Customers
-◉ Payments
-
-────────────
-
-◉ Reports
-◉ Notifications
-◉ Settings
-
-────────────
-
-● System Online
-
-Admin
-```
-
-Active:
-
-```text
-Gold left indicator
-+
-surface highlight
-+
-gold icon
-```
-
----
-
-# 22. Header
-
-```text
-┌───────────────────────────────────────────────┐
-│ Dashboard                  🔍   🔔   Admin ▾ │
-└───────────────────────────────────────────────┘
-```
-
-גובה:
-
-```text
-64px
-```
-
-לא להפוך את Header למרכז של המערכת.
-
----
-
-# 23. Live Operations
-
-זה צריך להיות **המסך החשוב ביותר ב־Admin**.
-
-המערכת שלך כבר מבוססת על `active_orders`, driver locations ו־Realtime updates, ולכן ה־UI צריך לשקף את זה ולא להתייחס למפה כתוספת. 
-
-Layout:
-
-```text
-┌──────────────────────────────────────────────┐
-│ LIVE OPERATIONS                 ● LIVE       │
-├───────────────────┬──────────────────────────┤
-│ ACTIVE RIDES      │                          │
-│                   │                          │
-│ #10482            │                          │
-│ David Cohen       │          MAP             │
-│ ● On the way      │                          │
-│                   │      🚕                  │
-│ #10481            │                 🚕       │
-│ Waiting           │                          │
-│                   │              📍          │
-└───────────────────┴──────────────────────────┘
-```
-
----
-
-# 24. Map Design
-
-Dark map.
-
-### Markers
-
-Driver:
-
-```text
-🚕
-```
-
-או marker branded.
-
-Pickup:
-
-```text
-●
-```
-
-Destination:
-
-```text
-◎
-```
-
-Selected driver:
-
-```text
-Gold halo
-```
-
-Active route:
-
-Gold / brand line.
-
----
-
-# 25. Orders Table
-
-Desktop:
-
-```text
-ORDER     PASSENGER    DRIVER     STATUS       PRICE    ACTION
-#10482    David        Daniel     ON THE WAY   ₪82      View
-#10481    Moshe        —          WAITING      ₪65      Assign
-```
-
-### Rules
-
-* לא יותר מדי columns
-* Actions תמיד בצד
-* Status תמיד visible
-* Order ID clickable
-* Hover row
-
----
-
-# 26. Order Details
-
-Modal / side panel:
-
-```text
-ORDER #10482
-
-STATUS
-● ON THE WAY
-
-PASSENGER
-David Cohen
-050-XXX-XXXX
-
-PICKUP
-Herzl 12, Tel Aviv
-
-DESTINATION
-Rothschild 45
-
-DRIVER
-Daniel Levi
-
-PAYMENT
-₪82
-
-TIMELINE
-✓ Order created
-✓ Driver assigned
-✓ Driver accepted
-● Driver on the way
-○ Completed
-```
-
----
-
-# 27. Timeline
-
-ה־Timeline צריך להיות אחד האלמנטים המרכזיים.
-
-```text
-● Order created
-│
-● Broadcasted
-│
-● Driver assigned
-│
-● Driver accepted
-│
-◉ Driver on the way
-│
-○ Completed
-```
-
----
-
-# 28. Driver App
-
-הנהג לא צריך לקבל Admin UI מוקטן.
-
-זה מוצר אחר.
-
-### Home
-
-```text
-TAXIPRO
-● ONLINE
-
-┌─────────────────────────┐
-│ NEW RIDE                │
-│                         │
-│ Pickup                 │
-│ Herzl 12                │
-│                         │
-│ Destination             │
-│ Rothschild 45           │
-│                         │
-│ Estimated               │
-│ ₪82                     │
-│                         │
-│ [ ACCEPT RIDE ]         │
-└─────────────────────────┘
-```
-
----
-
-# 29. Driver Navigation
-
-Mobile:
-
-```text
-Rides
-Map
-Earnings
-Profile
-```
-
-לא יותר מ־4–5 items.
-
----
-
-# 30. Driver UX Rules
-
-כל פעולה קריטית צריכה להיות:
-
-**One tap**
-
-לדוגמה:
-
-```text
-Accept
-Arrived
-Start Ride
-Complete
-```
-
-לא:
-
-```text
-Menu
-→ Actions
-→ Confirm
-→ Continue
-→ Accept
-```
-
-אלא אם מדובר בפעולה מסוכנת.
-
----
-
-# 31. Passenger Design
-
-Passenger = Light.
-
-### Home
-
-```text
-Good evening
-
-Where are you going?
-
-┌───────────────────────┐
-│ 📍 Pickup             │
-│ Current location      │
-└───────────────────────┘
-
-┌───────────────────────┐
-│ ◎ Destination         │
-│ Enter destination     │
-└───────────────────────┘
-
-Estimated fare
-
-₪82
-
-[ REQUEST RIDE ]
-```
-
----
-
-# 32. Passenger Tracking
-
-```text
-Driver on the way
-
-Daniel is coming to you
-
-        🚕
-
-ETA
-
-07 min
-
-Pickup
-Herzl 12
-
-[ Contact Driver ]
-```
-
-ה־Passenger לא צריך לראות מידע תפעולי.
-
----
-
-# 33. Mobile Bottom Navigation
-
-```text
-┌──────────────────────────────────┐
-│                                  │
-│             CONTENT              │
-│                                  │
-├──────────────────────────────────┤
-│  🏠       🚕       💰       👤   │
-│ Home     Rides   Earnings   Me   │
-└──────────────────────────────────┘
-```
-
----
-
-# 34. Modal System
-
-### Small
-
-Confirmation.
-
-### Medium
-
-Forms.
-
-### Large
-
-Order details.
-
-### Fullscreen
-
-Maps / complex operations.
-
-Modal תמיד:
-
-```text
-Overlay
-↓
-Surface
-↓
-Title
-↓
-Content
-↓
-Actions
-```
-
----
-
-# 35. Toasts
-
-Success:
-
-```text
-✓ Ride assigned successfully
-```
-
-Error:
-
-```text
-! Unable to assign driver
-```
-
-Warning:
-
-```text
-! Driver is currently offline
-```
-
-מיקום:
-
-**Bottom-right Desktop**
-
-**Bottom-center Mobile**
-
----
-
-# 36. Notifications
-
-Priority hierarchy:
-
-```text
-Critical
-↓
-Warning
-↓
-Information
-↓
-Success
-```
-
-Critical notifications יכולות להיות persistent.
-
-Success נעלמות אוטומטית.
-
----
-
-# 37. Skeleton Loading
-
-לעולם לא:
-
-```text
-Loading...
-```
-
-במקום:
-
-```text
-████████████
-██████
-██████████████
-```
-
-Skeleton צריך להיות subtle.
-
----
-
-# 38. Empty States
-
-```text
-No active rides
-
-There are currently no rides
-requiring attention.
-
-[ View Orders ]
-```
-
-לא להשאיר שטח ריק ללא הסבר.
-
----
-
-# 39. Error States
-
-```text
-Something went wrong
-
-We couldn't load the rides.
-
-[ Try Again ]
-```
-
-Admin יכול לקבל:
-
-```text
-Error ID: ORD-10482
-```
-
----
-
-# 40. Search
-
-Search global:
-
-```text
-⌘ K
-```
-
-חיפוש:
-
-```text
-Orders
-Drivers
-Customers
-Phone
-Order ID
-```
-
-תוצאות grouped:
-
-```text
-Orders
-#10482
-
-Drivers
-Daniel Levi
-
-Customers
-David Cohen
-```
-
----
-
-# 41. Tables
-
-Rules:
-
-* Header muted
-* Row height 56–64px
-* Hover subtle
-* Status visible
-* Primary identifier bold
-* Actions right
-* Pagination bottom
-
-לא להשתמש ב־vertical borders בין כל column.
-
----
-
-# 42. Forms
-
-כל Form צריך להיות בנוי:
-
-```text
-Label
-Helper text
-Input
-Error
-```
-
-לדוגמה:
-
-```text
-Phone number
-
-Enter customer's mobile number
-
-┌─────────────────────────┐
-│ 050-1234567             │
-└─────────────────────────┘
-```
-
----
-
-# 43. Validation
-
-שגיאה צריכה להופיע **מתחת לשדה**, לא רק Toast.
-
-```text
-Phone number
-
-┌──────────────────────┐
-│ 050-123              │
-└──────────────────────┘
-
-⚠ Enter a valid phone number
-```
-
----
-
-# 44. Icons
-
-ספרייה:
-
-**Lucide Icons**
-
-סגנון:
-
-* Outline
-* 1.8–2px stroke
-* Consistent size
-
-גדלים:
-
-```text
-16px — inline
-18px — buttons
-20px — navigation
-24px — cards
-28px+ — empty states
-```
-
----
-
-# 45. Icon Rules
-
-אייקון לא צריך להחליף טקסט כאשר הפעולה אינה ברורה.
-
-לא:
-
-```text
-[ 🗑 ]
-```
-
-בפעולה קריטית.
-
-כן:
-
-```text
-[ 🗑 Delete ]
-```
-
----
-
-# 46. Animation System
-
-Animation = feedback, לא decoration.
-
-```css
---duration-fast: 120ms;
---duration-normal: 200ms;
---duration-slow: 300ms;
-```
-
-Easing:
-
-```text
-ease-out
-```
-
-אנימציות:
-
-* Modal
-* Dropdown
-* Toast
-* Status transition
-* Sidebar
-* New ride
-* Loading
-
-לא לעשות:
-
-* spinning cards
-* floating UI
-* excessive parallax
-* gradients moving everywhere
-
----
-
-# 47. Accessibility
-
-יעד:
-
-**WCAG AA**
-
-חובה:
-
-* Keyboard navigation
-* Focus states
-* aria-labels
-* visible focus
-* contrast
-* color + icon + text for statuses
-* touch targets ≥ 44px
-
----
-
-# 48. RTL
-
-מכיוון שהמערכת מיועדת גם לישראל:
-
-```text
-dir="rtl"
-```
-
-אבל חשוב:
-
-**Map / phone / numbers / IDs / technical data צריכים להישאר LTR כשצריך.**
-
-לדוגמה:
-
-```text
-Order #10482
-050-1234567
-```
-
-לא להפוך אותם.
-
----
-
-# 49. Data Formatting
-
-### Currency
-
-```text
-₪82
-```
-
-ולא:
-
-```text
-82 NIS
-```
-
-### Time
-
-```text
-14:35
-```
-
-### Relative
-
-```text
-2 min ago
-```
-
-### Date
-
-```text
-05 Oct 2026
-```
-
----
-
-# 50. Responsive Breakpoints
-
-```css
---breakpoint-sm: 640px;
---breakpoint-md: 768px;
---breakpoint-lg: 1024px;
---breakpoint-xl: 1280px;
---breakpoint-2xl: 1536px;
-```
-
-### Mobile
-
-< 768
-
-### Tablet
-
-768–1023
-
-### Desktop
-
-1024+
-
-### Large Operations
-
-1280+
-
----
-
-# 51. Desktop Grid
-
-Admin:
-
-```text
-12-column grid
-```
-
-Gaps:
-
-```text
-16–24px
-```
-
-Dashboard:
-
-```text
-4 KPI cards
-```
-
-Large screens:
-
-```text
-Live operations = 8 columns
-Side panel = 4 columns
-```
-
----
-
-# 52. Design Tokens — Master CSS
-
-זה ה־Foundation שהייתי מכניס לפרויקט:
-
-```css
-:root {
-  --tp-midnight-950: #070D18;
-  --tp-midnight-900: #0B1220;
-  --tp-midnight-800: #111A2B;
-  --tp-midnight-700: #162238;
-  --tp-midnight-600: #1C2940;
-
-  --tp-gold-700: #80632F;
-  --tp-gold-600: #A9823D;
-  --tp-gold-500: #C9A45C;
-  --tp-gold-400: #D4B36F;
-  --tp-gold-300: #E1C78F;
-
-  --tp-success: #22C55E;
-  --tp-warning: #F59E0B;
-  --tp-danger: #EF4444;
-  --tp-info: #38BDF8;
-
-  --tp-text-primary: #F8FAFC;
-  --tp-text-secondary: #CBD5E1;
-  --tp-text-muted: #94A3B8;
-  --tp-text-disabled: #64748B;
-
-  --tp-space-1: 4px;
-  --tp-space-2: 8px;
-  --tp-space-3: 12px;
-  --tp-space-4: 16px;
-  --tp-space-5: 20px;
-  --tp-space-6: 24px;
-  --tp-space-8: 32px;
-  --tp-space-10: 40px;
-  --tp-space-12: 48px;
-  --tp-space-16: 64px;
-
-  --tp-radius-sm: 6px;
-  --tp-radius-md: 8px;
-  --tp-radius-lg: 12px;
-  --tp-radius-xl: 16px;
-  --tp-radius-full: 9999px;
-
-  --tp-duration-fast: 120ms;
-  --tp-duration-normal: 200ms;
-  --tp-duration-slow: 300ms;
-}
-```
-
----
-
-# 53. Component Architecture
-
-מבחינת React, הייתי מגדיר את ה־UI בצורה הזאת (אך להתאים לקיים):
-
-```text
-src/
-└── components/
-    └── ui/
-        ├── Button
-        ├── Input
-        ├── Select
-        ├── Checkbox
-        ├── Badge
-        ├── Card
-        ├── Avatar
-        ├── Modal
-        ├── Drawer
-        ├── Toast
-        ├── Tooltip
-        ├── Dropdown
-        ├── Tabs
-        ├── Table
-        ├── Pagination
-        ├── Skeleton
-        ├── EmptyState
-        ├── ErrorState
-        ├── StatCard
-        ├── StatusBadge
-        ├── Timeline
-        └── CommandSearch
-```
-
-ואז:
-
-```text
-components/
-├── layout/
-├── orders/
-├── drivers/
-├── passengers/
-├── maps/
-├── notifications/
-└── dashboard/
-```
-
----
-
-# 54. Design Principle חשוב במיוחד לקוד הקיים
-
-**ה־Design System לא משנה את ה־business logic.**
-
-הוא משנה:
-
-```text
-UI
-UX
-Layout
-Typography
-Colors
-Spacing
-Components
-Interactions
-Responsive behavior
-```
-
-אבל לא משנה:
-
-```text
-GAS API
-Firebase paths
-Authentication
-Order lifecycle
-Pricing
-WhatsApp bridge
-Telegram
-Database structure
-```
-
-זה חשוב במיוחד אצלך משום שה־GAS הוא שכבת ה־operational core שמטפלת בהזמנות, auth, pricing, notifications ו־Firebase synchronization. 
-
----
-
-# 55. חוק הזהב של TAXIPRO
-
-
-> **כל מסך צריך להציג קודם את מה שהמשתמש צריך לדעת, אחר כך את מה שהוא צריך לעשות, ורק בסוף את המידע הנוסף.**
-
-### Admin
-
-**What is happening?**
-
-### Driver
-
-**What do I need to do?**
-
-### Passenger
-
-**Where is my ride?**
-
-## היעד הוויזואלי הסופי
-
-```text
-                 TAXIPRO
-        PREMIUM DISPATCH PLATFORM
-
-
-     DARK          GOLD          CLEAN
-     MODERN        TRUST          FAST
-     REALTIME      CONTROL        SIMPLE
-```
+1. לזהות את מעטפת התפקיד ואת העמוד/רכיב שאחראים למסך.
+2. לבדוק את הסגנונות המשותפים ואת הדריסות המאוחרות של התפקיד והעמוד.
+3. לשמר את הזרימה וההתנהגות הקיימות.
+4. לעדכן מסמך זה רק כאשר העיצוב הממומש משתנה.

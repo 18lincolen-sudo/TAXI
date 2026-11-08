@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { acceptRideByPhone, sendToBackend } from '../services/driverApi';
 import { completeWhatsAppLogin, startWhatsAppLogin, waitForWhatsAppLogin, WhatsAppLoginSession } from '../services/whatsappLogin';
@@ -54,6 +54,7 @@ export const AcceptRide: React.FC = () => {
     const [errorMessage, setErrorMessage] = useState('');
     const [takenDetails, setTakenDetails] = useState({ by: '' });
     const [confirmedPhone, setConfirmedPhone] = useState('');
+    const acceptanceRequestInProgress = useRef(false);
 
     useEffect(() => {
         if (!orderId) {
@@ -136,6 +137,8 @@ export const AcceptRide: React.FC = () => {
     };
 
     const submitAcceptedRide = async (driverSessionToken: string) => {
+        if (acceptanceRequestInProgress.current) return;
+        acceptanceRequestInProgress.current = true;
         setStatus('submitting');
         try {
             let res;
@@ -153,7 +156,9 @@ export const AcceptRide: React.FC = () => {
                 if (res.ok) localStorage.setItem('driver_phone', normalizedPhone);
             }
             handleResponse(res);
+            if (!res.ok) acceptanceRequestInProgress.current = false;
         } catch (error) {
+            acceptanceRequestInProgress.current = false;
             console.error('[AcceptRide] Error:', error);
             setStatus('error');
             setErrorMessage(`שגיאת תקשורת עם השרת: ${error instanceof Error ? error.message : String(error)}`);

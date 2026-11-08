@@ -100,11 +100,11 @@ export const AdminDashboard: React.FC = () => {
     return () => window.clearTimeout(idle);
   }, []);
 
-  // Request browser notification permission on mount
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission().catch(() => {});
-    }
+    if (typeof window === 'undefined' || !('Notification' in window) || window.Notification.permission !== 'default') return;
+    void window.Notification.requestPermission().catch(error => {
+      console.warn('[AdminDashboard] Could not request notification permission:', error);
+    });
   }, []);
 
   useEffect(() => {
@@ -605,24 +605,6 @@ export const AdminDashboard: React.FC = () => {
           const existing = indexedOrders.get(clean);
           // Deep compare or just check basic fields
           if (!existing || existing.status !== order.status || existing.updatedAt !== order.updatedAt || existing.paymentCompleted !== order.paymentCompleted) {
-
-            // [REAL-TIME TOAST NOTIFICATION FOR PAYMENTS]
-            if (existing && existing.status !== 'waiting_approval' && order.status === 'waiting_approval') {
-              const driverName = (order as any).driverName || 'נהג';
-              const amount = (order as any).price || 'סכום לא ידוע';
-
-              setToast({
-                message: `${driverName} דיווח על העברת תשלום בסך ₪${amount}`,
-                type: 'success'
-              });
-
-              if (window.Notification && window.Notification.permission === "granted") {
-                new Notification("תשלום ממתין לאישור", {
-                  body: `${driverName} דיווח על העברת תשלום בסך ₪${amount}`,
-                  icon: '/vite.svg'
-                });
-              }
-            }
 
             indexedOrders.set(clean, { ...(existing || {}), ...order });
             changed = true;
