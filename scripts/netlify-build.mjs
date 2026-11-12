@@ -1,4 +1,3 @@
-import { copyFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { build } from 'vite';
 import { resolveNetlifyTarget } from './netlify-target.mjs';
@@ -19,19 +18,5 @@ if (target === 'passenger') {
   console.info(`[Netlify] Pre-rendered ${result.pages} passenger content pages and generated sitemap.xml`);
 }
 
-if (target === 'admin') {
-  const driverOutput = resolve('dist', 'driver-app');
-  process.env.TAXI_DISABLE_PWA = 'true';
-  await build({
-    mode: 'driver',
-    base: '/driver-app/',
-    build: { outDir: driverOutput, emptyOutDir: true }
-  });
-  mkdirSync(resolve('dist'), { recursive: true });
-  copyFileSync(resolve(driverOutput, 'index.html'), resolve('dist', 'driver.html'));
-  delete process.env.TAXI_DISABLE_PWA;
-  console.info('[Netlify] Added the driver portal at /driver.html');
-}
-
 verifyNetlifyOutput(resolve('dist'), target);
-console.info(`[Netlify] Verified manual upload directory: dist${target === 'admin' ? ' (including driver.html and driver-app/)' : ''}`);
+console.info('[Netlify] Verified manual upload directory: dist');

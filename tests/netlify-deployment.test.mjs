@@ -22,12 +22,11 @@ test('unknown and conflicting Netlify site targets fail instead of guessing', ()
   assert.throws(() => resolveNetlifyTarget({ siteName: 'taxi-pro-il', configuredTarget: 'other' }), /Invalid NETLIFY_APP_TARGET/);
 });
 
-test('Netlify output validation requires app assets, SPA rules, and admin driver portal files', async () => {
+test('Netlify output validation requires app assets and SPA rules, with separate driver and admin outputs', async () => {
   const output = await mkdtemp(path.join(os.tmpdir(), 'taxipro-netlify-'));
   try {
     await mkdir(path.join(output, 'assets'));
     await mkdir(path.join(output, 'branding'));
-    await mkdir(path.join(output, 'driver-app', 'assets'), { recursive: true });
     await mkdir(path.join(output, 'about'));
     await mkdir(path.join(output, 'services'));
     await mkdir(path.join(output, 'compare'));
@@ -89,15 +88,12 @@ test('Netlify output validation requires app assets, SPA rules, and admin driver
       await writeFile(path.join(output, route, 'index.html'), staticPage);
     }
     await writeFile(path.join(output, 'assets', 'app.js'), 'app');
-    await writeFile(path.join(output, 'driver-app', 'assets', 'driver-build.js'), 'driver');
-    await writeFile(path.join(output, 'driver.html'), '<script src="/driver-app/assets/driver-build.js"></script>');
-
     assert.equal(verifyNetlifyOutput(output, 'passenger').target, 'passenger');
     await writeFile(path.join(output, 'index.html'), '<script type="module" src="/assets/admin-build.js"></script><div id="root"></div>');
     assert.equal(verifyNetlifyOutput(output, 'admin').target, 'admin');
 
-    await rm(path.join(output, 'driver.html'));
-    assert.throws(() => verifyNetlifyOutput(output, 'admin'), /Missing admin driver portal entrypoint/);
+    await writeFile(path.join(output, 'driver.html'), '<script src="/assets/driver-build.js"></script>');
+    assert.throws(() => verifyNetlifyOutput(output, 'admin'), /must not contain the separate driver app/);
   } finally {
     await rm(output, { recursive: true, force: true });
   }

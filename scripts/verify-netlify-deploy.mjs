@@ -74,15 +74,4 @@ const probe = await fetchOk(`${baseUrl}/__taxipro_deploy_check__`, 'SPA fallback
 const probeHtml = await probe.text();
 if (!/<div[^>]+id=["']root["']/.test(probeHtml)) throw new Error('SPA fallback did not return the application entrypoint.');
 
-if (target === 'admin') {
-  const driverResponse = await fetchOk(`${baseUrl}/driver.html`, 'Admin driver portal');
-  const driverHtml = await driverResponse.text();
-  const driverAssets = [...driverHtml.matchAll(/(?:src|href)=["']([^"']*driver-app\/assets\/[^"']+)["']/g)]
-    .map(match => match[1]);
-  if (!driverAssets.length) throw new Error('Admin driver portal does not reference driver-app assets.');
-  for (const assetPath of new Set(driverAssets)) {
-    await fetchOk(new URL(assetPath, `${baseUrl}/`).toString(), 'Admin driver portal asset');
-  }
-}
-
 console.info(`Netlify deployment verified: ${target} at ${baseUrl}`);

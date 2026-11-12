@@ -73,7 +73,6 @@ export const CustomerOrder: React.FC = () => {
     const navigate = useNavigate();
     const { t, direction } = usePassengerI18n();
     const customerOrderSchema = createCustomerOrderSchema(t);
-    const debounceTimer = useRef<number | null>(null);
     const shouldReduceMotion = useReducedMotion();
 
     const [isLoading, setIsLoading] = useState(false);
@@ -184,32 +183,22 @@ export const CustomerOrder: React.FC = () => {
     }, [orderId, status]);
 
     const watchedFields = watch();
-    const abortControllerRef = useRef<AbortController | null>(null);
-    const handleManualComputeRef = useRef<((isAuto?: boolean) => Promise<void>) | null>(null);
+    const priceRequestVersionRef = useRef(0);
+    const priceRequestInFlightRef = useRef(false);
     const voiceConfirmationPendingRef = useRef(false);
 
+    // A route/time edit invalidates the displayed quote, but never makes a
+    // pricing request. The passenger explicitly requests a fresh quote below.
     useEffect(() => {
-        const { pickupAddress, destinationAddress, pickupExactAddress, destinationExactAddress, pickupLat, pickupLng, destLat, destLng } = watchedFields;
-
-        const hasRoute =
-            pickupAddress &&
-            destinationAddress &&
-            (
-                (pickupLat && pickupLng && destLat && destLng) ||
-                (pickupExactAddress && destinationExactAddress)
-            );
-
-        if (!hasRoute) {
-            return;
-        }
-
-        if (debounceTimer.current) window.clearTimeout(debounceTimer.current);
-
-        debounceTimer.current = window.setTimeout(() => {
-            if (handleManualComputeRef.current) {
-                handleManualComputeRef.current(true);
-            }
-        }, 1500);
+        priceRequestVersionRef.current += 1;
+        priceRequestInFlightRef.current = false;
+        setPrice(0);
+        setDistanceText('');
+        setDurationText('');
+        setPriceError('');
+        setErrorMessage('');
+        setTipAmount(0);
+        setIsCalculating(false);
     }, [
         watchedFields.pickupAddress,
         watchedFields.destinationAddress,
@@ -218,33 +207,25 @@ export const CustomerOrder: React.FC = () => {
         watchedFields.pickupLat,
         watchedFields.pickupLng,
         watchedFields.destLat,
-        watchedFields.destLng
+        watchedFields.destLng,
+        watchedFields.pickupDate,
+        watchedFields.pickupTime
     ]);
 
-    // [FIX] Prevent duplicate price calculation calls
-    const _isCalculatingMounting = React.useRef<boolean>(false);
-
-    const handleManualCompute = useCallback(async (isAuto = false) => {
-        if (_isCalculatingMounting.current) return;
-        _isCalculatingMounting.current = true;
-
-        // Cancel any in-flight price calculation
-        if (abortControllerRef.current) {
-            abortControllerRef.current.abort();
-        }
-        abortControllerRef.current = new AbortController();
+    const handleManualCompute = useCallback(async () => {
+        if (priceRequestInFlightRef.current) return;
+        const requestVersion = ++priceRequestVersionRef.current;
 
         const currentValues = getValues();
         const { pickupAddress, destinationAddress, pickupExactAddress, destinationExactAddress, pickupDate, pickupTime, pickupLat, pickupLng, destLat, destLng } = currentValues;
 
         if (!pickupAddress || !destinationAddress) {
-            _isCalculatingMounting.current = false;
-            if (!isAuto) setErrorMessage(t('נא להזין עיר מוצא ועיר יעד לפני חישוב המחיר.'));
+            setErrorMessage(t('נא להזין עיר מוצא ועיר יעד לפני חישוב המחיר.'));
             return;
         }
 
+        priceRequestInFlightRef.current = true;
         setErrorMessage('');
-        if (!isAuto) setIsLoading(true);
         setIsCalculating(true);
 
         try {
@@ -260,6 +241,7 @@ export const CustomerOrder: React.FC = () => {
                 destLat,
                 destLng
             });
+            if (requestVersion !== priceRequestVersionRef.current) return;
             if (res.ok && res.data) {
                 setPrice(res.data.price || 0);
                 setDistanceText(res.data.distanceKm ? `${res.data.distanceKm} ק״מ` : '');
@@ -267,19 +249,17 @@ export const CustomerOrder: React.FC = () => {
                 setPriceError(res.data.fallbackWarning || '');
             } else {
                 setPriceError('');
-                if (!isAuto) setErrorMessage(res.error || t('שגיאה בחישוב מחיר'));
+                setErrorMessage(res.error || t('שגיאה בחישוב מחיר'));
             }
         } catch (e) {
-            if (!isAuto) setErrorMessage(t('שגיאת תקשורת בחישוב מחיר'));
+            if (requestVersion === priceRequestVersionRef.current) setErrorMessage(t('שגיאת תקשורת בחישוב מחיר'));
         } finally {
-            if (!isAuto) setIsLoading(false);
-            setIsCalculating(false);
-            _isCalculatingMounting.current = false;
+            if (requestVersion === priceRequestVersionRef.current) {
+                priceRequestInFlightRef.current = false;
+                setIsCalculating(false);
+            }
         }
-    }, []); // getValues is stable, no deps needed
-
-    // Keep the ref in sync so the debounce timer always calls the latest function
-    handleManualComputeRef.current = handleManualCompute;
+    }, [getValues, isCalculating, t]);
 
     const onSubmit = async (data: CustomerOrderForm) => {
         if (isSubmitting) return; // Idempotency guard
@@ -707,13 +687,13 @@ export const CustomerOrder: React.FC = () => {
                                             />
                                         </div>
                                         {/* Show error when price calculation had an issue or still 0 after attempt */}
-                                        {errorMessage && status === 'error' && price <= 0 && (
+                                        {errorMessage && price <= 0 && (
                                             <div className="bg-red-50 text-red-600 p-4 rounded-2xl text-sm text-center border border-red-100 font-bold flex items-center justify-center gap-2 mb-3">
                                                 <XCircle size={16} /> {errorMessage}
                                             </div>
                                         )}
                                         {price <= 0 && !isLoading && !isCalculating && (
-                                            <p className="text-amber-700 text-xs font-bold text-center mb-4">{t('המחיר לא חושב אוטומטית — לחצו על „צפייה במחיר סופי” לחישוב ידני')}</p>
+                                            <p className="text-amber-700 text-xs font-bold text-center mb-4">{t('לחצו על הכפתור כדי לחשב את מחיר הנסיעה')}</p>
                                         )}
                                         {price > 0 ? (
                                             <motion.div
@@ -747,18 +727,18 @@ export const CustomerOrder: React.FC = () => {
                                                     <span className="rounded-lg bg-slate-100 px-3 py-2">{distanceText || '--'}</span>
                                                     <span className="rounded-lg bg-slate-100 px-3 py-2">{durationText || '--'}</span>
                                                 </div>
-                                                <button type="button" onClick={() => handleManualCompute(false)} className="text-sm text-blue-700 font-semibold hover:underline mt-5 flex items-center justify-center gap-2">
-                                                    <Search size={14} /> {t('עדכון המחיר (לאחר שינוי היעד)')}
+                                                <button type="button" onClick={handleManualCompute} disabled={isCalculating} className="text-sm text-blue-700 font-semibold hover:underline mt-5 flex items-center justify-center gap-2 disabled:opacity-60">
+                                                    {isCalculating ? <Loader2 className="animate-spin" size={14} /> : <Search size={14} />} {t('חשב מחיר מחדש')}
                                                 </button>
                                             </motion.div>
                                         ) : (
                                             <button
                                                 type="button"
-                                                onClick={() => handleManualCompute(false)}
-                                                disabled={isLoading}
+                                                onClick={handleManualCompute}
+                                                disabled={isLoading || isCalculating}
                                                 className="btn-premium-accent w-full text-xl shadow-[0_20px_40px_-5px_rgba(245,158,11,0.4)]"
                                             >
-                                                {isLoading || isCalculating ? <><Loader2 className="animate-spin" size={28} /> {t('מחשב נתונים...')}</> : <><DollarSign size={28} /> {t('צפה במחיר סופי')}</>}
+                                                {isLoading || isCalculating ? <><Loader2 className="animate-spin" size={28} /> {t('מחשב מחיר...')}</> : <><DollarSign size={28} /> {t('חשב מחיר אוטומטית')}</>}
                                             </button>
                                         )}
                                     </motion.div>

@@ -114,12 +114,10 @@ export function verifyNetlifyOutput(outputDirectory, target) {
   }
 
   if (target === 'admin') {
-    const driverHtml = resolve(output, 'driver.html');
-    const driverAssets = resolve(output, 'driver-app', 'assets');
-    if (!existsSync(driverHtml)) throw new Error(`Missing admin driver portal entrypoint: ${driverHtml}`);
-    if (!hasFiles(driverAssets)) throw new Error(`Missing admin driver portal assets: ${driverAssets}`);
-    if (!/src=["']\/driver-app\/assets\/driver-[^"']+\.js["']/.test(readFileSync(driverHtml, 'utf8'))) {
-      throw new Error('The admin driver portal entrypoint does not reference its published driver app bundle.');
+    const embeddedDriverHtml = resolve(output, 'driver.html');
+    const embeddedDriverAssets = resolve(output, 'driver-app');
+    if (existsSync(embeddedDriverHtml) || existsSync(embeddedDriverAssets)) {
+      throw new Error('Admin output must not contain the separate driver app; deploy dist/driver to the driver site.');
     }
   }
 
