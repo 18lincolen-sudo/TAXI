@@ -21,6 +21,11 @@
                 }
             }
         },
+        "available_rides": {
+            ".read": "auth != null && auth.token.driver_id != null",
+            ".write": "auth != null && auth.token.admin === true",
+            ".indexOn": ["updated_at"]
+        },
         "drivers": {
             ".read": "auth != null && auth.token.admin === true",
             ".write": "auth != null && auth.token.admin === true",

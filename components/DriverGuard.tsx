@@ -42,8 +42,8 @@ export const DriverGuard: React.FC<DriverGuardProps> = ({ children, requireStron
     if (requireStrongAuth && !isAuthenticated) return null;
     if (requireIdentity && !isAuthenticated && !isIdentified) return null;
 
-    // MISSING-004 FIX: Show pending-approval page so new drivers aren't dropped into a blank screen
-    if (isAuthenticated && driver && (driver.status === 'pending_approval' || driver.status === 'pending' || driver.status === 'blocked')) {
+    // Registration activates drivers immediately; retain the explicit blocked-account gate.
+    if (isAuthenticated && driver && driver.status === 'blocked') {
         const handleLogout = () => {
             localStorage.removeItem('taxi_driver_token');
             localStorage.removeItem('taxi_driver_id');

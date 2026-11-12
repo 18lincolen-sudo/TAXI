@@ -181,7 +181,7 @@ export const CompleteRide: React.FC = () => {
             case 'paid':
                 return 'הגעתי לאיסוף';
             case 'arrived':
-                return 'התחלתי נסיעה';
+                return 'התחל נסיעה';
             case 'in_progress':
                 return 'סיימתי נסיעה';
             default:
@@ -871,7 +871,7 @@ export const CompleteRide: React.FC = () => {
                          </div>
 
                          {/* Action Bar */}
-                         <div className="driver-ride-actions mt-6 grid grid-cols-2 gap-3">
+                         <div className="driver-ride-actions mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
                              {/* Primary Action Button */}
                              <button
                                  onClick={getPrimaryActionHandler()}

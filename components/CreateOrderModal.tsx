@@ -228,11 +228,11 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
     };
     return (
         <div className="fixed inset-0 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center z-[100] p-2 sm:p-4 animate-in fade-in" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-            <div ref={focusTrapRef} className="bg-white text-slate-900 rounded-t-3xl sm:rounded-[2rem] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[94dvh] sm:max-h-[95vh]">
+            <div ref={focusTrapRef} className="admin-create-order-modal bg-white text-slate-900 rounded-t-3xl sm:rounded-[2rem] w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[94dvh] sm:max-h-[95vh]">
                 <header className="p-8 bg-gradient-to-l from-primary-800 via-primary-700 to-slate-900 text-white border-b border-primary-900/30 flex justify-between items-center relative overflow-hidden">
                     <div className="relative z-10">
                         <h2 id="modal-title" className="text-3xl font-black text-white tracking-tight">הזמנה חדשה</h2>
-                        <p className="text-primary-100 font-bold text-xs uppercase tracking-[0.2em] mt-1">Smart Dispatch Hub</p>
+                        <p className="text-primary-100 font-bold text-sm mt-1">פתיחת הזמנה ושידור לנהגים</p>
                     </div>
                     <button onClick={onClose} className="bg-white/10 hover:bg-white/20 p-3 rounded-2xl text-primary-100 hover:text-white transition-all relative z-10" aria-label="סגור">
                         <X size={24} />
@@ -241,7 +241,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                     <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 blur-[100px] -z-0"></div>
                 </header>
 
-                <form onSubmit={handleSubmit(onSubmit)} className="p-8 overflow-y-auto space-y-10 bg-white">
+                <form onSubmit={handleSubmit(onSubmit)} className="admin-create-order-form p-8 overflow-y-auto space-y-10 bg-white">
                     {/* Customer Info Section */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                         <div className="space-y-3">

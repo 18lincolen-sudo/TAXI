@@ -103,7 +103,7 @@ export const DriverRegistration: React.FC = () => {
     const normalized = normalizePhone(data.phone);
 
     try {
-      const action = data.orderId ? 'registerDriverAndAssignOrder' : 'registerDriverSelf';
+      const action = data.orderId ? 'registerDriverAndAssignOrder' : 'registerDriver';
       if (!registrationRequestId.current) {
         const random = typeof crypto !== 'undefined' && crypto.randomUUID
           ? crypto.randomUUID()
@@ -212,7 +212,7 @@ export const DriverRegistration: React.FC = () => {
           description={
             <p>{orderId
               ? 'פרטי הנהג סונכרנו עם ההזמנה. אפשר להמשיך עכשיו למסך התשלום ולקבל את פרטי הנסיעה.'
-              : 'הפרטים הועברו לאישור מנהל. נעדכן אותך לאחר בדיקת הבקשה.'}</p>
+              : 'ההרשמה הושלמה. אפשר להמשיך ולקבל נסיעות.'}</p>
           }
         >
           {orderId ? (

@@ -75,7 +75,11 @@ export const listenToActiveOrders = (callback: (orders: Order[]) => void) => {
 };
 
 /** Role-scoped order projection. Drivers never need to list the global queue. */
-export const listenToDriverOrders = (driverId: string, callback: (orders: Order[]) => void) => {
+export const listenToDriverOrders = (
+    driverId: string,
+    callback: (orders: Order[]) => void,
+    onError?: (error: Error) => void
+) => {
     if (!driverId || noDb()) return () => { };
     const cleanId = String(driverId).trim().toUpperCase().replace(/^TAXI-/, '');
     const ordersRef = query(ref(db, `driver_views/${cleanId}/orders`), orderByChild('updated_at'), limitToLast(100));
@@ -83,8 +87,24 @@ export const listenToDriverOrders = (driverId: string, callback: (orders: Order[
         const val = snapshot.val() || {};
         callback(Object.values(val).map(o => toCamelCase(o)).filter((o: any) => o && o.orderId) as Order[]);
     };
-    onValue(ordersRef, listener);
+    onValue(ordersRef, listener, error => onError?.(error));
     return () => off(ordersRef, 'value', listener);
+};
+
+/** Live, minimal offer list for authenticated drivers. Writes remain GAS-owned. */
+export const listenToAvailableRides = (
+    callback: (orders: Order[]) => void,
+    onError?: (error: Error) => void
+) => {
+    if (noDb()) return () => { };
+    const offersRef = query(ref(db, 'available_rides'), orderByChild('updated_at'), limitToLast(100));
+    const listener = (snapshot: DataSnapshot) => {
+        const val = snapshot.val() || {};
+        callback(Object.values(val).map(o => toCamelCase(o)).filter((o: any) => o && o.orderId) as Order[]);
+    };
+    const errorListener = (error: Error) => onError?.(error);
+    onValue(offersRef, listener, errorListener);
+    return () => off(offersRef, 'value', listener);
 };
 
 /** Role-scoped passenger history projection. */

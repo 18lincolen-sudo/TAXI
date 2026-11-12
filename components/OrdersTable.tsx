@@ -230,9 +230,9 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
                     {orders.length > 0 && <button type="button" onClick={clearFilters} className="admin-button-secondary mt-3 min-h-11 px-4">נקה חיפוש ומסננים</button>}
                 </div>
             )}
-            <div className="hidden lg:block overflow-hidden">
+            <div className="hidden xl:block overflow-hidden">
                 <div className="overflow-x-auto">
-                    <table className="w-full min-w-[980px] text-sm border-collapse">
+                    <table className="admin-orders-table w-full min-w-[1080px] text-sm border-collapse">
                         <thead>
                             <tr className="bg-transparent border-b border-slate-100">
                                 <th className="px-6 py-6 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em]">מזהה</th>
@@ -323,7 +323,7 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
                 </div>
             </div>
 
-            <div className="lg:hidden space-y-3 px-3 pb-6">
+            <div className="xl:hidden space-y-3 px-3 pb-6">
                 {filteredOrders.map((order) => {
                     const completed = isPaymentCompleted(order);
                     const rawPayment = String(order.paymentCompleted || '').toLowerCase();

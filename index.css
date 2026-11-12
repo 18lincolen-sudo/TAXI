@@ -6029,3 +6029,415 @@ body.admin-theme-light {
     transition-duration: 0.01ms;
   }
 }
+
+/* Operational UI refresh: solid surfaces, readable type, and explicit actions. */
+.app-shell-admin .admin-content {
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.app-shell-admin .toast-notification {
+  top: 5rem;
+  bottom: auto;
+}
+
+.app-shell-admin .admin-content :is(h1, h2, h3) {
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.app-shell-admin .admin-content [class~="text-[10px]"] {
+  font-size: 0.75rem !important;
+  letter-spacing: 0.015em !important;
+}
+
+.app-shell-admin .admin-content :is(.dashboard-panel, .table-container, .admin-card, .admin-section) {
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
+}
+
+.app-shell-admin .admin-content :is(button, a[role="button"], [role="tab"]) {
+  min-height: 44px;
+  letter-spacing: 0;
+}
+
+.app-shell-admin .admin-content :is(.admin-button-primary, .admin-button-secondary, .btn-primary, .btn-secondary, .btn-accent) {
+  min-height: 48px;
+  border-radius: 8px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  box-shadow: none;
+}
+
+.app-shell-admin .admin-content .admin-dashboard-tab {
+  min-height: 48px;
+  padding-inline: 14px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.app-shell-admin.admin-theme-light .admin-content .dashboard-panel,
+.app-shell-admin.admin-theme-light .admin-content .table-container,
+.app-shell-admin.admin-theme-light .admin-content .surface-card {
+  border-color: #d7dee8;
+  background: #fff;
+  color: #172033;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
+}
+
+.app-shell-admin.admin-theme-light .admin-content :is(input, select, textarea) {
+  min-height: 44px;
+  border: 1px solid #aab5c4;
+  border-radius: 8px;
+  background: #fff;
+  color: #172033;
+  font-size: 0.9375rem;
+}
+
+.app-shell-admin.admin-theme-light .admin-content :is(input, select, textarea)::placeholder {
+  color: #657287;
+  opacity: 1;
+}
+
+.admin-orders-table th,
+.admin-drivers-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 13px 14px;
+  background: #f1f4f8;
+  color: #38465a;
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.admin-orders-table td,
+.admin-drivers-table td {
+  padding: 14px;
+  color: #253247;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  vertical-align: middle;
+}
+
+.admin-orders-table tbody tr,
+.admin-drivers-table tbody tr {
+  border-bottom: 1px solid #e2e7ef;
+}
+
+.admin-orders-table tbody tr:hover,
+.admin-drivers-table tbody tr:hover {
+  background: #f7f9fc;
+}
+
+.admin-create-order-modal {
+  border: 1px solid #cbd5e1;
+  border-radius: 16px !important;
+  background: #fff !important;
+  color: #172033 !important;
+}
+
+.admin-create-order-modal > header {
+  min-height: 76px;
+  padding: 16px 22px !important;
+  background: #183b63 !important;
+  background-image: none !important;
+}
+
+.admin-create-order-modal > header h2 {
+  font-size: 1.5rem !important;
+  line-height: 1.25;
+}
+
+.admin-create-order-modal > header p {
+  color: #e2eaf4 !important;
+  font-size: 0.8125rem !important;
+  letter-spacing: 0.02em !important;
+}
+
+.admin-create-order-form {
+  gap: 1.25rem;
+  padding: clamp(16px, 3vw, 28px) !important;
+  background: #fff !important;
+  color: #172033 !important;
+}
+
+.admin-create-order-form label:not(:has(input[type="checkbox"])) {
+  color: #344256;
+  font-size: 0.875rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.4;
+}
+
+.admin-create-order-form :is(input:not([type="checkbox"]), select, textarea) {
+  min-height: 48px;
+  border: 1.5px solid #9aa9bb !important;
+  border-radius: 9px !important;
+  background: #fff !important;
+  color: #172033 !important;
+  font-size: 1rem !important;
+  font-weight: 550;
+  box-shadow: none !important;
+}
+
+.admin-create-order-form textarea {
+  min-height: 96px !important;
+}
+
+.admin-create-order-form :is(input, select, textarea):focus-visible {
+  border-color: #1769aa !important;
+  outline: 3px solid rgb(23 105 170 / 22%) !important;
+  outline-offset: 1px;
+}
+
+.admin-create-order-form label:has(input[type="checkbox"]) {
+  min-height: 52px;
+  padding: 9px 12px;
+  border: 1px solid #c4cfdd;
+  border-radius: 9px;
+  background: #f7f9fc;
+}
+
+.admin-create-order-form label:has(input[type="checkbox"]) > div {
+  border-color: #58677a;
+}
+
+.admin-create-order-form label:has(input[type="checkbox"]):focus-within {
+  outline: 3px solid rgb(23 105 170 / 22%);
+  outline-offset: 2px;
+}
+
+.app-shell-admin:has(.admin-create-order-modal) .toast-notification {
+  top: max(1rem, env(safe-area-inset-top));
+  bottom: auto;
+}
+
+.admin-create-order-form :is(.surface-card, .bg-slate-50) {
+  border-color: #d4dce7 !important;
+  background: #f7f9fc !important;
+  color: #243247 !important;
+}
+
+.app-shell-driver .driver-complete-shell {
+  font-size: 17px;
+  line-height: 1.65;
+}
+
+.app-shell-driver .driver-complete-shell [class~="text-[10px]"],
+.app-shell-driver .driver-complete-shell [class~="text-xs"] {
+  font-size: 0.875rem !important;
+}
+
+.app-shell-driver.driver-theme-light .driver-portal-shell {
+  background: #f2f5f9;
+  color: #142033;
+}
+
+.app-shell-driver.driver-theme-light .driver-portal-shell :is(.dashboard-panel, .surface-card, .bg-white, .bg-slate-50) {
+  border-color: #d3dce7;
+  background-color: #fff;
+  color: #172033;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
+}
+
+.app-shell-driver.driver-theme-light .driver-auth-shell,
+.app-shell-driver.driver-theme-light .driver-registration-shell,
+.app-shell-driver.driver-theme-light .driver-payment-shell,
+.app-shell-driver.driver-theme-light .driver-accept-shell {
+  background: #f2f5f9;
+  color: #172033;
+}
+
+.app-shell-driver .driver-auth-card,
+.app-shell-driver .driver-registration-card {
+  border-color: #d3dce7;
+  background: #fff;
+  color: #172033;
+}
+
+.app-shell-driver :is(.driver-auth-card, .driver-registration-card) :is(input, select, textarea) {
+  min-height: 48px;
+  border: 1.5px solid #9aa9bb;
+  background: #fff;
+  color: #172033;
+  font-size: 1rem;
+}
+
+.app-shell-driver :is(.driver-auth-card, .driver-registration-card) :is(label, input, select, textarea, button) {
+  line-height: 1.45;
+}
+
+.app-shell-driver.driver-theme-light .driver-payment-shell > div {
+  border-color: #d3dce7;
+  background: #fff;
+  background-image: none;
+  color: #172033;
+  box-shadow: 0 3px 12px rgb(15 23 42 / 8%);
+}
+
+.app-shell-driver.driver-theme-light .driver-payment-shell :is(h1, h2, p.text-white, .text-slate-400, .text-slate-500) {
+  color: #26364c;
+}
+
+.app-shell-driver.driver-theme-light .driver-payment-shell .driver-payment-order-id {
+  border-color: #b8c4d3;
+  background: #eef2f7;
+  color: #172033;
+}
+
+.app-shell-driver.driver-theme-light .driver-payment-shell label {
+  border-color: #b8c4d3 !important;
+  background: #fff !important;
+  color: #172033;
+}
+
+.app-shell-driver.driver-theme-light .driver-payment-shell label :is(.text-white, .text-slate-500, .text-slate-400) {
+  color: #344256 !important;
+}
+
+.app-shell-driver.driver-theme-light .driver-payment-shell :is(button, a[role="button"]) {
+  min-height: 48px;
+  font-size: 1rem;
+  font-weight: 750;
+}
+
+.app-shell-driver.driver-theme-light .driver-accept-shell .driver-accept-card {
+  border-color: #d3dce7;
+  background: #fff;
+  color: #172033;
+  box-shadow: 0 3px 12px rgb(15 23 42 / 8%);
+}
+
+.app-shell-driver.driver-theme-light .driver-complete-shell {
+  --driver-complete-bg: #f2f5f9;
+  --driver-complete-surface: #fff;
+  --driver-complete-surface-soft: #f8fafc;
+  --driver-complete-surface-raised: #e9eef5;
+  --driver-complete-text: #142033;
+  --driver-complete-text-secondary: #2f3e52;
+  --driver-complete-text-muted: #526176;
+  --driver-complete-border: #cbd5e1;
+  --driver-complete-focus: #155eaa;
+  background: var(--driver-complete-bg);
+}
+
+.app-shell-driver .driver-complete-card,
+.app-shell-driver .driver-complete-shell .driver-ride-actions {
+  border-radius: 14px;
+  box-shadow: 0 3px 12px rgb(15 23 42 / 8%);
+  backdrop-filter: none;
+}
+
+.app-shell-driver .driver-complete-shell .driver-action-cta {
+  min-height: 84px;
+  border-radius: 12px;
+  font-size: clamp(1.125rem, 2.2vw, 1.375rem);
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.app-shell-driver .driver-complete-shell .driver-ride-map {
+  height: clamp(132px, 25vw, 220px);
+}
+
+.app-shell-driver .driver-complete-shell .driver-action-cta.driver-action-arrived {
+  border: 2px solid #075985;
+  background: #075985;
+  color: #fff;
+}
+
+.app-shell-driver .driver-complete-shell .driver-action-cta.driver-action-started {
+  border: 2px solid #1d4ed8;
+  background: #1d4ed8;
+  color: #fff;
+}
+
+.app-shell-driver .driver-complete-shell .driver-action-cta.driver-action-completed {
+  border: 2px solid #166534;
+  background: #166534;
+  color: #fff;
+}
+
+.app-shell-driver .driver-complete-shell .driver-ride-actions > button:not(.driver-action-arrived):not(.driver-action-started):not(.driver-action-completed) {
+  min-height: 60px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.app-shell-driver .driver-state-page .driver-state-panel,
+.app-shell-driver .driver-portal-shell .dashboard-panel,
+.app-shell-driver .driver-portal-shell .surface-card,
+.app-shell-driver .driver-auth-card,
+.app-shell-driver .driver-registration-card {
+  border-radius: 14px;
+  box-shadow: 0 3px 12px rgb(15 23 42 / 8%);
+  backdrop-filter: none;
+}
+
+.app-shell-driver.driver-theme-light .driver-portal-shell :is(button, a[role="button"]) {
+  min-height: 46px;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.app-shell-driver.driver-theme-light .driver-portal-shell :is(input, select, textarea) {
+  min-height: 46px;
+  border: 1px solid #9aa9bb;
+  background-color: #fff;
+  color: #142033;
+  font-size: 1rem;
+}
+
+.app-shell-driver.driver-theme-light .driver-bottom-nav {
+  background: #fff;
+  border-color: #cbd5e1;
+  box-shadow: 0 -3px 12px rgb(15 23 42 / 8%);
+  backdrop-filter: none;
+}
+
+.app-shell-admin .admin-top-header,
+.app-shell-admin .admin-mobile-header,
+.app-shell-driver .driver-topbar {
+  backdrop-filter: none;
+}
+
+.app-shell-driver.driver-theme-light .driver-complete-shell .driver-ride-actions {
+  border-color: #cbd5e1;
+  background: #fff;
+}
+
+@media (max-width: 639px) {
+  .app-shell-driver .driver-complete-shell .driver-ride-actions {
+    position: fixed;
+    inset-inline: 10px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    z-index: 80;
+    width: min(calc(100% - 20px), 480px);
+    margin-inline: auto;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+  }
+
+  .app-shell-driver .driver-complete-shell {
+    padding-bottom: max(188px, calc(176px + env(safe-area-inset-bottom)));
+  }
+
+  .app-shell-driver .driver-complete-shell .driver-action-cta {
+    min-height: 84px;
+  }
+
+  .admin-create-order-modal > header h2 {
+    font-size: 1.25rem !important;
+  }
+
+  .admin-create-order-form {
+    gap: 1rem;
+  }
+}

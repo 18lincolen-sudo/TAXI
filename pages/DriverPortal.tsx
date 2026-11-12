@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getDriverPortalData, getAvailableRides, sendToBackend, acceptRideByPhone, updateDriverProfile, driverApi } from '../services/driverApi';
 import { Toast } from '../components/Toast';
@@ -10,6 +10,8 @@ import { DriverMap } from '../components/DriverMap';
 import { Skeleton } from '../components/Skeleton';
 import { LogOut, User, DollarSign, List, Check, Shield, BarChart, Edit3, Loader2, Star, AlertCircle, Bell, Clock, TrendingUp, FileText, MapPin, Calendar, Download, Send, Settings, Headset, Menu, Home, ChevronLeft, Briefcase, UserCircle, Car, Zap, Phone, History } from 'lucide-react';
 import { isValidPhone, normalizePhone } from '../utils/phone';
+import { listenToAvailableRides, listenToDriverOrders } from '../services/firebase';
+import { isDbReady, isFirebaseSessionAuthenticated } from '../firebase-config';
 
 interface DriverPortalProps {
   onLogout: () => void;
@@ -63,6 +65,19 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
   const [pendingRides, setPendingRides] = useState<Order[]>([]);
   const [queueFetchFailed, setQueueFetchFailed] = useState(false);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const seenOfferIds = useRef<Set<string> | null>(null);
+  const initialDriverOrdersLoaded = useRef(false);
+  const previousActiveRideId = useRef<string | null>(null);
+
+  const signalDriver = useCallback((title: string, subtitle: string) => {
+    setToast({ message: `${title}: ${subtitle}`, type: 'success' });
+    const id = `driver-signal-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setDynamicAlerts(prev => [...prev, { id, type: 'new_order', title, subtitle }]);
+    window.setTimeout(() => setDynamicAlerts(prev => prev.filter(alert => alert.id !== id)), 6000);
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      new Notification(title, { body: subtitle });
+    }
+  }, []);
 
   // Edit Mode State
   const [isEditing, setIsEditing] = useState(false);
@@ -100,60 +115,108 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
     return () => { isMounted = false; };
   }, [navigate]);
 
-  // Pending rides are fetched through GAS so Firebase does not need to expose
-  // a root-level list of unassigned orders to every driver.
+  // Firebase provides a server-written, reduced offer projection. GAS remains
+  // authoritative for accepting a ride and every status transition.
   useEffect(() => {
     if (!isOnline || !data?.driver?.driverId) return;
-
     let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const poll = async () => {
+    let fallbackTimer: ReturnType<typeof setInterval> | undefined;
+    const applyRides = (rides: Order[]) => {
+      const sorted = [...rides].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+      const ids = new Set(sorted.map(ride => String(ride.orderId)));
+      if (seenOfferIds.current) {
+        const added = sorted.some(ride => !seenOfferIds.current?.has(String(ride.orderId)));
+        if (added) {
+          signalDriver('נסיעה חדשה זמינה', 'פתח את תור הנסיעות באתר לצפייה בפרטים ולקבלה.');
+        }
+      }
+      seenOfferIds.current = ids;
+      setPendingRides(sorted);
+      setQueueFetchFailed(false);
+    };
+    const fetchQueue = async () => {
       try {
         const res = await getAvailableRides();
         if (stopped) return;
-        if (res.ok && res.data) {
-          setPendingRides(res.data.items || []);
-          setQueueFetchFailed(false);
-        } else {
-          setQueueFetchFailed(true);
-        }
+        if (res.ok && res.data) applyRides(res.data.items || []);
+        else setQueueFetchFailed(true);
       } catch {
         if (!stopped) setQueueFetchFailed(true);
       }
-      if (!stopped) timer = setTimeout(poll, 15000);
     };
-    void poll();
+    const startFallback = () => {
+      if (fallbackTimer || stopped) return;
+      void fetchQueue();
+      fallbackTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') void fetchQueue();
+      }, 45000);
+    };
+    const unsubscribe = isDbReady() && isFirebaseSessionAuthenticated()
+      ? listenToAvailableRides(applyRides, () => { setQueueFetchFailed(true); startFallback(); })
+      : null;
+    if (!unsubscribe) startFallback();
+    const refreshOnReturn = () => {
+      if (fallbackTimer && document.visibilityState === 'visible') void fetchQueue();
+    };
+    window.addEventListener('online', refreshOnReturn);
+    document.addEventListener('visibilitychange', refreshOnReturn);
 
     return () => {
       stopped = true;
-      if (timer) clearTimeout(timer);
+      if (fallbackTimer) clearInterval(fallbackTimer);
+      unsubscribe?.();
+      window.removeEventListener('online', refreshOnReturn);
+      document.removeEventListener('visibilitychange', refreshOnReturn);
     };
-  }, [isOnline, data?.driver?.driverId]);
+  }, [isOnline, data?.driver?.driverId, signalDriver]);
 
-  // Keep the assigned ride card in sync through the authenticated driver API.
+  // Keep assigned rides live via the existing per-driver Firebase projection.
   useEffect(() => {
     if (!data?.driver?.driverId) return;
-
     let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const poll = async () => {
+    let fallbackTimer: ReturnType<typeof setInterval> | undefined;
+    const updateActiveRide = (rides: Order[]) => {
+      const active = rides.find((ride: any) =>
+        ['assigned', 'confirmed', 'on_route', 'arrived', 'in_progress', 'waiting_approval', 'paid'].includes(String(ride.status || '').toLowerCase())
+      ) || null;
+      const nextId = active ? String(active.orderId) : null;
+      if (initialDriverOrdersLoaded.current && nextId && nextId !== previousActiveRideId.current) {
+        signalDriver('נסיעה שויכה אליך', `נסיעה ${nextId} והמשך הטיפול זמינים בפורטל הנהג.`);
+      }
+      initialDriverOrdersLoaded.current = true;
+      previousActiveRideId.current = nextId;
+      setActiveRide(active);
+    };
+    const fetchAssignedRide = async () => {
       try {
         const res = await getDriverPortalData(1, 50);
-        if (!stopped && res.ok && res.data?.recentRides) {
-          const active = res.data.recentRides.find((ride: any) =>
-            ['assigned', 'confirmed', 'on_route', 'arrived', 'in_progress', 'waiting_approval'].includes(String(ride.status || '').toLowerCase())
-          );
-          setActiveRide(active || null);
-        }
-      } catch { /* ignore poll errors */ }
-      if (!stopped) timer = setTimeout(poll, 15000);
+        if (!stopped && res.ok && res.data?.recentRides) updateActiveRide(res.data.recentRides);
+      } catch { /* fallback read errors are retried on the next interval */ }
     };
-    void poll();
+    const startFallback = () => {
+      if (fallbackTimer || stopped) return;
+      void fetchAssignedRide();
+      fallbackTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') void fetchAssignedRide();
+      }, 45000);
+    };
+    const unsubscribe = isDbReady() && isFirebaseSessionAuthenticated()
+      ? listenToDriverOrders(data.driver.driverId, updateActiveRide, () => startFallback())
+      : null;
+    if (!unsubscribe) startFallback();
+    const refreshOnReturn = () => {
+      if (fallbackTimer && document.visibilityState === 'visible') void fetchAssignedRide();
+    };
+    window.addEventListener('online', refreshOnReturn);
+    document.addEventListener('visibilitychange', refreshOnReturn);
     return () => {
       stopped = true;
-      if (timer) clearTimeout(timer);
+      if (fallbackTimer) clearInterval(fallbackTimer);
+      unsubscribe?.();
+      window.removeEventListener('online', refreshOnReturn);
+      document.removeEventListener('visibilitychange', refreshOnReturn);
     };
-  }, [data?.driver?.driverId]);
+  }, [data?.driver?.driverId, signalDriver]);
 
   const handleAcceptRide = async (orderId: string) => {
     if (!data?.driver?.phone) return;

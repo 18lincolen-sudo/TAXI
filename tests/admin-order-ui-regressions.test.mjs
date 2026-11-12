@@ -86,10 +86,10 @@ test('all driver routes use matching theme palettes and accessible loading state
   assert.match(paymentPortalSource, /driver-payment-amount-label/);
 });
 
-test('driver WhatsApp links use an accessible WhatsApp-green treatment', () => {
+test('driver invitation no longer uses WhatsApp challenge while standalone login keeps accessible links', () => {
   assert.match(driverLoginSource, /driver-whatsapp-link/);
   assert.match(driverPortalSource, /driver-whatsapp-link/);
-  assert.match(identityFormSource, /driver-whatsapp-link/);
+  assert.doesNotMatch(identityFormSource, /driver-whatsapp-link/);
   assert.match(paymentPortalSource, /driver-state-secondary-button driver-whatsapp-link/);
   assert.match(stylesSource, /\.app-shell-driver \.driver-whatsapp-link[\s\S]*background: #4ade80;[\s\S]*color: #052e16/);
   assert.match(stylesSource, /\.app-shell-driver\.driver-theme-light \.driver-whatsapp-link[\s\S]*background: #25d366;[\s\S]*color: #052e16/);

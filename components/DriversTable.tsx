@@ -153,10 +153,10 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
     if (isLoading) {
         return (
             <>
-                <div className="hidden lg:block table-container p-4">
+                <div className="hidden xl:block table-container p-4">
                     <TableSkeleton rows={5} cols={6} />
                 </div>
-                <div className="lg:hidden">
+                <div className="xl:hidden">
                     <CardSkeleton count={3} />
                 </div>
             </>
@@ -190,9 +190,9 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
     return (
         <>
             {filterPanel}
-            <div className="hidden lg:block overflow-hidden">
+            <div className="hidden xl:block overflow-hidden">
                 <div className="overflow-x-auto">
-                    <table className="w-full min-w-[1120px] text-sm text-right border-collapse">
+                    <table className="admin-drivers-table w-full min-w-[1120px] text-sm text-right border-collapse">
                         <thead>
                             <tr className="bg-transparent border-b border-slate-100">
                                 <th className="px-6 py-6 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em]">שם הנהג</th>
@@ -312,7 +312,7 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
                 </div>
             </div>
 
-            <div className="lg:hidden space-y-3 px-3 pb-6">
+            <div className="xl:hidden space-y-3 px-3 pb-6">
                 {visibleDrivers.map(d => (
                     <div key={d.driverId} className={`surface-card rounded-2xl p-4 shadow-sm border relative overflow-hidden group ${needsAttention(d) ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'}`}>
                         <div className="flex items-center justify-between mb-4 relative z-10">

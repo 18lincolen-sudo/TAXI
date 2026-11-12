@@ -125,12 +125,6 @@ export const AdminDashboard: React.FC = () => {
     state.orders.isLoading || state.drivers.isLoading || state.stats.isLoading
   ));
 
-  // Keep latest orders in ref for realtime listeners (avoid stale closure issues)
-  const ordersRef = useRef<Order[]>([]);
-  useEffect(() => {
-    ordersRef.current = orders || [];
-  }, [orders]);
-
   // Local UI State (Remaining)
   const lastFetchTimestamp = useRef<string | undefined>(undefined);
   const [isCreateOrderModalOpen, setIsCreateOrderModalOpen] = useState(false);
@@ -193,6 +187,8 @@ export const AdminDashboard: React.FC = () => {
   // Daily report modal state
   const [isDailyReportModalOpen, setIsDailyReportModalOpen] = useState(false);
   const [isDailyReportLoading, setIsDailyReportLoading] = useState(false);
+  const dashboardFetchInFlight = useRef<Promise<boolean> | null>(null);
+  const firebaseOrdersReady = useRef(false);
 
   // [FIX MAP] Sync mapData from live Redux state so the map updates in real-time
   // without waiting for manual fetchData() or GAS polling.
@@ -208,10 +204,13 @@ export const AdminDashboard: React.FC = () => {
   // [FIX F] Removed redundant setInterval polling — Firebase real-time listeners
   // already push live updates. The manual "רענן עכשיו" button remains for on-demand refresh.
   // This prevents double-loading the GAS backend every 60s alongside Firebase.
-  useEffect(() => {
-    setLastRefreshTime(new Date());
-  }, []);
   const [lastRefreshTime, setLastRefreshTime] = useState<Date | null>(null);
+  const lastRefreshTimeRef = useRef(0);
+  const markDashboardFresh = () => {
+    const now = new Date();
+    lastRefreshTimeRef.current = now.getTime();
+    setLastRefreshTime(now);
+  };
 
   const handleDownloadReport = async (driverId: string) => {
     setIsGeneratingReport(driverId);
@@ -395,7 +394,9 @@ export const AdminDashboard: React.FC = () => {
     setSmartAssignLoading(false);
   };
 
-  const fetchData = useCallback(async (isInitial = true, includeAuxiliary = true) => {
+  const fetchData = useCallback((isInitial = true, includeAuxiliary = isInitial): Promise<boolean> => {
+    if (dashboardFetchInFlight.current) return dashboardFetchInFlight.current;
+    const request = (async () => {
     let bundleSucceeded = false;
     if (isInitial) {
       dispatch(setOrdersLoading(true));
@@ -409,14 +410,16 @@ export const AdminDashboard: React.FC = () => {
       if (bundleRes.ok && bundleRes.data) {
         bundleSucceeded = true;
         const { orders: apiOrders, stats: apiStats, drivers: apiDrivers, settings: apiSettings } = bundleRes.data;
-        if (apiOrders) dispatch(setActiveOrders(apiOrders));
+        if (apiOrders && !firebaseOrdersReady.current) {
+        dispatch(setActiveOrders(apiOrders));
+        }
         if (apiStats) dispatch(setStatsData(apiStats));
         if (apiDrivers) {
           const sorted = apiDrivers.filter(driver => driver != null).sort((a, b) => (b.totalRevenue || 0) - (a.totalRevenue || 0));
           dispatch(setActiveDrivers(sorted));
         }
         if (apiSettings) dispatch(setSettingsData(apiSettings));
-        setLastRefreshTime(new Date());
+        markDashboardFresh();
         setDashboardError('');
       } else {
         setDashboardError(bundleRes.error || 'לא ניתן לטעון את תמונת מצב הניהול.');
@@ -455,6 +458,11 @@ export const AdminDashboard: React.FC = () => {
       }
     }
     return bundleSucceeded;
+    })();
+    dashboardFetchInFlight.current = request;
+    return request.finally(() => {
+      if (dashboardFetchInFlight.current === request) dashboardFetchInFlight.current = null;
+    });
   }, [dispatch]);
 
   const handleEditOrder = useCallback((orderId: string) => {
@@ -462,10 +470,27 @@ export const AdminDashboard: React.FC = () => {
   }, []);
 
   const handleRefresh = useCallback(async () => {
-    const refreshed = await fetchData(true);
+    const refreshed = await fetchData(true, true);
     setToast(refreshed
       ? { message: 'עדכנתי את הנתונים', type: 'success' }
       : { message: 'רענון הנתונים נכשל. בדוק את הודעת השגיאה ונסה שוב.', type: 'error' });
+  }, [fetchData]);
+
+  // Reconcile the GAS snapshot after a suspended tab reconnects; Firebase
+  // listeners remain the live path while the dashboard is open.
+  useEffect(() => {
+    const refreshIfStale = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!lastRefreshTimeRef.current || Date.now() - lastRefreshTimeRef.current > 60_000) {
+        void fetchData(false, false);
+      }
+    };
+    window.addEventListener('online', refreshIfStale);
+    document.addEventListener('visibilitychange', refreshIfStale);
+    return () => {
+      window.removeEventListener('online', refreshIfStale);
+      document.removeEventListener('visibilitychange', refreshIfStale);
+    };
   }, [fetchData]);
 
   // Filtered Stats Utility
@@ -551,6 +576,7 @@ export const AdminDashboard: React.FC = () => {
       unsubs.current.stats = listenToStats((apiStats) => {
         if (!isMounted) return;
         dispatch(setStatsData(apiStats));
+        markDashboardFresh();
       });
 
       // Settings
@@ -582,40 +608,17 @@ export const AdminDashboard: React.FC = () => {
       // Active Orders
       unsubs.current.activeOrders = listenToActiveOrders((activeOrders) => {
         if (!isMounted) return;
+        firebaseOrdersReady.current = true;
+        markDashboardFresh();
 
         const now = Date.now();
         const CUTOFF_MS = 5 * 60 * 1000; // 5 minutes
 
-        // 1. Update Orders Table (O(N) Merge)
-        // Use latest orders from ref to avoid stale closures
-        const nowOrders = [...ordersRef.current];
-        const indexedOrders = new Map();
-
-        // Index current orders by normalized ID for O(1) lookup
-        nowOrders.forEach(o => {
-          const clean = String(o.orderId).trim().replace(/^TAXI-/, '').toLowerCase();
-          indexedOrders.set(clean, o);
-        });
-
-        let changed = false;
-        activeOrders.forEach(rawOrder => {
-          const order = toCamelCase(rawOrder) as Order;
-          const clean = String(order.orderId).trim().replace(/^TAXI-/, '').toLowerCase();
-
-          const existing = indexedOrders.get(clean);
-          // Deep compare or just check basic fields
-          if (!existing || existing.status !== order.status || existing.updatedAt !== order.updatedAt || existing.paymentCompleted !== order.paymentCompleted) {
-
-            indexedOrders.set(clean, { ...(existing || {}), ...order });
-            changed = true;
-          }
-        });
-
-        if (changed) {
-          const merged = Array.from(indexedOrders.values())
-            .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
-          dispatch(setActiveOrders(merged));
-        }
+        // Replace the live snapshot so removed or transitioned rows do not
+        // remain stuck in the management table after Firebase removes them.
+        const liveOrders = activeOrders.map(order => toCamelCase(order) as Order)
+          .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+        dispatch(setActiveOrders(liveOrders));
 
         // 2. Update Live Map Data (Filter out old completed orders)
         const mapOrders = activeOrders

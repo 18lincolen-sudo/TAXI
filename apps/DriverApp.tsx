@@ -82,7 +82,7 @@ const DriverRouteView: React.FC<{
 export const DriverApp: React.FC = () => {
     const [isDarkTheme, setIsDarkTheme] = useState(() => {
         if (typeof window === 'undefined') return false;
-        return localStorage.getItem('driver-theme') !== 'light';
+        return localStorage.getItem('driver-theme-v2') === 'dark';
     });
     const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem('taxi_driver_token'));
     const [firebaseSessionReady, setFirebaseSessionReady] = useState(() => !localStorage.getItem('taxi_driver_token'));
@@ -118,7 +118,7 @@ export const DriverApp: React.FC = () => {
     }, []);
 
     useEffect(() => {
-        localStorage.setItem('driver-theme', isDarkTheme ? 'dark' : 'light');
+        localStorage.setItem('driver-theme-v2', isDarkTheme ? 'dark' : 'light');
         document.body.classList.toggle('driver-theme-light', !isDarkTheme);
         document.body.style.colorScheme = isDarkTheme ? 'dark' : 'light';
         document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDarkTheme ? '#070D18' : '#F1F5F9');

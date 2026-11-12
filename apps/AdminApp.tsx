@@ -43,11 +43,11 @@ export const AdminApp: React.FC = () => {
     const [isAuthenticated, setIsAuthenticated] = useState(hasStoredSession);
     const [isDarkTheme, setIsDarkTheme] = useState(() => {
         if (typeof window === 'undefined') return true;
-        return localStorage.getItem('admin-theme') !== 'light';
+        return localStorage.getItem('admin-theme-v2') === 'dark';
     });
 
     useEffect(() => {
-        localStorage.setItem('admin-theme', isDarkTheme ? 'dark' : 'light');
+        localStorage.setItem('admin-theme-v2', isDarkTheme ? 'dark' : 'light');
         document.documentElement.style.colorScheme = isDarkTheme ? 'dark' : 'light';
         document.body.classList.toggle('admin-theme-light', !isDarkTheme);
         document.body.style.colorScheme = isDarkTheme ? 'dark' : 'light';
