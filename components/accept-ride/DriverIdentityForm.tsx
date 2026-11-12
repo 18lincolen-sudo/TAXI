@@ -12,10 +12,7 @@ interface DriverIdentityFormProps {
     agreedToTerms: boolean;
     setAgreedToTerms: (val: boolean) => void;
     handleConfirmAndAccept: () => void;
-    authPending: boolean;
-    authLink: string;
     authError: string;
-    cancelAuth: () => void;
     offerData: any; // Add offerData prop
 }
 
@@ -28,10 +25,7 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
     agreedToTerms,
     setAgreedToTerms,
     handleConfirmAndAccept,
-    authPending,
-    authLink,
     authError,
-    cancelAuth,
     offerData
 }) => {
     const formatAddress = (exactAddress?: string, address?: string) => {
@@ -143,7 +137,6 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
                                 className="w-full p-3.5 sm:p-4 pl-10 sm:pl-12 bg-white border border-gray-300 rounded-xl text-base sm:text-lg font-bold text-slate-900 focus:ring-2 focus:ring-yellow-400 outline-none transition text-left"
                                 placeholder="050-0000000"
                                 value={phoneNumber}
-                                disabled={authPending}
                                 onChange={e => {
                                     setPhoneNumber(e.target.value);
                                     setIdentityType('phone'); // Switch to phone mode on type
@@ -156,22 +149,8 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
                 )}
             </div>
 
-            {authPending && (
-                <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-                    <p className="font-bold">שלחו את הודעת האימות מחשבון הוואטסאפ של הנהג.</p>
-                    <p className="mt-1">לאחר האימות נחזור לכאן ונמשיך לאשר את הנסיעה.</p>
-                    <a
-                        href={authLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="driver-whatsapp-link mt-3 inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-bold"
-                    >
-                        פתיחת וואטסאפ
-                    </a>
-                    <button type="button" onClick={cancelAuth} className="mr-3 underline">
-                        ביטול
-                    </button>
-                </div>
+            {identityType === 'phone' && (
+                <p className="mb-4 text-xs text-slate-500">המספר לא יאומת בקוד. באישורו אתה מצהיר שזה מספר הטלפון שלך.</p>
             )}
             {authError && <p role="alert" className="mb-4 text-sm font-bold text-red-600">{authError}</p>}
 
@@ -180,7 +159,6 @@ export const DriverIdentityForm: React.FC<DriverIdentityFormProps> = ({
                 <Checkbox
                     checked={agreedToTerms}
                     onChange={setAgreedToTerms}
-                    disabled={authPending}
                     color="emerald"
                     size="md"
                     label={

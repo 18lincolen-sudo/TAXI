@@ -77,12 +77,12 @@ export const DriverRegistration: React.FC = () => {
     }
   }, [watchedPhone, watchedTelegramId, searchParams]);
 
-  const skipAuthCheck = searchParams.get('skipAuthCheck') === 'true';
-
   // SMART AUTH CHECK - with loading delay for better UX
   useEffect(() => {
     const checkExistingDriver = async () => {
-      if (!orderId || skipAuthCheck) return;
+      if (!orderId) return;
+      const journeyToken = localStorage.getItem('taxi_ride_journey_token') || '';
+      if (journeyToken && localStorage.getItem('taxi_ride_journey_order') === orderId) return;
 
       const savedPhone = localStorage.getItem('driver_phone');
       // If we have a saved phone, and we didn't arrive here with a specific phone in URL to override it
@@ -94,7 +94,7 @@ export const DriverRegistration: React.FC = () => {
       }
     };
     checkExistingDriver();
-  }, [orderId, navigate, skipAuthCheck, searchParams]);
+  }, [orderId, navigate, searchParams]);
 
   const onSubmit = async (data: DriverForm) => {
     setStatus('idle');
@@ -118,7 +118,10 @@ export const DriverRegistration: React.FC = () => {
         inviteToken: searchParams.get('inviteToken') || '',
         idempotencyKey: registrationRequestId.current
       };
-      const res = await sendToBackend(action, payload);
+      const journeyToken = localStorage.getItem('taxi_ride_journey_token') || '';
+      const res = await sendToBackend(action, payload, journeyToken
+        ? { token: journeyToken }
+        : undefined);
 
       if (res.ok) {
         // Save normalized phone to ensure consistency
@@ -131,6 +134,8 @@ export const DriverRegistration: React.FC = () => {
         if (resData.driver_id) {
           localStorage.setItem('taxi_driver_id', resData.driver_id);
         }
+        localStorage.removeItem('taxi_ride_journey_token');
+        localStorage.removeItem('taxi_ride_journey_order');
 
         // Assignment already succeeded for invited registrations and the
         // one-time invite was invalidated, so show the completion state.

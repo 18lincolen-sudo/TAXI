@@ -13,6 +13,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { usePassengerI18n } from '../config/passengerI18n';
+import { ISRAEL_CITIES } from '../locations';
+import { PassengerVoiceButton } from '../components/PassengerVoiceButton';
 
 const createCustomerOrderSchema = (t: (source: string) => string) => z.object({
     customerName: z.string().min(2, t('שם מלא חייב להכיל לפחות 2 תווים')),
@@ -36,6 +38,17 @@ const createCustomerOrderSchema = (t: (source: string) => string) => z.object({
 });
 
 type CustomerOrderForm = z.infer<ReturnType<typeof createCustomerOrderSchema>>;
+
+const normalizeSpokenAddress = (text: string) => text.trim().toLocaleLowerCase('he-IL').replace(/[\s\u05BE-]+/g, '');
+
+const findCityInSpokenAddress = (text: string) => {
+    const normalizedText = normalizeSpokenAddress(text);
+    const candidates = ISRAEL_CITIES.flatMap(city => [
+        { city, name: city.hebrew },
+        ...(city.hebrew.endsWith('-יפו') ? [{ city, name: city.hebrew.slice(0, -4) }] : [])
+    ]).sort((a, b) => b.name.length - a.name.length);
+    return candidates.find(candidate => normalizedText.includes(normalizeSpokenAddress(candidate.name)))?.city;
+};
 
 const getSavedPassengerIdentity = () => {
     let customerName = '';
@@ -173,6 +186,7 @@ export const CustomerOrder: React.FC = () => {
     const watchedFields = watch();
     const abortControllerRef = useRef<AbortController | null>(null);
     const handleManualComputeRef = useRef<((isAuto?: boolean) => Promise<void>) | null>(null);
+    const voiceConfirmationPendingRef = useRef(false);
 
     useEffect(() => {
         const { pickupAddress, destinationAddress, pickupExactAddress, destinationExactAddress, pickupLat, pickupLng, destLat, destLng } = watchedFields;
@@ -300,6 +314,57 @@ export const CustomerOrder: React.FC = () => {
             setIsLoading(false);
             setIsSubmitting(false);
         }
+    };
+
+    const handleVoiceAddress = (field: 'pickup' | 'destination', transcript: string) => {
+        const address = transcript.trim().replace(/\s+/g, ' ');
+        if (!address) return;
+
+        const city = findCityInSpokenAddress(address);
+        if (field === 'pickup') {
+            setValue('pickupExactAddress', address, { shouldDirty: true, shouldValidate: true });
+            if (city) setValue('pickupAddress', city.hebrew, { shouldDirty: true, shouldValidate: true });
+            setValue('pickupLat', undefined, { shouldDirty: true });
+            setValue('pickupLng', undefined, { shouldDirty: true });
+        } else {
+            setValue('destinationExactAddress', address, { shouldDirty: true, shouldValidate: true });
+            if (city) setValue('destinationAddress', city.hebrew, { shouldDirty: true, shouldValidate: true });
+            setValue('destLat', undefined, { shouldDirty: true });
+            setValue('destLng', undefined, { shouldDirty: true });
+        }
+    };
+
+    const handleVoiceOrderConfirmation = (transcript: string) => {
+        const command = transcript
+            .replace(/[.,!?؟]/g, '')
+            .trim()
+            .toLocaleLowerCase('he-IL');
+        if (!['אשר הזמנה', 'אישור הזמנה', 'אשר את ההזמנה'].includes(command)) {
+            setErrorMessage(t('לא זוהתה פקודת אישור. אמרו „אשר הזמנה” כדי לשלוח את ההזמנה.'));
+            setStatus('error');
+            return;
+        }
+        if (isSubmitting || voiceConfirmationPendingRef.current) return;
+
+        voiceConfirmationPendingRef.current = true;
+        void (async () => {
+            try {
+                const isValid = await trigger();
+                if (!isValid) {
+                    setErrorMessage(t('חסרים פרטים בהזמנה. בדקו את השדות המסומנים לפני האישור.'));
+                    setStatus('error');
+                    return;
+                }
+                if (price <= 0) {
+                    setErrorMessage(t('יש לחשב מחיר לפני שליחת ההזמנה.'));
+                    setStatus('error');
+                    return;
+                }
+                await handleSubmit(onSubmit)();
+            } finally {
+                voiceConfirmationPendingRef.current = false;
+            }
+        })();
     };
 
     if (status === 'success') {
@@ -468,6 +533,10 @@ export const CustomerOrder: React.FC = () => {
                                                     <GooglePlacesAutocomplete label={t('כתובת מדויקת (רחוב ומספר)')} value={field.value || ''} onChange={field.onChange} onSelect={(res) => { field.onChange(res.address); setValue('pickupLat', res.lat); setValue('pickupLng', res.lng); if (res.city) setValue('pickupAddress', res.city); }} placeholder={t('הזן רחוב ומספר...')} apiKey={googleMapsApiKey} cityContext={watch('pickupAddress')} required={false} />
                                                 )}
                                             />
+                                            <PassengerVoiceButton
+                                                label={t('דברו את כתובת האיסוף')}
+                                                onTranscript={transcript => handleVoiceAddress('pickup', transcript)}
+                                            />
                                         </div>
                                     </div>
 
@@ -491,6 +560,10 @@ export const CustomerOrder: React.FC = () => {
                                                 render={({ field }) => (
                                                     <GooglePlacesAutocomplete label={t('כתובת מדויקת (רחוב ומספר)')} value={field.value || ''} onChange={field.onChange} onSelect={(res) => { field.onChange(res.address); setValue('destLat', res.lat); setValue('destLng', res.lng); if (res.city) setValue('destinationAddress', res.city); }} placeholder={t('הזן רחוב ומספר...')} apiKey={googleMapsApiKey} cityContext={watch('destinationAddress')} required={false} />
                                                 )}
+                                            />
+                                            <PassengerVoiceButton
+                                                label={t('דברו את כתובת היעד')}
+                                                onTranscript={transcript => handleVoiceAddress('destination', transcript)}
                                             />
                                         </div>
                                     </div>
@@ -696,6 +769,13 @@ export const CustomerOrder: React.FC = () => {
                                     </div>
                                 )}
 
+                                <div className="mt-6 flex flex-col items-center gap-1">
+                                    <PassengerVoiceButton
+                                        label={t('אשרו את ההזמנה בקול')}
+                                        onTranscript={handleVoiceOrderConfirmation}
+                                    />
+                                    <p className="text-center text-xs font-medium text-slate-600">{t('לאישור בקול, לחצו ואמרו: אשר הזמנה.')}</p>
+                                </div>
                                 <div className="passenger-order-actions grid grid-cols-[minmax(96px,0.75fr)_minmax(0,2.25fr)] gap-3 mt-6 sm:flex sm:gap-4 sm:mt-8">
                                     <button type="button" onClick={prevStep} className="btn-outline min-h-14 rounded-lg py-3.5 text-sm font-semibold sm:w-1/4">
                                         {t('חזרה')}

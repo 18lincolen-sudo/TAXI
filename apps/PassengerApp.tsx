@@ -1,4 +1,4 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Helmet, HelmetProvider } from 'react-helmet-async';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -8,7 +8,7 @@ import { normalizePhone, isValidPhone } from '../utils/phone';
 import { PASSENGER_ROUTES } from '../config/routes';
 import { PassengerI18nProvider, usePassengerI18n } from '../config/passengerI18n';
 import { PassengerLanguageSwitcher } from '../components/PassengerLanguageSwitcher';
-import { Car, User, MapPin, Bell, ArrowLeft, Loader2, AlertCircle, LogOut, Clock, ShieldCheck, MapIcon, ChevronLeft, ArrowUpLeft, CircleDollarSign, Route as RouteIcon, CarFront } from 'lucide-react';
+import { Car, User, MapPin, Bell, ArrowLeft, Loader2, AlertCircle, LogOut, Clock, ShieldCheck, MapIcon, ChevronLeft, ArrowUpLeft, CircleDollarSign, Route as RouteIcon, CarFront, Volume2 } from 'lucide-react';
 import { RateRide } from '../pages/RateRide';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
 import { blogArticles } from '../data/blogArticles';
@@ -194,6 +194,116 @@ const PassengerLanding: React.FC = () => {
     const [authSession, setAuthSession] = useState<WhatsAppLoginSession | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
+    const [welcomePlayed, setWelcomePlayed] = useState(false);
+    const [welcomePlaying, setWelcomePlaying] = useState(false);
+    const [welcomeSpeechError, setWelcomeSpeechError] = useState('');
+    const welcomeAudioRef = useRef<HTMLAudioElement>(null);
+    const welcomeAudioStartedRef = useRef(false);
+    const welcomeAttemptRef = useRef(false);
+    const welcomeFallbackStartedRef = useRef(false);
+    const welcomeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+
+    const finishWelcomeGreeting = () => {
+        welcomeAttemptRef.current = false;
+        setWelcomePlaying(false);
+        setWelcomePlayed(true);
+        setWelcomeSpeechError('');
+    };
+
+    const failWelcomeGreeting = (message: string) => {
+        welcomeAttemptRef.current = false;
+        setWelcomePlaying(false);
+        setWelcomePlayed(false);
+        setWelcomeSpeechError(t(message));
+    };
+
+    const playSpeechFallback = () => {
+        if (welcomeFallbackStartedRef.current || welcomeAudioStartedRef.current) return;
+        welcomeFallbackStartedRef.current = true;
+        welcomeAudioRef.current?.pause();
+        if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+            failWelcomeGreeting('לא ניתן להשמיע את הברכה. נסו שוב.');
+            return;
+        }
+
+        try {
+            window.speechSynthesis.cancel();
+            const greeting = new SpeechSynthesisUtterance('שמחים שבחרתם בנו. מוזמנים למלא את ההזמנה ולצאת לדרך.');
+            greeting.lang = 'he-IL';
+            const voices = window.speechSynthesis.getVoices();
+            const hebrewVoice = voices.find(voice => voice.lang.toLowerCase() === 'he-il' && /asaf/i.test(voice.name))
+                ?? voices.find(voice => voice.lang.toLowerCase() === 'he-il');
+            if (hebrewVoice) greeting.voice = hebrewVoice;
+            greeting.onstart = () => setWelcomePlaying(true);
+            greeting.onend = finishWelcomeGreeting;
+            greeting.onerror = () => failWelcomeGreeting('לא ניתן להשמיע את הברכה. נסו שוב.');
+            welcomeUtteranceRef.current = greeting;
+            window.speechSynthesis.speak(greeting);
+        } catch (speechError) {
+            console.warn('[PassengerLanding] Welcome speech fallback failed:', speechError);
+            failWelcomeGreeting('לא ניתן להשמיע את הברכה. נסו שוב.');
+        }
+    };
+
+    const playWelcomeGreeting = () => {
+        if (welcomePlayed || welcomeAttemptRef.current) return;
+        const audio = welcomeAudioRef.current;
+        if (!audio) {
+            failWelcomeGreeting('לא ניתן להשמיע את הברכה. נסו שוב.');
+            return;
+        }
+
+        welcomeAttemptRef.current = true;
+        welcomeAudioStartedRef.current = false;
+        welcomeFallbackStartedRef.current = false;
+        setWelcomePlaying(true);
+        setWelcomeSpeechError('');
+        try {
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            audio.currentTime = 0;
+        } catch (resetError) {
+            console.warn('[PassengerLanding] Could not reset welcome playback:', resetError);
+        }
+
+        try {
+            const playResult = audio.play();
+            void playResult.catch(error => {
+                console.warn('[PassengerLanding] Welcome audio could not be played:', error);
+                if (!welcomeAudioStartedRef.current) playSpeechFallback();
+                else failWelcomeGreeting('לא ניתן להשמיע את הברכה. נסו שוב.');
+            });
+        } catch (audioError) {
+            console.warn('[PassengerLanding] Welcome audio playback failed:', audioError);
+            playSpeechFallback();
+        }
+    };
+
+    const handleWelcomeAudioPlaying = () => {
+        welcomeAudioStartedRef.current = true;
+        welcomeUtteranceRef.current = null;
+        setWelcomePlaying(true);
+        setWelcomeSpeechError('');
+    };
+
+    const handleWelcomeAudioEnded = () => {
+        welcomeUtteranceRef.current = null;
+        finishWelcomeGreeting();
+    };
+
+    const handleWelcomeAudioError = () => {
+        if (!welcomeAttemptRef.current) return;
+        if (!welcomeAudioStartedRef.current) {
+            playSpeechFallback();
+            return;
+        }
+        failWelcomeGreeting('לא ניתן להשמיע את הברכה. נסו שוב.');
+    };
+
+    useEffect(() => () => {
+        welcomeAudioRef.current?.pause();
+        welcomeUtteranceRef.current = null;
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    }, []);
 
     useEffect(() => {
         const stored = localStorage.getItem('taxi_passenger_phone');
@@ -421,6 +531,25 @@ const PassengerLanding: React.FC = () => {
                             <p className="passenger-kicker"><span></span> {translatedContent('home.hero.eyebrow', t('הדרך שלך מתחילה כאן'))}</p>
                             <h1>{translatedContent('home.hero.title.first', t('מונית בדרך.'))}<br /><span>{translatedContent('home.hero.title.second', t('המחיר ברור.'))}</span></h1>
                             <p className="passenger-welcome-description">{translatedContent('home.hero.description', t('מזינים איסוף ויעד, בודקים את פרטי הנסיעה וממשיכים להזמנה — בתהליך פשוט וברור.'))}</p>
+                            <audio
+                                ref={welcomeAudioRef}
+                                src="/audio/speech.mp3"
+                                preload="auto"
+                                aria-hidden="true"
+                                onPlaying={handleWelcomeAudioPlaying}
+                                onEnded={handleWelcomeAudioEnded}
+                                onError={handleWelcomeAudioError}
+                            />
+                            <button
+                                                type="button"
+                                                onClick={playWelcomeGreeting}
+                                                disabled={welcomePlayed || welcomePlaying}
+                                                className="passenger-welcome-speech-button"
+                            >
+                                                <Volume2 size={18} aria-hidden="true" />
+                                                {welcomePlayed ? t('הברכה הושמעה') : welcomePlaying ? t('משמיעים ברכה...') : t('השמעת ברכת פתיחה')}
+                            </button>
+                            {welcomeSpeechError && <p className="passenger-welcome-speech-error" role="alert">{welcomeSpeechError}</p>}
                             <div className="passenger-benefit-list">
                                 <div><CircleDollarSign size={18} aria-hidden="true" /><span>{t('פרטי מחיר לפני שליחת ההזמנה')}</span></div>
                                 <div><MapPin size={18} aria-hidden="true" /><span>{t('איסוף ויעד במקום אחד')}</span></div>
