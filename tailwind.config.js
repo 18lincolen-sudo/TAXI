@@ -9,6 +9,8 @@ export default {
     content: [
         path.join(__dirname, "./index.html"),
         path.join(__dirname, "./apps/**/*.html"),
+        path.join(__dirname, "./apps/**/*.{js,ts,jsx,tsx}"),
+        path.join(__dirname, "./config/**/*.{js,ts,jsx,tsx}"),
         path.join(__dirname, "./src/**/*.{js,ts,jsx,tsx}"),
         path.join(__dirname, "./pages/**/*.{js,ts,jsx,tsx}"),
         path.join(__dirname, "./components/**/*.{js,ts,jsx,tsx}"),

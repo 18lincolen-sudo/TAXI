@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { DRIVER_ROUTES } from '../config/routes';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
-import { DriverThemeToggle } from '../components/DriverThemeToggle';
+import { DriverThemeProvider } from '../components/DriverThemeToggle';
 
 // Lazy-loaded pages
 const DriverLogin = lazy(() => import('../pages/DriverLogin').then(m => ({ default: m.DriverLogin })));
@@ -22,10 +22,35 @@ const LoadingSpinner: React.FC<{ isDarkTheme: boolean }> = ({ isDarkTheme }) => 
 );
 
 // Move ProtectedPortal OUTSIDE the main component to prevent remount on every render
-const ProtectedPortal: React.FC<{ isAuthenticated: boolean; onLogout: () => void }> = ({ isAuthenticated, onLogout }) => {
+const ProtectedPortal: React.FC<{ isAuthenticated: boolean; onLogin: () => void; onLogout: () => void }> = ({ isAuthenticated, onLogin, onLogout }) => {
     const location = useLocation();
-    if (!isAuthenticated) return <Navigate to={DRIVER_ROUTES.home} replace state={{ from: location }} />;
+    // Registration and ride links can store a session without going through
+    // the login screen; pick it up instead of bouncing the driver to login.
+    const hasStoredSession = !!localStorage.getItem('taxi_driver_token');
+    useEffect(() => {
+        if (!isAuthenticated && hasStoredSession) onLogin();
+    }, [isAuthenticated, hasStoredSession, onLogin]);
+
+    if (!isAuthenticated && !hasStoredSession) return <Navigate to={DRIVER_ROUTES.login} replace state={{ from: location }} />;
+    if (!isAuthenticated) return null;
     return <DriverPortal onLogout={onLogout} />;
+};
+
+/**
+ * Login screen for both "/" and "/driver/login". A driver who is already
+ * signed in is sent to the screen they originally asked for (a ride or payment
+ * link carried in location.state.from), or to the portal.
+ */
+const LoginRoute: React.FC<{ isAuthenticated: boolean; onLogin: () => void }> = ({ isAuthenticated, onLogin }) => {
+    const location = useLocation();
+    if (isAuthenticated) {
+        const from = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
+        const destination = from?.pathname && from.pathname !== DRIVER_ROUTES.login && from.pathname !== DRIVER_ROUTES.home
+            ? `${from.pathname}${from.search || ''}${from.hash || ''}`
+            : DRIVER_ROUTES.portal;
+        return <Navigate to={destination} replace />;
+    }
+    return <DriverLogin onLogin={onLogin} />;
 };
 
 const DriverRouteView: React.FC<{
@@ -51,19 +76,13 @@ const DriverRouteView: React.FC<{
             >
                 <Suspense fallback={<LoadingSpinner isDarkTheme={isDarkTheme} />}>
                     <Routes location={location}>
-                        {/* Home is login (or redirect to portal if authenticated) */}
-                        <Route
-                            path={DRIVER_ROUTES.home}
-                            element={
-                                isAuthenticated
-                                    ? <Navigate to={DRIVER_ROUTES.portal} replace />
-                                    : <DriverLogin onLogin={onLogin} />
-                            }
-                        />
+                        {/* Home and /driver/login both render the login (or forward a signed-in driver) */}
+                        <Route path={DRIVER_ROUTES.home} element={<LoginRoute isAuthenticated={isAuthenticated} onLogin={onLogin} />} />
+                        <Route path={DRIVER_ROUTES.login} element={<LoginRoute isAuthenticated={isAuthenticated} onLogin={onLogin} />} />
                         <Route path={DRIVER_ROUTES.portalLegacy} element={<Navigate to={DRIVER_ROUTES.portal} replace />} />
                         <Route path={DRIVER_ROUTES.portal} element={
                             firebaseSessionReady
-                                ? <ProtectedPortal isAuthenticated={isAuthenticated} onLogout={onLogout} />
+                                ? <ProtectedPortal isAuthenticated={isAuthenticated} onLogin={onLogin} onLogout={onLogout} />
                                 : <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF \u05D0\u05EA \u05E4\u05D5\u05E8\u05D8\u05DC \u05D4\u05E0\u05D4\u05D2...'} theme={isDarkTheme ? 'dark' : 'light'} dir="rtl" />
                         } />
                         <Route path={DRIVER_ROUTES.register} element={<DriverRegistration />} />
@@ -82,7 +101,7 @@ const DriverRouteView: React.FC<{
 export const DriverApp: React.FC = () => {
     const [isDarkTheme, setIsDarkTheme] = useState(() => {
         if (typeof window === 'undefined') return false;
-        return localStorage.getItem('driver-theme-v2') === 'dark';
+        return localStorage.getItem('driver-theme') !== 'light';
     });
     const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem('taxi_driver_token'));
     const [firebaseSessionReady, setFirebaseSessionReady] = useState(() => !localStorage.getItem('taxi_driver_token'));
@@ -117,8 +136,10 @@ export const DriverApp: React.FC = () => {
         setIsAuthenticated(false);
     }, []);
 
+    const toggleTheme = useCallback(() => setIsDarkTheme(current => !current), []);
+
     useEffect(() => {
-        localStorage.setItem('driver-theme-v2', isDarkTheme ? 'dark' : 'light');
+        localStorage.setItem('driver-theme', isDarkTheme ? 'dark' : 'light');
         document.body.classList.toggle('driver-theme-light', !isDarkTheme);
         document.body.style.colorScheme = isDarkTheme ? 'dark' : 'light';
         document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDarkTheme ? '#070D18' : '#F1F5F9');
@@ -126,18 +147,21 @@ export const DriverApp: React.FC = () => {
 
     return (
         <div className={`app-shell-driver relative ${isDarkTheme ? '' : 'driver-theme-light'}`} dir="rtl">
-            <DriverThemeToggle isDark={isDarkTheme} onToggle={() => setIsDarkTheme(current => !current)} />
-            <ErrorBoundary>
-                <HashRouter>
-                    <DriverRouteView
-                        isAuthenticated={isAuthenticated}
-                        firebaseSessionReady={firebaseSessionReady}
-                        isDarkTheme={isDarkTheme}
-                        onLogin={handleLogin}
-                        onLogout={handleLogout}
-                    />
-                </HashRouter>
-            </ErrorBoundary>
+            {/* The theme switch is rendered by the login screen and the profile tab
+                (not as a floating pill, which covered ride and payment screens). */}
+            <DriverThemeProvider isDark={isDarkTheme} toggle={toggleTheme}>
+                <ErrorBoundary>
+                    <HashRouter>
+                        <DriverRouteView
+                            isAuthenticated={isAuthenticated}
+                            firebaseSessionReady={firebaseSessionReady}
+                            isDarkTheme={isDarkTheme}
+                            onLogin={handleLogin}
+                            onLogout={handleLogout}
+                        />
+                    </HashRouter>
+                </ErrorBoundary>
+            </DriverThemeProvider>
         </div>
     );
 };

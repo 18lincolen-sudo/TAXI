@@ -3,6 +3,8 @@
  * Centralized status system for consistent UX across all screens.
  */
 
+export type StatusTone = 'warning' | 'info' | 'success' | 'danger' | 'neutral';
+
 export interface StatusConfigEntry {
     label: string;
     color: string;        // Tailwind text color
@@ -11,6 +13,7 @@ export interface StatusConfigEntry {
     dotColor: string;     // Tailwind dot/indicator color
     pulse: boolean;       // Whether the indicator should pulse
     icon: string;         // Description for icon selection
+    tone: StatusTone;     // Semantic tone; use this (not the Tailwind classes) for themed badges
 }
 
 export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
@@ -22,6 +25,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-amber-500',
         pulse: true,
         icon: 'clock',
+        tone: 'warning',
     },
     broadcasted: {
         label: 'שודרה לנהגים',
@@ -31,6 +35,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-amber-500',
         pulse: false,
         icon: 'radio',
+        tone: 'warning',
     },
     assigned: {
         label: 'משויך לנהג',
@@ -40,6 +45,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-info-500',
         pulse: false,
         icon: 'user-check',
+        tone: 'info',
     },
     arrived: {
         label: 'הנהג הגיע',
@@ -49,6 +55,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-amber-500',
         pulse: false,
         icon: 'map-pin',
+        tone: 'warning',
     },
     confirmed: {
         label: 'שוריין לנהג',
@@ -58,6 +65,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-info-500',
         pulse: false,
         icon: 'user-check',
+        tone: 'info',
     },
     on_route: {
         label: 'בדרך',
@@ -67,6 +75,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-info-500',
         pulse: false,
         icon: 'navigation',
+        tone: 'info',
     },
     in_progress: {
         label: 'בנסיעה',
@@ -76,6 +85,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-info-500',
         pulse: false,
         icon: 'navigation',
+        tone: 'info',
     },
     completed: {
         label: 'הושלם',
@@ -85,6 +95,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-emerald-500',
         pulse: false,
         icon: 'check-circle',
+        tone: 'success',
     },
     waiting_approval: {
         label: 'ממתין לאישור תשלום',
@@ -94,6 +105,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-orange-500',
         pulse: true,
         icon: 'loader',
+        tone: 'warning',
     },
     driver_en_route: {
         label: 'הנהג בדרך',
@@ -103,6 +115,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-info-500',
         pulse: false,
         icon: 'navigation',
+        tone: 'info',
     },
     passenger_picked_up: {
         label: 'הנוסע נאסף',
@@ -112,6 +125,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-info-500',
         pulse: false,
         icon: 'car',
+        tone: 'info',
     },
     failed: {
         label: 'נכשלה',
@@ -121,6 +135,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-red-500',
         pulse: false,
         icon: 'x-circle',
+        tone: 'danger',
     },
     expired: {
         label: 'פג תוקף',
@@ -130,6 +145,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-slate-400',
         pulse: false,
         icon: 'clock',
+        tone: 'neutral',
     },
     cancelled: {
         label: 'בוטל',
@@ -139,6 +155,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-red-500',
         pulse: false,
         icon: 'x-circle',
+        tone: 'danger',
     },
     paid: {
         label: 'שולם',
@@ -148,6 +165,7 @@ export const STATUS_CONFIG: Record<string, StatusConfigEntry> = {
         dotColor: 'bg-emerald-500',
         pulse: false,
         icon: 'dollar-sign',
+        tone: 'success',
     },
 };
 
@@ -164,5 +182,6 @@ export function getStatusConfig(status: string): StatusConfigEntry {
         dotColor: 'bg-slate-400',
         pulse: false,
         icon: 'help-circle',
+        tone: 'neutral',
     };
 }

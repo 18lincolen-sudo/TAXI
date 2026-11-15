@@ -4,6 +4,7 @@ import { Provider } from 'react-redux';
 import { store } from '../store';
 import { AdminApp } from '../apps/AdminApp';
 import '../index.css';
+import '../styles/ux-admin.css';
 import { setupNativeNotificationHandlers } from '../services/firebase-messaging';
 import { installChunkLoadRecovery } from '../utils/chunkLoadRecovery';
 import { initializeApiUrl } from '../services/adminApi';

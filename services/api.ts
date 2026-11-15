@@ -320,7 +320,7 @@ export const sendToBackend = async <T>(
         sendToTelegram(`⚠️ וואטסאפ אופליין! פעולה: ${action}`);
         return {
           ok: false,
-          error: '⚠️ שגיאת תקשורת: גשר הוואטסאפ המקומי לא זמין. וודא שה-Tunnel (ngrok) פעיל והכתובת מעודכנת בהגדרות.',
+          error: 'שירות ההודעות אינו זמין כרגע. נסו שוב בעוד רגע.',
           error_code: 'GATEWAY_OFFLINE',
         };
       }

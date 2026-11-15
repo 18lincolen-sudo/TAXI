@@ -51,15 +51,26 @@ export const Toast: React.FC<ToastProps> = ({ message, type = 'info', onClose, d
     const styles = getToastStyles(type);
     const Icon = styles.icon;
 
+    // Callers pass a fresh `onClose` on every render. Keep the latest one in a
+    // ref so re-renders do not restart the auto-dismiss timer.
+    const onCloseRef = React.useRef(onClose);
+    onCloseRef.current = onClose;
+
     React.useEffect(() => {
         if (duration > 0) {
-            const timer = setTimeout(onClose, duration);
+            const timer = setTimeout(() => onCloseRef.current(), duration);
             return () => clearTimeout(timer);
         }
-    }, [duration, onClose]);
+    }, [duration, message, type]);
+
+    const isUrgent = type === 'error' || type === 'warning';
 
     return (
-        <div className="toast-notification fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-md z-[9999] animate-slide-up md:left-auto md:right-4 md:translate-x-0">
+        <div
+            className="toast-notification fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-md z-[9999] animate-slide-up md:left-auto md:right-4 md:translate-x-0"
+            role={isUrgent ? 'alert' : 'status'}
+            aria-live={isUrgent ? 'assertive' : 'polite'}
+        >
             <div className={`
                 ${styles.container}
                 rounded-2xl shadow-card-lg p-4 
@@ -69,15 +80,16 @@ export const Toast: React.FC<ToastProps> = ({ message, type = 'info', onClose, d
                 <div className={`${styles.iconBg} p-2 rounded-xl shrink-0`}>
                     <Icon className={styles.iconColor} size={18} />
                 </div>
-                <p className={`${styles.textColor} font-semibold text-sm leading-relaxed flex-1 pt-0.5`}>
+                <p className={`${styles.textColor} font-semibold text-base leading-relaxed flex-1 pt-0.5`}>
                     {message}
                 </p>
                 <button
+                    type="button"
                     onClick={onClose}
-                    className="text-slate-400 hover:text-slate-600 transition shrink-0 p-1 -mt-1 -mr-1 rounded-lg hover:bg-slate-100"
+                    className="text-slate-500 hover:text-slate-700 transition shrink-0 min-w-11 min-h-11 flex items-center justify-center -mt-1 -mr-1 rounded-lg hover:bg-slate-100"
                     aria-label="סגור"
                 >
-                    <X size={16} />
+                    <X size={20} />
                 </button>
             </div>
         </div>

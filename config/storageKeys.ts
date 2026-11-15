@@ -12,6 +12,12 @@ export const STORAGE_KEYS = {
   DRIVER_TOKEN: 'taxi_driver_token',
   DRIVER_ID: 'taxi_driver_id',
   DRIVER_PHONE: 'driver_phone',
+  /** 'online' | 'offline': the driver's own availability choice, kept across reloads. */
+  DRIVER_AVAILABILITY: 'taxi_driver_availability',
+  /** Prefix + normalized phone: set once the driver accepted the terms on this device. */
+  DRIVER_TERMS_ACCEPTED_PREFIX: 'taxi_driver_terms_accepted_',
+  /** sessionStorage: where to send the driver after logging in (ride or payment link). */
+  DRIVER_LOGIN_RETURN: 'taxi_driver_login_return',
   PASSENGER_PHONE: 'taxi_passenger_phone',
   PASSENGER_TOKEN: 'taxi_passenger_token',
 } as const;

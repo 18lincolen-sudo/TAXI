@@ -15,6 +15,9 @@ interface PendingDriver {
 interface PendingDriversPanelProps {
     /** Auth token for admin actions */
     authToken: string;
+    fleetPending?: unknown[];
+    onChanged?: () => void | Promise<void>;
+    onNotify?: (notice: { message: string; type: 'success' | 'error' | 'info' | 'warning' }) => void;
 }
 
 /**

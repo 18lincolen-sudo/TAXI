@@ -5660,7 +5660,7 @@ body.admin-theme-light {
   outline-offset: 1px;
 }
 
-.app-shell-admin :is(.admin-content, .admin-login) button:not(.admin-confirm-button):not(.admin-danger-button):not(.admin-whatsapp-link):not(.admin-action-sync):not(.admin-action-setup):not(.admin-action-info):not(.admin-action-danger):not(.admin-payment-alert-acknowledge),
+.app-shell-admin :is(.admin-content, .admin-login) button:not(.admin-confirm-button):not(.admin-danger-button):not(.admin-whatsapp-link):not(.admin-action-sync):not(.admin-action-setup):not(.admin-action-info):not(.admin-action-danger):not(.admin-payment-alert-acknowledge):not(.tp-cta),
 .app-shell-admin :is(button.admin-neutral-button, a.admin-button-primary, a.admin-button-secondary, a.btn-primary, a.btn-secondary, [role="tab"]) {
   box-sizing: border-box;
   min-height: 44px;
@@ -5680,7 +5680,7 @@ body.admin-theme-light {
   transform: none;
 }
 
-.app-shell-admin :is(.admin-content, .admin-login) button:not(.admin-confirm-button):not(.admin-danger-button):not(.admin-whatsapp-link):not(.admin-action-sync):not(.admin-action-setup):not(.admin-action-info):not(.admin-action-danger):not(.admin-payment-alert-acknowledge):hover:not(:disabled),
+.app-shell-admin :is(.admin-content, .admin-login) button:not(.admin-confirm-button):not(.admin-danger-button):not(.admin-whatsapp-link):not(.admin-action-sync):not(.admin-action-setup):not(.admin-action-info):not(.admin-action-danger):not(.admin-payment-alert-acknowledge):not(.tp-cta):hover:not(:disabled),
 .app-shell-admin :is(button.admin-neutral-button, a.admin-button-primary, a.admin-button-secondary, a.btn-primary, a.btn-secondary, [role="tab"]):hover:not(:disabled) {
   border-color: var(--admin-control-border);
   background: var(--admin-control-hover);
@@ -5942,7 +5942,7 @@ body.admin-theme-light {
   [class*="bg-purple-"], [class*="bg-violet-"], [class*="bg-pink-"],
   [class*="bg-green-"], [class*="bg-emerald-"], [class*="bg-teal-"],
   [class*="bg-red-"], [class*="bg-rose-"], [class*="bg-gold-"], [class*="bg-primary-"]
-):not(button):not(.admin-whatsapp-link) {
+):not(button):not(.admin-whatsapp-link):not(.admin-status):not(.tp-checkbox-box) {
   border-color: var(--admin-border);
   background-color: var(--admin-surface-raised);
 }
@@ -5953,7 +5953,7 @@ body.admin-theme-light {
   [class*="text-purple-"], [class*="text-violet-"], [class*="text-pink-"],
   [class*="text-green-"], [class*="text-emerald-"], [class*="text-teal-"],
   [class*="text-red-"], [class*="text-rose-"], [class*="text-gold-"], [class*="text-primary-"]
-):not(button):not(.admin-whatsapp-link) {
+):not(button):not(.admin-whatsapp-link):not(.admin-status):not(.tp-checkbox-box) {
   color: var(--admin-text-secondary);
 }
 
@@ -6030,414 +6030,490 @@ body.admin-theme-light {
   }
 }
 
-/* Operational UI refresh: solid surfaces, readable type, and explicit actions. */
-.app-shell-admin .admin-content {
-  font-size: 15px;
-  line-height: 1.55;
+/* ============================================================
+   TP ACTION SYSTEM: one clear primary action per screen.
+   Keep this the LAST section of the file. It relies on source
+   order (not !important) to win against the role layers above.
+   Vocabulary:
+     .tp-cta                 the single primary action of a screen
+     .tp-cta--go|pay|danger  colour by meaning (default = brand blue)
+     .tp-cta--inline         content-width primary for toolbars
+     .tp-cta--xl             extra-tall primary (driver ride actions)
+     .tp-action-secondary    outlined secondary action
+     .tp-action-quiet        text-style minor action (>=44px tap area)
+     .tp-action-stack        vertical, centred group: primary first
+     .tp-cta-hint            reason line under a disabled primary
+     .tp-field-error         validation message next to a field
+     .tp-dialog*             shared confirmation dialog
+   ============================================================ */
+
+/* Tokens: light surfaces */
+.app-shell-passenger,
+.app-shell,
+.app-shell-driver.driver-theme-light,
+.app-shell-admin.admin-theme-light {
+  --tp-brand: #1d4ed8;
+  --tp-brand-ink: #ffffff;
+  --tp-brand-hover: #1e40af;
+  --tp-brand-edge: #1e40af;
+  --tp-go: #15803d;
+  --tp-go-ink: #ffffff;
+  --tp-go-hover: #166534;
+  --tp-go-edge: #166534;
+  --tp-pay: #f59e0b;
+  --tp-pay-ink: #111827;
+  --tp-pay-hover: #d97706;
+  --tp-pay-edge: #b45309;
+  --tp-danger: #b91c1c;
+  --tp-danger-ink: #ffffff;
+  --tp-danger-hover: #991b1b;
+  --tp-danger-edge: #991b1b;
+  --tp-danger-text: #b91c1c;
+  --tp-off-bg: #e2e8f0;
+  --tp-off-ink: #475569;
+  --tp-off-edge: #cbd5e1;
+  --tp-quiet-surface: #ffffff;
+  --tp-quiet-ink: #0f172a;
+  --tp-quiet-edge: #64748b;
+  --tp-quiet-hover: #f1f5f9;
+  --tp-hint-ink: #475569;
+  --tp-focus-ring: #1d4ed8;
+  --tp-dialog-surface: #ffffff;
+  --tp-dialog-ink: #0f172a;
+  --tp-dialog-muted: #475569;
+  --tp-dialog-edge: #cbd5e1;
 }
 
-.app-shell-admin .toast-notification {
-  top: 5rem;
-  bottom: auto;
+/* Tokens: dark surfaces (bright fills with dark ink stay visible on dark) */
+.app-shell-driver:not(.driver-theme-light),
+.app-shell-admin:not(.admin-theme-light) {
+  --tp-brand: #3b82f6;
+  --tp-brand-ink: #070d18;
+  --tp-brand-hover: #60a5fa;
+  --tp-brand-edge: #93c5fd;
+  --tp-go: #22c55e;
+  --tp-go-ink: #052e16;
+  --tp-go-hover: #4ade80;
+  --tp-go-edge: #86efac;
+  --tp-pay: #fbbf24;
+  --tp-pay-ink: #111827;
+  --tp-pay-hover: #f59e0b;
+  --tp-pay-edge: #fde68a;
+  --tp-danger: #dc2626;
+  --tp-danger-ink: #ffffff;
+  --tp-danger-hover: #b91c1c;
+  --tp-danger-edge: #f87171;
+  --tp-danger-text: #fca5a5;
+  --tp-off-bg: #232f41;
+  --tp-off-ink: #cbd5e1;
+  --tp-off-edge: #3b4a5f;
+  --tp-quiet-surface: #17202d;
+  --tp-quiet-ink: #f1f5f9;
+  --tp-quiet-edge: #8594a8;
+  --tp-quiet-hover: #223044;
+  --tp-hint-ink: #cbd5e1;
+  --tp-focus-ring: #93c5fd;
+  --tp-dialog-surface: #1a212b;
+  --tp-dialog-ink: #f1f5f9;
+  --tp-dialog-muted: #cbd5e1;
+  --tp-dialog-edge: #3b4a5f;
 }
 
-.app-shell-admin .admin-content :is(h1, h2, h3) {
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-}
-
-.app-shell-admin .admin-content [class~="text-[10px]"] {
-  font-size: 0.75rem !important;
-  letter-spacing: 0.015em !important;
-}
-
-.app-shell-admin .admin-content :is(.dashboard-panel, .table-container, .admin-card, .admin-section) {
+/* Primary */
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-cta {
+  --tp-cta-bg: var(--tp-brand);
+  --tp-cta-ink: var(--tp-brand-ink);
+  --tp-cta-hover: var(--tp-brand-hover);
+  --tp-cta-edge: var(--tp-brand-edge);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  inline-size: 100%;
+  max-inline-size: 28rem;
+  min-block-size: 60px;
+  margin-inline: auto;
+  padding: 12px 20px;
+  border: 2px solid var(--tp-cta-edge);
   border-radius: 14px;
-  box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
-}
-
-.app-shell-admin .admin-content :is(button, a[role="button"], [role="tab"]) {
-  min-height: 44px;
-  letter-spacing: 0;
-}
-
-.app-shell-admin .admin-content :is(.admin-button-primary, .admin-button-secondary, .btn-primary, .btn-secondary, .btn-accent) {
-  min-height: 48px;
-  border-radius: 8px;
-  font-size: 0.9375rem;
-  font-weight: 700;
-  letter-spacing: 0;
-  box-shadow: none;
-}
-
-.app-shell-admin .admin-content .admin-dashboard-tab {
-  min-height: 48px;
-  padding-inline: 14px;
-  font-size: 0.875rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.app-shell-admin.admin-theme-light .admin-content .dashboard-panel,
-.app-shell-admin.admin-theme-light .admin-content .table-container,
-.app-shell-admin.admin-theme-light .admin-content .surface-card {
-  border-color: #d7dee8;
-  background: #fff;
-  color: #172033;
-  box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
-}
-
-.app-shell-admin.admin-theme-light .admin-content :is(input, select, textarea) {
-  min-height: 44px;
-  border: 1px solid #aab5c4;
-  border-radius: 8px;
-  background: #fff;
-  color: #172033;
-  font-size: 0.9375rem;
-}
-
-.app-shell-admin.admin-theme-light .admin-content :is(input, select, textarea)::placeholder {
-  color: #657287;
-  opacity: 1;
-}
-
-.admin-orders-table th,
-.admin-drivers-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 13px 14px;
-  background: #f1f4f8;
-  color: #38465a;
-  font-size: 0.75rem;
-  font-weight: 750;
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-
-.admin-orders-table td,
-.admin-drivers-table td {
-  padding: 14px;
-  color: #253247;
-  font-size: 0.875rem;
-  line-height: 1.45;
-  vertical-align: middle;
-}
-
-.admin-orders-table tbody tr,
-.admin-drivers-table tbody tr {
-  border-bottom: 1px solid #e2e7ef;
-}
-
-.admin-orders-table tbody tr:hover,
-.admin-drivers-table tbody tr:hover {
-  background: #f7f9fc;
-}
-
-.admin-create-order-modal {
-  border: 1px solid #cbd5e1;
-  border-radius: 16px !important;
-  background: #fff !important;
-  color: #172033 !important;
-}
-
-.admin-create-order-modal > header {
-  min-height: 76px;
-  padding: 16px 22px !important;
-  background: #183b63 !important;
-  background-image: none !important;
-}
-
-.admin-create-order-modal > header h2 {
-  font-size: 1.5rem !important;
+  background: var(--tp-cta-bg);
+  color: var(--tp-cta-ink);
+  font-family: inherit;
+  font-size: 1.125rem;
+  font-weight: 800;
   line-height: 1.25;
+  letter-spacing: 0;
+  text-align: center;
+  text-decoration: none;
+  text-transform: none;
+  box-shadow: 0 6px 16px rgba(2, 6, 23, 0.18);
+  opacity: 1;
+  filter: none;
+  transform: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
-.admin-create-order-modal > header p {
-  color: #e2eaf4 !important;
-  font-size: 0.8125rem !important;
-  letter-spacing: 0.02em !important;
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-cta.tp-cta--go {
+  --tp-cta-bg: var(--tp-go);
+  --tp-cta-ink: var(--tp-go-ink);
+  --tp-cta-hover: var(--tp-go-hover);
+  --tp-cta-edge: var(--tp-go-edge);
 }
 
-.admin-create-order-form {
-  gap: 1.25rem;
-  padding: clamp(16px, 3vw, 28px) !important;
-  background: #fff !important;
-  color: #172033 !important;
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-cta.tp-cta--pay {
+  --tp-cta-bg: var(--tp-pay);
+  --tp-cta-ink: var(--tp-pay-ink);
+  --tp-cta-hover: var(--tp-pay-hover);
+  --tp-cta-edge: var(--tp-pay-edge);
 }
 
-.admin-create-order-form label:not(:has(input[type="checkbox"])) {
-  color: #344256;
-  font-size: 0.875rem !important;
-  font-weight: 700 !important;
-  letter-spacing: 0 !important;
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-cta.tp-cta--danger {
+  --tp-cta-bg: var(--tp-danger);
+  --tp-cta-ink: var(--tp-danger-ink);
+  --tp-cta-hover: var(--tp-danger-hover);
+  --tp-cta-edge: var(--tp-danger-edge);
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-cta.tp-cta--inline {
+  inline-size: auto;
+  max-inline-size: none;
+  min-block-size: 52px;
+  margin-inline: 0;
+  padding-inline: 22px;
+  font-size: 1rem;
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-cta.tp-cta--xl {
+  min-block-size: 72px;
+  border-radius: 18px;
+  font-size: 1.3125rem;
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-cta:hover:not(:disabled) {
+  border-color: var(--tp-cta-edge);
+  background: var(--tp-cta-hover);
+  color: var(--tp-cta-ink);
+  box-shadow: 0 8px 20px rgba(2, 6, 23, 0.22);
+  transform: none;
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-cta:active:not(:disabled) {
+  box-shadow: 0 2px 6px rgba(2, 6, 23, 0.2);
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]):is(.tp-cta, .tp-action-secondary, .tp-action-quiet):focus-visible {
+  outline: 3px solid var(--tp-focus-ring);
+  outline-offset: 3px;
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-cta:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--tp-off-edge);
+  background: var(--tp-off-bg);
+  color: var(--tp-off-ink);
+  box-shadow: none;
+  opacity: 1;
+  filter: none;
+  cursor: not-allowed;
+}
+
+/* Icons inside actions: drop the global icon chip (padding + tinted square). */
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]):is(.tp-cta, .tp-action-secondary, .tp-action-quiet) svg {
+  flex-shrink: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+
+/* Secondary */
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-action-secondary {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  inline-size: 100%;
+  max-inline-size: 28rem;
+  min-block-size: 48px;
+  margin-inline: auto;
+  padding: 10px 18px;
+  border: 2px solid var(--tp-quiet-edge);
+  border-radius: 12px;
+  background: var(--tp-quiet-surface);
+  color: var(--tp-quiet-ink);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  box-shadow: none;
+  opacity: 1;
+  transform: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 140ms ease;
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-action-secondary:hover:not(:disabled) {
+  border-color: var(--tp-quiet-edge);
+  background: var(--tp-quiet-hover);
+  color: var(--tp-quiet-ink);
+  transform: none;
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-action-secondary.tp-action-secondary--danger {
+  border-color: var(--tp-danger-text);
+  color: var(--tp-danger-text);
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-action-secondary.tp-action-secondary--inline {
+  inline-size: auto;
+  max-inline-size: none;
+  margin-inline: 0;
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-action-secondary:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--tp-off-edge);
+  background: var(--tp-off-bg);
+  color: var(--tp-off-ink);
+  cursor: not-allowed;
+}
+
+/* Quiet */
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-action-quiet {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  inline-size: fit-content;
+  min-block-size: 44px;
+  margin-inline: auto;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--tp-quiet-ink);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  box-shadow: none;
+  opacity: 1;
+  transform: none;
+  cursor: pointer;
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-action-quiet:hover:not(:disabled) {
+  background: var(--tp-quiet-hover);
+  color: var(--tp-quiet-ink);
+  transform: none;
+}
+
+/* Layout helpers */
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) .tp-action-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  inline-size: 100%;
+  max-inline-size: 28rem;
+  margin-inline: auto;
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) .tp-cta-hint {
+  max-inline-size: 28rem;
+  margin: 8px auto 0;
+  color: var(--tp-hint-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) .tp-field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-block-start: 6px;
+  color: var(--tp-danger-text);
+  font-size: 0.875rem;
+  font-weight: 600;
   line-height: 1.4;
 }
 
-.admin-create-order-form :is(input:not([type="checkbox"]), select, textarea) {
-  min-height: 48px;
-  border: 1.5px solid #9aa9bb !important;
-  border-radius: 9px !important;
-  background: #fff !important;
-  color: #172033 !important;
-  font-size: 1rem !important;
-  font-weight: 550;
-  box-shadow: none !important;
-}
-
-.admin-create-order-form textarea {
-  min-height: 96px !important;
-}
-
-.admin-create-order-form :is(input, select, textarea):focus-visible {
-  border-color: #1769aa !important;
-  outline: 3px solid rgb(23 105 170 / 22%) !important;
-  outline-offset: 1px;
-}
-
-.admin-create-order-form label:has(input[type="checkbox"]) {
-  min-height: 52px;
-  padding: 9px 12px;
-  border: 1px solid #c4cfdd;
-  border-radius: 9px;
-  background: #f7f9fc;
-}
-
-.admin-create-order-form label:has(input[type="checkbox"]) > div {
-  border-color: #58677a;
-}
-
-.admin-create-order-form label:has(input[type="checkbox"]):focus-within {
-  outline: 3px solid rgb(23 105 170 / 22%);
-  outline-offset: 2px;
-}
-
-.app-shell-admin:has(.admin-create-order-modal) .toast-notification {
-  top: max(1rem, env(safe-area-inset-top));
-  bottom: auto;
-}
-
-.admin-create-order-form :is(.surface-card, .bg-slate-50) {
-  border-color: #d4dce7 !important;
-  background: #f7f9fc !important;
-  color: #243247 !important;
-}
-
-.app-shell-driver .driver-complete-shell {
-  font-size: 17px;
-  line-height: 1.65;
-}
-
-.app-shell-driver .driver-complete-shell [class~="text-[10px]"],
-.app-shell-driver .driver-complete-shell [class~="text-xs"] {
-  font-size: 0.875rem !important;
-}
-
-.app-shell-driver.driver-theme-light .driver-portal-shell {
-  background: #f2f5f9;
-  color: #142033;
-}
-
-.app-shell-driver.driver-theme-light .driver-portal-shell :is(.dashboard-panel, .surface-card, .bg-white, .bg-slate-50) {
-  border-color: #d3dce7;
-  background-color: #fff;
-  color: #172033;
-  box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
-}
-
-.app-shell-driver.driver-theme-light .driver-auth-shell,
-.app-shell-driver.driver-theme-light .driver-registration-shell,
-.app-shell-driver.driver-theme-light .driver-payment-shell,
-.app-shell-driver.driver-theme-light .driver-accept-shell {
-  background: #f2f5f9;
-  color: #172033;
-}
-
-.app-shell-driver .driver-auth-card,
-.app-shell-driver .driver-registration-card {
-  border-color: #d3dce7;
-  background: #fff;
-  color: #172033;
-}
-
-.app-shell-driver :is(.driver-auth-card, .driver-registration-card) :is(input, select, textarea) {
-  min-height: 48px;
-  border: 1.5px solid #9aa9bb;
-  background: #fff;
-  color: #172033;
-  font-size: 1rem;
-}
-
-.app-shell-driver :is(.driver-auth-card, .driver-registration-card) :is(label, input, select, textarea, button) {
-  line-height: 1.45;
-}
-
-.app-shell-driver.driver-theme-light .driver-payment-shell > div {
-  border-color: #d3dce7;
-  background: #fff;
-  background-image: none;
-  color: #172033;
-  box-shadow: 0 3px 12px rgb(15 23 42 / 8%);
-}
-
-.app-shell-driver.driver-theme-light .driver-payment-shell :is(h1, h2, p.text-white, .text-slate-400, .text-slate-500) {
-  color: #26364c;
-}
-
-.app-shell-driver.driver-theme-light .driver-payment-shell .driver-payment-order-id {
-  border-color: #b8c4d3;
-  background: #eef2f7;
-  color: #172033;
-}
-
-.app-shell-driver.driver-theme-light .driver-payment-shell label {
-  border-color: #b8c4d3 !important;
-  background: #fff !important;
-  color: #172033;
-}
-
-.app-shell-driver.driver-theme-light .driver-payment-shell label :is(.text-white, .text-slate-500, .text-slate-400) {
-  color: #344256 !important;
-}
-
-.app-shell-driver.driver-theme-light .driver-payment-shell :is(button, a[role="button"]) {
-  min-height: 48px;
-  font-size: 1rem;
-  font-weight: 750;
-}
-
-.app-shell-driver.driver-theme-light .driver-accept-shell .driver-accept-card {
-  border-color: #d3dce7;
-  background: #fff;
-  color: #172033;
-  box-shadow: 0 3px 12px rgb(15 23 42 / 8%);
-}
-
-.app-shell-driver.driver-theme-light .driver-complete-shell {
-  --driver-complete-bg: #f2f5f9;
-  --driver-complete-surface: #fff;
-  --driver-complete-surface-soft: #f8fafc;
-  --driver-complete-surface-raised: #e9eef5;
-  --driver-complete-text: #142033;
-  --driver-complete-text-secondary: #2f3e52;
-  --driver-complete-text-muted: #526176;
-  --driver-complete-border: #cbd5e1;
-  --driver-complete-focus: #155eaa;
-  background: var(--driver-complete-bg);
-}
-
-.app-shell-driver .driver-complete-card,
-.app-shell-driver .driver-complete-shell .driver-ride-actions {
-  border-radius: 14px;
-  box-shadow: 0 3px 12px rgb(15 23 42 / 8%);
-  backdrop-filter: none;
-}
-
-.app-shell-driver .driver-complete-shell .driver-action-cta {
-  min-height: 84px;
-  border-radius: 12px;
-  font-size: clamp(1.125rem, 2.2vw, 1.375rem);
+/* Existing driver state buttons: restore the size and weight that the
+   route-wide min-height and font resets were flattening. Colours stay. */
+.app-shell-driver :is(button, a[href]).driver-state-primary-button {
+  min-height: 60px;
+  font-size: 1.125rem;
   font-weight: 800;
   line-height: 1.25;
 }
 
-.app-shell-driver .driver-complete-shell .driver-ride-map {
-  height: clamp(132px, 25vw, 220px);
-}
-
-.app-shell-driver .driver-complete-shell .driver-action-cta.driver-action-arrived {
-  border: 2px solid #075985;
-  background: #075985;
-  color: #fff;
-}
-
-.app-shell-driver .driver-complete-shell .driver-action-cta.driver-action-started {
-  border: 2px solid #1d4ed8;
-  background: #1d4ed8;
-  color: #fff;
-}
-
-.app-shell-driver .driver-complete-shell .driver-action-cta.driver-action-completed {
-  border: 2px solid #166534;
-  background: #166534;
-  color: #fff;
-}
-
-.app-shell-driver .driver-complete-shell .driver-ride-actions > button:not(.driver-action-arrived):not(.driver-action-started):not(.driver-action-completed) {
-  min-height: 60px;
+.app-shell-driver :is(button, a[href]).driver-state-secondary-button {
+  min-height: 52px;
   font-size: 1rem;
   font-weight: 700;
+  line-height: 1.3;
 }
 
-.app-shell-driver .driver-state-page .driver-state-panel,
-.app-shell-driver .driver-portal-shell .dashboard-panel,
-.app-shell-driver .driver-portal-shell .surface-card,
-.app-shell-driver .driver-auth-card,
-.app-shell-driver .driver-registration-card {
-  border-radius: 14px;
-  box-shadow: 0 3px 12px rgb(15 23 42 / 8%);
-  backdrop-filter: none;
+/* Shared confirmation dialog */
+.tp-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(2, 6, 23, 0.72);
 }
 
-.app-shell-driver.driver-theme-light .driver-portal-shell :is(button, a[role="button"]) {
-  min-height: 46px;
-  font-size: 0.9375rem;
-  line-height: 1.35;
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) .tp-dialog {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 26rem;
+  max-block-size: calc(100dvh - 40px);
+  overflow-y: auto;
+  padding: 28px 22px 22px;
+  border: 1px solid var(--tp-dialog-edge);
+  border-radius: 20px;
+  background: var(--tp-dialog-surface);
+  color: var(--tp-dialog-ink);
+  box-shadow: 0 24px 64px rgba(2, 6, 23, 0.45);
+  text-align: center;
 }
 
-.app-shell-driver.driver-theme-light .driver-portal-shell :is(input, select, textarea) {
-  min-height: 46px;
-  border: 1px solid #9aa9bb;
-  background-color: #fff;
-  color: #142033;
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) .tp-dialog .tp-dialog-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 64px;
+  block-size: 64px;
+  margin: 0 auto 16px;
+  border: 2px solid var(--tp-dialog-edge);
+  border-radius: 18px;
+  color: var(--tp-dialog-ink);
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) .tp-dialog .tp-dialog-icon--danger {
+  border-color: var(--tp-danger-text);
+  color: var(--tp-danger-text);
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) .tp-dialog .tp-dialog-icon--success {
+  border-color: var(--tp-go);
+  color: var(--tp-go);
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) .tp-dialog .tp-dialog-title {
+  margin: 0 0 8px;
+  color: var(--tp-dialog-ink);
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+:is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) .tp-dialog .tp-dialog-message {
+  margin: 0 0 22px;
+  color: var(--tp-dialog-muted);
   font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.55;
 }
 
-.app-shell-driver.driver-theme-light .driver-bottom-nav {
-  background: #fff;
-  border-color: #cbd5e1;
-  box-shadow: 0 -3px 12px rgb(15 23 42 / 8%);
-  backdrop-filter: none;
+/* Admin: semantic status tones (kept in colour by the :not(.admin-status)
+   exclusions on the neutralising rules above). */
+.app-shell-admin {
+  --admin-warning-bg: #fdf3d7;
+  --admin-warning-text: #7a4a06;
+  --admin-warning-border: #e6c46a;
+  --admin-info-bg: #e6eefb;
+  --admin-info-text: #1e4a8f;
+  --admin-info-border: #a9c2ec;
+  --admin-success-border: #a8cdb6;
+  --admin-danger-border: #e2aeb2;
 }
 
-.app-shell-admin .admin-top-header,
-.app-shell-admin .admin-mobile-header,
-.app-shell-driver .driver-topbar {
-  backdrop-filter: none;
+.app-shell-admin:not(.admin-theme-light) {
+  --admin-warning-bg: #3d3115;
+  --admin-warning-text: #f5d48a;
+  --admin-warning-border: #6b5620;
+  --admin-info-bg: #1c2e4a;
+  --admin-info-text: #b3cdfa;
+  --admin-info-border: #33507f;
+  --admin-success-border: #3b6650;
+  --admin-danger-border: #6b3f45;
 }
 
-.app-shell-driver.driver-theme-light .driver-complete-shell .driver-ride-actions {
-  border-color: #cbd5e1;
-  background: #fff;
+.app-shell-admin .admin-status {
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface-raised);
+  color: var(--admin-text-secondary);
 }
 
-@media (max-width: 639px) {
-  .app-shell-driver .driver-complete-shell .driver-ride-actions {
-    position: fixed;
-    inset-inline: 10px;
-    bottom: max(8px, env(safe-area-inset-bottom));
-    z-index: 80;
-    width: min(calc(100% - 20px), 480px);
-    margin-inline: auto;
-    grid-template-columns: minmax(0, 1fr);
-    padding: 10px;
-    border: 1px solid #cbd5e1;
-    background: #fff;
+.app-shell-admin .admin-status.admin-status--warning {
+  border-color: var(--admin-warning-border);
+  background: var(--admin-warning-bg);
+  color: var(--admin-warning-text);
+}
+
+.app-shell-admin .admin-status.admin-status--info {
+  border-color: var(--admin-info-border);
+  background: var(--admin-info-bg);
+  color: var(--admin-info-text);
+}
+
+.app-shell-admin .admin-status.admin-status--success {
+  border-color: var(--admin-success-border);
+  background: var(--admin-success-bg);
+  color: var(--admin-success-text);
+}
+
+.app-shell-admin .admin-status.admin-status--danger {
+  border-color: var(--admin-danger-border);
+  background: var(--admin-danger-bg);
+  color: var(--admin-danger-text);
+}
+
+/* Admin: the selected tab / period / mode is visibly selected. The neutral
+   button rule reads these tokens, so re-scoping them inverts the control. */
+.app-shell-admin :is(.tab-pill-active, .tab-pill[aria-pressed="true"], [role="tab"][aria-selected="true"], .tp-segment[aria-pressed="true"]) {
+  --admin-control: var(--admin-text);
+  --admin-control-text: var(--admin-surface);
+  --admin-control-border: var(--admin-text);
+  --admin-control-hover: var(--admin-text-secondary);
+}
+
+.app-shell-admin .admin-dashboard-tab .admin-dashboard-tab-icon.is-active {
+  background: transparent;
+  color: inherit;
+}
+
+@media (max-width: 640px) {
+  :is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-cta:not(.tp-cta--inline):not(.tp-cta--xl) {
+    min-block-size: 64px;
   }
 
-  .app-shell-driver .driver-complete-shell {
-    padding-bottom: max(188px, calc(176px + env(safe-area-inset-bottom)));
+  :is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]).tp-action-secondary {
+    min-block-size: 52px;
   }
 
-  .app-shell-driver .driver-complete-shell .driver-action-cta {
-    min-height: 84px;
+  .app-shell-driver :is(button, a[href]).driver-state-primary-button {
+    min-height: 64px;
   }
+}
 
-  .admin-create-order-modal > header h2 {
-    font-size: 1.25rem !important;
-  }
-
-  .admin-create-order-form {
-    gap: 1rem;
+@media (prefers-reduced-motion: reduce) {
+  :is(.app-shell-passenger, .app-shell, .app-shell-driver, .app-shell-admin) :is(button, a[href]):is(.tp-cta, .tp-action-secondary, .tp-action-quiet) {
+    transition-duration: 0.01ms;
   }
 }

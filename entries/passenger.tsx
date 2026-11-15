@@ -4,6 +4,7 @@ import { Provider } from 'react-redux';
 import { store } from '../store';
 import { PassengerApp } from '../apps/PassengerApp';
 import '../index.css';
+import '../styles/ux-passenger.css';
 import { installChunkLoadRecovery } from '../utils/chunkLoadRecovery';
 import { initializeApiUrl } from '../services/passengerApi';
 

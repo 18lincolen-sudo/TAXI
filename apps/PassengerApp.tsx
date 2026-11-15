@@ -2,15 +2,36 @@ import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Helmet, HelmetProvider } from 'react-helmet-async';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { sendToBackend } from '../services/passengerApi';
-import { completeWhatsAppLogin, startWhatsAppLogin, waitForWhatsAppLogin, WhatsAppLoginSession } from '../services/whatsappLogin';
+import {
+    clearPassengerSession,
+    extractRecentRoutes,
+    forgetPassengerSessionCheck,
+    getPassengerHistory,
+    isActiveOrderStatus,
+    isPassengerSessionFresh,
+    saveRecentRoutes,
+    verifyPassengerSession,
+} from '../services/passengerApi';
+import {
+    clearPendingWhatsAppLogin,
+    completeWhatsAppLogin,
+    loadPendingWhatsAppLogin,
+    savePendingWhatsAppLogin,
+    shouldOpenWhatsAppInSameTab,
+    startWhatsAppLogin,
+    waitForWhatsAppLogin,
+    WhatsAppLoginSession,
+} from '../services/whatsappLogin';
 import { normalizePhone, isValidPhone } from '../utils/phone';
 import { PASSENGER_ROUTES } from '../config/routes';
+import { getStatusConfig } from '../config/statusConfig';
 import { PassengerI18nProvider, usePassengerI18n } from '../config/passengerI18n';
 import { PassengerLanguageSwitcher } from '../components/PassengerLanguageSwitcher';
-import { Car, User, MapPin, Bell, ArrowLeft, Loader2, AlertCircle, LogOut, Clock, ShieldCheck, MapIcon, ChevronLeft, ArrowUpLeft, CircleDollarSign, Route as RouteIcon, CarFront, Volume2 } from 'lucide-react';
+import { ConfirmationModal } from '../components/ConfirmationModal';
+import { Car, CarFront, User, MapPin, Loader2, AlertCircle, LogOut, Clock, ShieldCheck, MapIcon, ChevronLeft, ArrowLeft, ArrowUpLeft, CircleDollarSign, Route as RouteIcon, Volume2, MessageCircle, RefreshCw, WifiOff, Info } from 'lucide-react';
 import { RateRide } from '../pages/RateRide';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
+import type { Order } from '../types';
 import { blogArticles } from '../data/blogArticles';
 import { useMasterContent } from '../services/masterContent';
 
@@ -132,41 +153,86 @@ const PassengerRouteEffects: React.FC = () => {
     );
 };
 
+type PassengerAccess = 'checking' | 'valid' | 'unreachable' | 'rejected' | 'guest';
+
+/** Why the login screen is being shown, passed through router state. */
+type AuthNotice = 'expired' | 'required';
+
+const readStoredSession = () => ({
+    phone: localStorage.getItem('taxi_passenger_phone') || '',
+    token: localStorage.getItem('taxi_passenger_token') || '',
+});
+
+/**
+ * Gate for pages that need a logged-in passenger.
+ * - While the server is being asked: a loading screen (never a blank page).
+ * - No answer (offline / timeout): a retry screen. The user stays logged in.
+ * - The server refuses the session: stored credentials are removed and the
+ *   login screen explains that a new login is needed.
+ */
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
-    const [phone, setPhone] = useState(localStorage.getItem('taxi_passenger_phone'));
-    const [token, setToken] = useState(localStorage.getItem('taxi_passenger_token'));
+    const { t, direction } = usePassengerI18n();
+    const [attempt, setAttempt] = useState(0);
+    const [access, setAccess] = useState<PassengerAccess>(() => {
+        const { phone, token } = readStoredSession();
+        if (!phone) return 'guest';
+        return isPassengerSessionFresh(phone, token) ? 'valid' : 'checking';
+    });
 
     useEffect(() => {
-        const syncFromStorage = () => {
-            setPhone(localStorage.getItem('taxi_passenger_phone'));
-            setToken(localStorage.getItem('taxi_passenger_token'));
-        };
-        
-        syncFromStorage();
-        window.addEventListener('storage', syncFromStorage);
-        return () => window.removeEventListener('storage', syncFromStorage);
-    }, []);
-
-    useEffect(() => {
+        const { phone, token } = readStoredSession();
         if (!phone) {
-            setIsAuthorized(false);
+            setAccess('guest');
+            return;
+        }
+        if (isPassengerSessionFresh(phone, token)) {
+            setAccess('valid');
             return;
         }
         let cancelled = false;
-        // Verify token with server
-        sendToBackend('verifyPassengerToken', { phone, token })
-            .then(res => {
-                if (!cancelled) setIsAuthorized(res.ok);
-            })
-            .catch(() => {
-                if (!cancelled) setIsAuthorized(false);
-            });
+        setAccess('checking');
+        void verifyPassengerSession(phone, token).then(result => {
+            if (cancelled) return;
+            if (result === 'rejected') clearPassengerSession();
+            setAccess(result);
+        });
         return () => { cancelled = true; };
-    }, [phone, token]);
+    }, [attempt]);
 
-    if (isAuthorized === null) return null; // Loading state
-    if (!isAuthorized) return <Navigate to={PASSENGER_ROUTES.home} replace />;
+    useEffect(() => {
+        // Logging out in another tab must also close this one.
+        const handleStorage = (event: StorageEvent) => {
+            if (event.key === 'taxi_passenger_phone' && !event.newValue) setAccess('guest');
+        };
+        window.addEventListener('storage', handleStorage);
+        return () => window.removeEventListener('storage', handleStorage);
+    }, []);
+
+    if (access === 'checking') {
+        return <TaxiLoadingScreen label={t('בודקים את החיבור...')} theme="light" dir={direction} />;
+    }
+    if (access === 'unreachable') {
+        return (
+            <main className="passenger-state-screen" dir={direction}>
+                <section className="passenger-state-card" role="alert">
+                    <div className="passenger-state-icon" aria-hidden="true"><WifiOff size={30} /></div>
+                    <h1>{t('אין חיבור לשרת')}</h1>
+                    <p>{t('לא הצלחנו לבדוק את החיבור שלכם. בדקו את האינטרנט ונסו שוב.')}</p>
+                    <div className="tp-action-stack">
+                        <button type="button" className="tp-cta" onClick={() => setAttempt(current => current + 1)}>
+                            <RefreshCw size={22} aria-hidden="true" />
+                            {t('נסו שוב')}
+                        </button>
+                        <Link to={PASSENGER_ROUTES.home} className="tp-action-quiet">{t('חזרה לדף הבית')}</Link>
+                    </div>
+                </section>
+            </main>
+        );
+    }
+    if (access === 'rejected' || access === 'guest') {
+        const authNotice: AuthNotice = access === 'rejected' ? 'expired' : 'required';
+        return <Navigate to={PASSENGER_ROUTES.home} replace state={{ authNotice }} />;
+    }
     return <>{children}</>;
 };
 
@@ -186,14 +252,21 @@ const PassengerLanding: React.FC = () => {
     const { t, direction, language } = usePassengerI18n();
     const masterContent = useMasterContent('passenger');
     const translatedContent = (key: string, fallback: string) => masterContent[`${key}.${language}`] ?? fallback;
-    const [isLoggedIn, setIsLoggedIn] = useState(false);
-    const [authStep, setAuthStep] = useState<'welcome' | 'phone' | 'whatsapp'>('welcome');
-    const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+    const location = useLocation();
+    const authNotice = (location.state as { authNotice?: AuthNotice } | null)?.authNotice;
+    // Read synchronously so a logged-in passenger never sees the login screen flash.
+    const [isLoggedIn, setIsLoggedIn] = useState(() => !!localStorage.getItem('taxi_passenger_phone'));
     const [phone, setPhone] = useState('');
     const [name, setName] = useState('');
+    const [authStep, setAuthStep] = useState<'welcome' | 'phone' | 'whatsapp'>('welcome');
+    const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
     const [authSession, setAuthSession] = useState<WhatsAppLoginSession | null>(null);
-    const [isLoading, setIsLoading] = useState(false);
+    const [isStarting, setIsStarting] = useState(false);
+    const isLoading = isStarting;
     const [error, setError] = useState('');
+    const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+    const [activeOrder, setActiveOrder] = useState<Order | null>(null);
+    const openWhatsAppInSameTab = shouldOpenWhatsAppInSameTab();
     const [welcomePlayed, setWelcomePlayed] = useState(false);
     const [welcomePlaying, setWelcomePlaying] = useState(false);
     const [welcomeSpeechError, setWelcomeSpeechError] = useState('');
@@ -305,87 +378,112 @@ const PassengerLanding: React.FC = () => {
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     }, []);
 
+    // Coming back from WhatsApp can reload the tab: pick the waiting login up again.
     useEffect(() => {
-        const stored = localStorage.getItem('taxi_passenger_phone');
-        if (stored) setIsLoggedIn(true);
+        if (isLoggedIn) return;
+        const pending = loadPendingWhatsAppLogin('passenger');
+        if (!pending) return;
+        setPhone(pending.phone);
+        setAuthSession(pending.session);
+        setAuthStep('whatsapp');
     }, []);
 
-    const handleStartWhatsAppLogin = async () => {
-        if (authMode === 'register' && (!name || name.length < 2)) {
-            setError(t('נא להזין שם מלא'));
-            return;
-        }
+    const handleStartWhatsAppLogin = async (event?: React.FormEvent) => {
+        event?.preventDefault();
+        if (isStarting) return;
         if (!isValidPhone(phone)) {
             setError(t('מספר טלפון לא תקין'));
             return;
         }
-        const whatsappWindow = window.open('about:blank', '_blank');
-        if (!whatsappWindow) {
-            setError(t('יש לאפשר פתיחת חלונות כדי להמשיך לוואטסאפ'));
-            return;
-        }
-        setIsLoading(true);
+        // Desktop: reserve the new tab inside the tap, before any await, so the
+        // browser does not block it. If it is blocked anyway, the waiting step
+        // still offers a direct WhatsApp link. Phones stay in the current tab.
+        const whatsappWindow = openWhatsAppInSameTab ? null : window.open('about:blank', '_blank');
+        setIsStarting(true);
         setError('');
         try {
-            const session = await startWhatsAppLogin(normalizePhone(phone), 'passenger');
-            whatsappWindow.opener = null;
-            whatsappWindow.location.href = session.waLink;
+            const normalizedPhone = normalizePhone(phone);
+            const session = await startWhatsAppLogin(normalizedPhone, 'passenger');
+            savePendingWhatsAppLogin('passenger', { session, phone: normalizedPhone });
             setAuthSession(session);
             setAuthStep('whatsapp');
+            if (openWhatsAppInSameTab) {
+                window.location.href = session.waLink;
+            } else if (whatsappWindow) {
+                whatsappWindow.opener = null;
+                whatsappWindow.location.href = session.waLink;
+            }
         } catch (error) {
-            whatsappWindow.close();
+            whatsappWindow?.close();
             setError(error instanceof Error ? error.message : t('שגיאה בהתחברות לוואטסאפ'));
         } finally {
-            setIsLoading(false);
+            setIsStarting(false);
         }
+    };
+
+    const cancelWhatsAppLogin = () => {
+        clearPendingWhatsAppLogin('passenger');
+        setAuthSession(null);
+        setAuthStep('phone');
+        setError('');
     };
 
     useEffect(() => {
         if (!authSession) return;
         const controller = new AbortController();
-        setIsLoading(true);
         setError('');
         void (async () => {
             try {
                 await waitForWhatsAppLogin(authSession.sessionId, controller.signal);
                 const response = await completeWhatsAppLogin<{ phone: string; token: string }>(
                     authSession.sessionId,
-                    'passenger',
-                    authMode === 'register' ? name : undefined
+                    'passenger'
                 );
                 if (!response.ok || !response.data?.phone || !response.data?.token) {
                     throw new Error(response.error || t('לא ניתן להשלים את ההתחברות'));
                 }
                 const verifiedPhone = normalizePhone(response.data.phone);
                 if (!isValidPhone(verifiedPhone)) throw new Error(t('מספר הטלפון המאומת אינו תקין'));
+                clearPendingWhatsAppLogin('passenger');
+                forgetPassengerSessionCheck();
                 localStorage.setItem('taxi_passenger_phone', verifiedPhone);
                 localStorage.setItem('taxi_passenger_token', response.data.token);
-                if (authMode === 'register') {
-                    localStorage.setItem('taxi_passenger_profile', JSON.stringify({
-                        name, phone: verifiedPhone, totalRides: 0, memberSince: new Date().toISOString()
-                    }));
-                }
                 setAuthSession(null);
+                setAuthStep('phone');
                 setIsLoggedIn(true);
                 navigate(PASSENGER_ROUTES.order);
             } catch (error) {
+                // An abort means this screen went away (or the user cancelled);
+                // the pending record is kept so that a reload can resume.
                 if (controller.signal.aborted) return;
+                clearPendingWhatsAppLogin('passenger');
                 setAuthSession(null);
-                setAuthStep('phone');
                 setError(error instanceof Error ? error.message : t('שגיאה באימות וואטסאפ'));
-            } finally {
-                if (!controller.signal.aborted) setIsLoading(false);
             }
         })();
         return () => controller.abort();
     }, [authSession?.sessionId]);
 
+    // Home shows the ride that is currently in progress, and warms the
+    // "recent routes" shortcut used by the order page.
+    useEffect(() => {
+        if (!isLoggedIn) return;
+        let cancelled = false;
+        void getPassengerHistory(1, 20).then(response => {
+            if (cancelled || !response.ok || !response.data) return;
+            const items: Order[] = Array.isArray(response.data.items) ? response.data.items : [];
+            setActiveOrder(items.find(item => isActiveOrderStatus(item.status)) || null);
+            saveRecentRoutes(extractRecentRoutes(items));
+        });
+        return () => { cancelled = true; };
+    }, [isLoggedIn]);
+
     const handleLogout = () => {
-        localStorage.removeItem('taxi_passenger_phone');
-        localStorage.removeItem('taxi_passenger_token');
-        localStorage.removeItem('taxi_passenger_profile');
+        clearPassengerSession();
+        clearPendingWhatsAppLogin('passenger');
+        setShowLogoutConfirm(false);
+        setActiveOrder(null);
         setIsLoggedIn(false);
-        setAuthStep('welcome');
         setPhone('');
         setAuthSession(null);
     };
@@ -405,6 +503,9 @@ const PassengerLanding: React.FC = () => {
                 profile = { name: 'נוסע', totalRides: 0 };
             }
         }
+        const activeOrderTrackingPath = activeOrder
+            ? `${PASSENGER_ROUTES.trackOrder}?orderId=${encodeURIComponent(String(activeOrder.orderId))}`
+            : PASSENGER_ROUTES.trackOrder;
         return (
             <div className="passenger-home min-h-screen pb-24 font-sans text-slate-900" dir={direction}>
                 <div className="passenger-home-statusbar h-10 bg-slate-900" aria-hidden="true"></div>
@@ -412,7 +513,7 @@ const PassengerLanding: React.FC = () => {
                 <header className="passenger-home-header bg-slate-900 text-white px-6 pb-12 pt-4 rounded-b-[2.5rem] shadow-2xl relative overflow-hidden">
                     <div className="absolute -top-10 -right-10 w-40 h-40 bg-yellow-400 opacity-10 rounded-full blur-3xl"></div>
                     <div className="passenger-home-inner relative z-10">
-                        <div className="flex justify-between items-center mb-6 gap-4">
+                        <div className="passenger-home-topline flex justify-between items-center mb-6 gap-4">
                             <div className="flex items-center gap-3">
                                 <div className="w-12 h-12 bg-yellow-400 rounded-2xl flex items-center justify-center text-slate-900 shadow-lg shrink-0 overflow-hidden">
                                     <img src="/branding/taxipro-icon.svg" alt="" aria-hidden="true" className="h-full w-full object-cover" />
@@ -421,14 +522,6 @@ const PassengerLanding: React.FC = () => {
                                     <p className="text-slate-300 text-xs font-bold uppercase tracking-widest">TAXIPRO</p>
                                     <h1 className="text-xl sm:text-2xl font-black">{t('שלום')}, {profile.name.trim().split(/\s+/)[0] || t('נוסע')}</h1>
                                 </div>
-                            </div>
-                            <div className="flex gap-2 shrink-0">
-                                <Link to={PASSENGER_ROUTES.profile} aria-label={t('מעבר לפרופיל ולהתראות')} className="w-11 h-11 bg-white/10 hover:bg-white/15 rounded-full flex items-center justify-center transition-colors">
-                                    <Bell size={18} />
-                                </Link>
-                                <button onClick={handleLogout} aria-label={t('התנתקות')} className="w-11 h-11 bg-red-500/20 text-red-300 hover:bg-red-500/30 rounded-full flex items-center justify-center transition-colors">
-                                    <LogOut size={18} />
-                                </button>
                             </div>
                         </div>
 
@@ -446,33 +539,45 @@ const PassengerLanding: React.FC = () => {
                 </header>
 
                 <main className="passenger-home-content max-w-6xl mx-auto px-4 sm:px-6 -mt-8 relative z-20 space-y-4">
+                    {activeOrder && (
+                        <Link to={activeOrderTrackingPath} className="passenger-home-active-ride">
+                            <span className="passenger-home-active-ride-icon" aria-hidden="true"><Car size={26} strokeWidth={2.4} /></span>
+                            <span className="passenger-home-active-ride-copy">
+                                <span className="passenger-home-active-ride-eyebrow">{t('הנסיעה שלך')}</span>
+                                <strong>{t(getStatusConfig(String(activeOrder.status)).label)}</strong>
+                                <span className="passenger-home-active-ride-route">{activeOrder.pickupAddress} ← {activeOrder.destinationAddress}</span>
+                            </span>
+                            <span className="passenger-home-active-ride-go">{t('למעקב')}<ChevronLeft size={20} strokeWidth={3} aria-hidden="true" className={direction === 'ltr' ? 'rotate-180' : ''} /></span>
+                        </Link>
+                    )}
+
                     <Link to={PASSENGER_ROUTES.order} className="passenger-home-order-cta group bg-yellow-400 p-6 rounded-3xl shadow-xl shadow-yellow-400/20 flex items-center gap-5 active:scale-95 transition-all">
                         <div className="w-16 h-16 bg-slate-900 rounded-2xl flex items-center justify-center text-yellow-400 shadow-inner">
                             <MapPin size={32} strokeWidth={2.5} />
                         </div>
                         <div className="flex-1">
                             <h2 className="text-2xl font-black text-slate-900 leading-tight">{t('לאן נוסעים?')}</h2>
-                            <p className="text-slate-700 text-sm font-bold">{t('ממשיכים להזמנת נסיעה')}</p>
+                            <p className="text-slate-800 text-base font-bold">{t('לחצו כאן להזמנת מונית')}</p>
                         </div>
                         <div className="w-10 h-10 bg-white/30 rounded-full flex items-center justify-center text-slate-900 group-hover:translate-x-[-5px] transition-transform">
-                            <ChevronLeft size={24} strokeWidth={3} />
+                            <ChevronLeft size={24} strokeWidth={3} className={direction === 'ltr' ? 'rotate-180' : ''} />
                         </div>
                     </Link>
 
                     <div className="grid grid-cols-2 gap-4">
-                        <Link to={PASSENGER_ROUTES.trackOrder} className="passenger-home-shortcut bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center gap-2 active:scale-95 transition-all">
+                        <Link to={activeOrderTrackingPath} className="passenger-home-shortcut bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center gap-2 active:scale-95 transition-all">
                             <div className="w-12 h-12 bg-blue-50 text-blue-500 rounded-xl flex items-center justify-center mb-1">
                                 <Clock size={24} />
                             </div>
-                            <span className="font-black text-sm">{t('מעקב נסיעה')}</span>
-                            <span className="text-[10px] text-slate-600 font-bold">{t('צפה בהזמנות פעילות')}</span>
+                            <span className="font-black text-base">{t('מעקב נסיעה')}</span>
+                            <span className="text-[13px] text-slate-600 font-bold">{t('איפה המונית שלי?')}</span>
                         </Link>
                         <Link to={PASSENGER_ROUTES.profile} className="passenger-home-shortcut bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center text-center gap-2 active:scale-95 transition-all">
                             <div className="w-12 h-12 bg-purple-50 text-purple-500 rounded-xl flex items-center justify-center mb-1">
                                 <User size={24} />
                             </div>
-                            <span className="font-black text-sm">{t('הפרופיל שלי')}</span>
-                            <span className="text-[10px] text-slate-600 font-bold">{t('הגדרות והיסטוריה')}</span>
+                            <span className="font-black text-base">{t('הפרופיל שלי')}</span>
+                            <span className="text-[13px] text-slate-600 font-bold">{t('הגדרות והיסטוריה')}</span>
                         </Link>
                     </div>
                 </main>
@@ -492,24 +597,42 @@ const PassengerLanding: React.FC = () => {
                     </div>
                 </section>
 
+                <div className="passenger-home-logout max-w-6xl mx-auto px-4 sm:px-6 mt-6">
+                    <button type="button" onClick={() => setShowLogoutConfirm(true)} className="tp-action-quiet">
+                        <LogOut size={18} aria-hidden="true" />
+                        {t('יציאה מהחשבון')}
+                    </button>
+                </div>
+
                 <nav aria-label={t('ניווט ראשי לנוסע')} className="passenger-bottom-nav fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-xl border-t border-slate-200 pb-safe z-50 px-6">
                     <div className="max-w-3xl mx-auto flex justify-between py-3">
                         <Link to={PASSENGER_ROUTES.home} aria-current="page" className="flex flex-col items-center gap-1 text-amber-800">
                             <div className="w-12 h-6 bg-yellow-100 rounded-full flex items-center justify-center mb-0.5">
                                 <Car size={20} strokeWidth={2.5} />
                             </div>
-                            <span className="text-xs font-black uppercase tracking-wider">{t('ראשי')}</span>
+                            <span className="text-[13px] font-black">{t('ראשי')}</span>
                         </Link>
                         <Link to={PASSENGER_ROUTES.order} className="flex flex-col items-center gap-1 text-slate-700 hover:text-amber-800 transition-colors">
                             <MapIcon size={20} />
-                            <span className="text-xs font-bold uppercase tracking-wider">{t('הזמנה')}</span>
+                            <span className="text-[13px] font-bold">{t('הזמנה')}</span>
                         </Link>
                         <Link to={PASSENGER_ROUTES.profile} className="flex flex-col items-center gap-1 text-slate-700 hover:text-amber-800 transition-colors">
                             <User size={20} />
-                            <span className="text-xs font-bold uppercase tracking-wider">{t('פרופיל')}</span>
+                            <span className="text-[13px] font-bold">{t('פרופיל')}</span>
                         </Link>
                     </div>
                 </nav>
+
+                <ConfirmationModal
+                    isOpen={showLogoutConfirm}
+                    type="warning"
+                    title={t('לצאת מהחשבון?')}
+                    message={t('כדי להיכנס שוב תצטרכו לאמת את מספר הטלפון בוואטסאפ.')}
+                    confirmText={t('יציאה מהחשבון')}
+                    cancelText={t('להישאר מחובר')}
+                    onConfirm={handleLogout}
+                    onCancel={() => setShowLogoutConfirm(false)}
+                />
             </div>
         );
     }

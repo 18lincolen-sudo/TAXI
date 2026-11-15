@@ -1,5 +1,6 @@
-import React from 'react';
-import { AlertTriangle, CheckCircle, Loader2 } from 'lucide-react';
+import React, { useEffect, useId, useRef } from 'react';
+import { AlertTriangle, CheckCircle, HelpCircle, Loader2 } from 'lucide-react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface ConfirmationModalProps {
     isOpen: boolean;
@@ -14,57 +15,85 @@ interface ConfirmationModalProps {
     isLoading?: boolean;
 }
 
+const ICONS = {
+    danger: AlertTriangle,
+    warning: AlertTriangle,
+    info: HelpCircle,
+    success: CheckCircle,
+};
+
+const ICON_TONE = {
+    danger: 'tp-dialog-icon--danger',
+    warning: '',
+    info: '',
+    success: 'tp-dialog-icon--success',
+};
+
+const CONFIRM_TONE = {
+    danger: 'tp-cta--danger',
+    warning: '',
+    info: '',
+    success: 'tp-cta--go',
+};
+
+/**
+ * Shared confirmation dialog for all three apps (replaces window.confirm).
+ * Escape and the cancel button dismiss it; focus starts on the cancel button
+ * so that pressing Enter by reflex never triggers a destructive action.
+ */
 export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     isOpen, onClose, onCancel, onConfirm, title, message,
     confirmText = 'אישור', cancelText = 'ביטול',
     type = 'warning', isLoading = false
 }) => {
+    const titleId = useId();
+    const messageId = useId();
+    const cancelRef = useRef<HTMLButtonElement>(null);
+    const dismiss = onCancel || onClose;
+    const focusTrapRef = useFocusTrap(isOpen, isLoading ? undefined : dismiss);
+
+    useEffect(() => {
+        if (isOpen) cancelRef.current?.focus();
+    }, [isOpen]);
+
     if (!isOpen) return null;
 
-    const colors = {
-        danger: 'admin-confirmation-icon--danger',
-        warning: 'admin-confirmation-icon--neutral',
-        info: 'admin-confirmation-icon--neutral',
-        success: 'admin-confirmation-icon--success'
-    };
-
-    const icons = {
-        danger: AlertTriangle,
-        warning: AlertTriangle,
-        info: AlertTriangle,
-        success: CheckCircle
-    };
-
-    const Icon = icons[type];
+    const Icon = ICONS[type];
 
     return (
-        <div className="fixed inset-0 bg-[#020617]/80 backdrop-blur-md z-[100] flex items-center justify-center p-6 animate-in fade-in duration-300">
-            <div className="bg-[#1E293B] rounded-[2.5rem] shadow-[0_40px_100px_rgba(0,0,0,0.6)] w-full max-w-md border border-white/5 overflow-hidden animate-in zoom-in-95 duration-300">
-                <div className="p-10 text-center">
-                    <div className={`w-20 h-20 rounded-[1.5rem] mx-auto flex items-center justify-center mb-8 ${colors[type]}`}>
-                        <Icon size={36} />
-                    </div>
-                    <h3 className="text-2xl font-black text-white mb-3 tracking-tight">{title}</h3>
-                    <p className="text-slate-400 font-medium leading-relaxed px-2">
-                        {message}
-                    </p>
+        <div className="tp-dialog-backdrop">
+            <div
+                ref={focusTrapRef}
+                className="tp-dialog"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                aria-describedby={messageId}
+            >
+                <div className={`tp-dialog-icon ${ICON_TONE[type]}`} aria-hidden="true">
+                    <Icon size={30} />
                 </div>
+                <h3 id={titleId} className="tp-dialog-title">{title}</h3>
+                <p id={messageId} className="tp-dialog-message">{message}</p>
 
-                <div className="p-8 pt-0 flex gap-4">
+                <div className="tp-action-stack">
                     <button
-                        onClick={onCancel || onClose}
-                        className="admin-action-danger flex-1 py-4 px-6 rounded-2xl bg-white/5 font-black transition-all border border-white/5"
-                        disabled={isLoading}
-                    >
-                        {cancelText}
-                    </button>
-                    <button
+                        type="button"
                         onClick={onConfirm}
                         disabled={isLoading}
-                        className={`flex-1 py-4 px-6 rounded-2xl font-black transition-all flex items-center justify-center gap-2 ${type === 'danger' ? 'admin-danger-button admin-danger-button--solid' : type === 'success' ? 'admin-confirm-button' : type === 'info' ? 'admin-action-info' : 'admin-neutral-button'}`}
+                        className={`tp-cta ${CONFIRM_TONE[type]}`}
                     >
-                        {isLoading && <Loader2 size={18} className="animate-spin" />}
+                        {isLoading && <Loader2 size={20} className="animate-spin" aria-hidden="true" />}
                         {confirmText}
+                    </button>
+                    <button
+                        ref={cancelRef}
+                        type="button"
+                        onClick={dismiss}
+                        disabled={isLoading}
+                        className="tp-action-secondary"
+                    >
+                        {cancelText}
                     </button>
                 </div>
             </div>

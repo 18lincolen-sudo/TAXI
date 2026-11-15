@@ -102,7 +102,8 @@ export const Checkbox: React.FC<CheckboxProps> = ({
 
       {/* Visual checkbox box */}
       <div className={`
-        flex items-center justify-center 
+        tp-checkbox-box
+        flex items-center justify-center
         rounded-lg border-2
         transition-all duration-200 ease-out
         shrink-0

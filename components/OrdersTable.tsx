@@ -20,6 +20,8 @@ interface OrdersTableProps {
     onStatusFilterChange?: (status: string) => void;
     initialDriverFilter?: string;
     onDriverFilterChange?: (driver: string) => void;
+    onAssign?: (orderId: string) => void;
+    onNotify?: (notice: { message: string; type: 'success' | 'error' | 'info' | 'warning' }) => void;
 }
 
 export const OrdersTable: React.FC<OrdersTableProps> = ({

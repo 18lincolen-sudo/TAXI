@@ -12,6 +12,7 @@ import { AcceptRideError } from '../components/accept-ride/AcceptRideError';
 import { AcceptRideNotRegistered } from '../components/accept-ride/AcceptRideNotRegistered';
 import { DriverStatePanel } from '../components/DriverStatePanel';
 import { DRIVER_ROUTES } from '../config/routes';
+import { hasAcceptedDriverTerms } from '../components/accept-ride/driverFlow';
 
 const isTakenResponse = (error: unknown, errorCode?: unknown) => {
     const message = String(error || '');
@@ -329,6 +330,7 @@ export const AcceptRide: React.FC = () => {
                         setIdentityType={setIdentityType}
                         agreedToTerms={agreedToTerms}
                         setAgreedToTerms={setAgreedToTerms}
+                        termsRemembered={hasAcceptedDriverTerms(phoneNumber)}
                         authError={authError}
                         handleConfirmAndAccept={handleConfirmAndAccept}
                         offerData={offerData}

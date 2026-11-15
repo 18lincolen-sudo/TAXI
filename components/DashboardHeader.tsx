@@ -11,6 +11,13 @@ interface DashboardHeaderProps {
     handleRefresh: () => void;
     isLoading: boolean;
     setIsCreateOrderModalOpen: (open: boolean) => void;
+    onCreateOrder?: () => void;
+    onRefresh?: () => void;
+    isLiveConnected?: boolean;
+    liveStatusDetail?: string | null;
+    lastRefreshTime?: Date | null;
+    canEnableNotifications?: boolean;
+    onEnableNotifications?: () => void;
 }
 
 export const DashboardHeader: React.FC<DashboardHeaderProps> = ({

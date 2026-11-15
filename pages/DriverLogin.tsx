@@ -2,12 +2,23 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { setDriverLogin } from '../store/slices/authSlice';
-import { DEFAULT_WEBAPP_URL, sendToBackend } from '../services/api';
-import { completeWhatsAppLogin, startWhatsAppLogin, waitForWhatsAppLogin, WhatsAppLoginSession } from '../services/whatsappLogin';
+import { DEFAULT_WEBAPP_URL } from '../services/api';
+import {
+  clearPendingWhatsAppLogin,
+  completeWhatsAppLogin,
+  loadPendingWhatsAppLogin,
+  savePendingWhatsAppLogin,
+  shouldOpenWhatsAppInSameTab,
+  startWhatsAppLogin,
+  waitForWhatsAppLogin,
+  WhatsAppLoginSession
+} from '../services/whatsappLogin';
 import { DRIVER_ROUTES } from '../config/routes';
-import { Car, Phone, Loader2, AlertCircle, ArrowRight } from 'lucide-react';
+import { STORAGE_KEYS } from '../config/storageKeys';
+import { Car, Phone, Loader2, AlertCircle, MessageCircle, UserPlus } from 'lucide-react';
 import { normalizePhone, isValidPhone } from '../utils/phone';
 import { useMasterContent } from '../services/masterContent';
+import { DriverThemeToggle } from '../components/DriverThemeToggle';
 
 declare global {
   interface Window {
@@ -15,11 +26,27 @@ declare global {
   }
 }
 
+interface ReturnTarget {
+  pathname?: string;
+  search?: string;
+  hash?: string;
+}
+
+const readStoredReturnTarget = (): ReturnTarget | null => {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEYS.DRIVER_LOGIN_RETURN);
+    return raw ? JSON.parse(raw) as ReturnTarget : null;
+  } catch {
+    return null;
+  }
+};
+
 export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => {
   const masterContent = useMasterContent('driver');
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
+  const locationState = location.state as { from?: ReturnTarget; notice?: string } | null;
   const [phone, setPhone] = useState(() => {
     const params = new URLSearchParams(location.search);
     const phoneFromLink = params.get('phone') || '';
@@ -36,64 +63,46 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
   const [authSession, setAuthSession] = useState<WhatsAppLoginSession | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const openInSameTab = shouldOpenWhatsAppInSameTab();
+
+  // The ride or payment screen that sent the driver here. Kept in
+  // sessionStorage too, because leaving for WhatsApp can reload this tab.
+  useEffect(() => {
+    const from = locationState?.from;
+    if (!from?.pathname) return;
+    try {
+      sessionStorage.setItem(STORAGE_KEYS.DRIVER_LOGIN_RETURN, JSON.stringify({
+        pathname: from.pathname,
+        search: from.search || '',
+        hash: from.hash || ''
+      }));
+    } catch {
+      // Without storage the driver simply lands on the portal after login.
+    }
+  }, [locationState?.from?.pathname, locationState?.from?.search]);
 
   const navigateAfterLogin = () => {
-    const from = (location.state as any)?.from;
-    const destination = from?.pathname
+    const from = locationState?.from?.pathname ? locationState.from : readStoredReturnTarget();
+    try {
+      sessionStorage.removeItem(STORAGE_KEYS.DRIVER_LOGIN_RETURN);
+    } catch {
+      // Nothing to clear.
+    }
+    const destination = from?.pathname && from.pathname !== DRIVER_ROUTES.login && from.pathname !== DRIVER_ROUTES.home
       ? `${from.pathname}${from.search || ''}${from.hash || ''}`
       : DRIVER_ROUTES.portal;
     navigate(destination, { replace: true });
   };
 
+  // Resume a login that was waiting for the WhatsApp message when the driver
+  // left this tab (or the browser reloaded it on the way back).
   useEffect(() => {
-    // Initialize Google Login
-    const initializeGoogle = () => {
-      if (window.google) {
-        window.google.accounts.id.initialize({
-          client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID || "758823580836-u6fdtq8kjefh97n464r48ve48stepikc.apps.googleusercontent.com",
-          callback: handleGoogleCallback
-        });
-        window.google.accounts.id.renderButton(
-          document.getElementById("googleBtn"),
-          { theme: "outline", size: "large", width: "100%", text: "continue_with" }
-        );
-      }
-    };
-
-    const interval = setInterval(() => {
-      if (window.google) {
-        initializeGoogle();
-        clearInterval(interval);
-      }
-    }, 500);
-
-    return () => clearInterval(interval);
+    const pending = loadPendingWhatsAppLogin('driver');
+    if (!pending) return;
+    setPhone(pending.phone);
+    setAuthSession(pending.session);
+    setStep('whatsapp');
   }, []);
-
-  const handleGoogleCallback = async (response: any) => {
-    setIsLoading(true);
-    setError('');
-    try {
-      const res = await sendToBackend('loginWithGoogle', {
-        type: 'driver',
-        idToken: response.credential
-      });
-
-      if (res.ok && res.data) {
-        const data = res.data as any;
-        dispatch(setDriverLogin({ token: data.token, driverId: data.driverId }));
-        if (onLogin) onLogin();
-        navigateAfterLogin();
-      } else {
-        setError(res.error || 'שגיאה בהתחברות עם גוגל');
-      }
-    } catch (err) {
-      console.error(err);
-      setError('תקלה באימות גוגל');
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const [isApiReady, setIsApiReady] = useState<boolean | null>(null);
 
@@ -105,37 +114,51 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
 
   const handleStartWhatsAppLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     if (!isValidPhone(phone)) {
-      setError('מספר טלפון לא תקין');
+      setError('מספר הטלפון אינו תקין. הקלידו מספר נייד מלא, למשל 0501234567.');
       return;
     }
 
-    const whatsappWindow = window.open('about:blank', '_blank');
-    if (!whatsappWindow) {
-      setError('יש לאפשר פתיחת חלונות כדי להמשיך לוואטסאפ');
-      return;
-    }
+    // Desktop and the native shell open WhatsApp in a separate window; it must
+    // be opened inside the tap handler or the browser blocks it. On a phone
+    // browser WhatsApp opens from this tab, so no extra window is needed.
+    const whatsappWindow = openInSameTab ? null : window.open('about:blank', '_blank');
 
     setIsLoading(true);
     setError('');
     try {
-      const session = await startWhatsAppLogin(normalizePhone(phone), 'driver');
-      whatsappWindow.opener = null;
-      whatsappWindow.location.href = session.waLink;
+      const normalizedPhone = normalizePhone(phone);
+      const session = await startWhatsAppLogin(normalizedPhone, 'driver');
+      savePendingWhatsAppLogin('driver', { session, phone: normalizedPhone });
       setAuthSession(session);
       setStep('whatsapp');
+      if (openInSameTab) {
+        window.location.href = session.waLink;
+      } else if (whatsappWindow) {
+        whatsappWindow.opener = null;
+        whatsappWindow.location.href = session.waLink;
+      }
+      // If the window was blocked, the waiting step shows the WhatsApp button.
     } catch (error) {
-      whatsappWindow.close();
-      setError(error instanceof Error ? error.message : 'שגיאה בהתחברות לוואטסאפ');
+      whatsappWindow?.close();
+      clearPendingWhatsAppLogin('driver');
+      setError(error instanceof Error ? error.message : 'שגיאה בהתחברות לוואטסאפ. נסו שוב.');
     } finally {
       setIsLoading(false);
     }
   };
 
+  const cancelWhatsAppLogin = () => {
+    clearPendingWhatsAppLogin('driver');
+    setAuthSession(null);
+    setStep('phone');
+    setError('');
+  };
+
   useEffect(() => {
     if (!authSession) return;
     const controller = new AbortController();
-    setIsLoading(true);
     setError('');
     void (async () => {
       try {
@@ -156,17 +179,19 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
         }));
         const verifiedPhone = normalizePhone(data.phone);
         if (isValidPhone(verifiedPhone)) localStorage.setItem('driver_phone', verifiedPhone);
+        clearPendingWhatsAppLogin('driver');
         setAuthSession(null);
         if (onLogin) onLogin();
         navigateAfterLogin();
       } catch (error) {
         if (controller.signal.aborted) return;
+        clearPendingWhatsAppLogin('driver');
         setAuthSession(null);
         setStep('phone');
         const message = error instanceof Error ? error.message : 'תקלה באימות וואטסאפ';
-        setError(message.toLowerCase().includes('pending') ? 'פנה למנהל המרכזייה לאישור חשבונך' : message);
-      } finally {
-        if (!controller.signal.aborted) setIsLoading(false);
+        setError(message.toLowerCase().includes('pending')
+          ? 'החשבון שלך עדיין ממתין לאישור התחנה. פנו למנהל התחנה לאישור החשבון.'
+          : message);
       }
     })();
     return () => controller.abort();
@@ -182,105 +207,105 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
             </div>
             <div>
               <p className="font-black tracking-[0.16em]">TAXIPRO</p>
-              <p className="text-xs opacity-70">פורטל נהגים</p>
+              <p className="text-sm opacity-70">פורטל נהגים</p>
             </div>
           </div>
           <div>
-            <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] opacity-70">{masterContent['login.hero.eyebrow'] ?? 'הדרך שלך מתחילה כאן'}</p>
+            <p className="mb-3 text-sm font-bold opacity-70">{masterContent['login.hero.eyebrow'] ?? 'הדרך שלך מתחילה כאן'}</p>
             <h1 className="max-w-sm text-4xl font-black leading-tight lg:text-5xl">{masterContent['login.hero.title'] ?? <>כל הנסיעות.<br />במקום אחד.</>}</h1>
-            <p className="mt-5 max-w-sm text-sm leading-7 opacity-75">{masterContent['login.hero.description'] ?? 'התחבר כדי לנהל נסיעות, לבדוק הכנסות ולהישאר מעודכן בזמן אמת.'}</p>
+            <p className="mt-5 max-w-sm text-base leading-7 opacity-75">{masterContent['login.hero.description'] ?? 'התחבר כדי לנהל נסיעות, לבדוק הכנסות ולהישאר מעודכן בזמן אמת.'}</p>
           </div>
-          <p className="text-xs opacity-60">מערכת נהגים מאובטחת · TAXIPRO</p>
+          <p className="text-sm opacity-60">מערכת נהגים מאובטחת · TAXIPRO</p>
         </div>
 
         <div className="driver-auth-form-panel p-6 sm:p-10 lg:p-12">
-        <Link to="/" className="driver-auth-back absolute top-6 left-6 text-gray-400 hover:text-slate-900 transition" aria-label="חזרה">
-          <ArrowRight size={20} />
-        </Link>
-
-        <div className="text-center mb-8 md:text-right">
-           <div className="driver-brand-mark w-14 h-14 bg-gold-500/10 rounded-2xl flex items-center justify-center mx-auto mb-4 md:hidden">
-            <Car className="text-gold-300 w-7 h-7" />
+          <div className="driver-login-topline">
+            <DriverThemeToggle />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900">ברוכים השבים</h1>
-          <p className="text-slate-500 mt-2 text-sm">התחברות מאובטחת לפורטל הנהגים</p>
-          {!isApiReady && isApiReady !== null && (
-            <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-amber-800 text-xs text-right">
-              <AlertCircle size={16} className="shrink-0" />
-              <span>שגיאה: הגדרת שרת (Script URL) חסרה. אנא פנה למנהל המערכת.</span>
+
+          <div className="text-center mb-8 md:text-right">
+            <div className="driver-brand-mark w-14 h-14 bg-gold-500/10 rounded-2xl flex items-center justify-center mx-auto mb-4 md:hidden">
+              <Car className="text-gold-300 w-7 h-7" />
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
+              {step === 'phone' ? 'כניסה לאזור הנהג' : 'נשאר רק לשלוח את ההודעה'}
+            </h1>
+            <p className="driver-login-lead">
+              {step === 'phone'
+                ? 'מקלידים מספר טלפון ולוחצים על הכפתור הירוק.'
+                : 'פתחו את וואטסאפ, שלחו את ההודעה המוכנה וחזרו לכאן. הכניסה תושלם לבד.'}
+            </p>
+            {locationState?.notice && step === 'phone' && !error && (
+              <p className="driver-login-notice" role="status"><AlertCircle size={18} aria-hidden="true" />{locationState.notice}</p>
+            )}
+            {!isApiReady && isApiReady !== null && (
+              <p className="driver-login-notice" role="alert">
+                <AlertCircle size={18} aria-hidden="true" />
+                המערכת אינה מוגדרת במכשיר הזה. פנו למנהל התחנה.
+              </p>
+            )}
+          </div>
+
+          {step === 'phone' ? (
+            <div key="phone-step" className="driver-login-step">
+              <form onSubmit={handleStartWhatsAppLogin} className="tp-action-stack" noValidate>
+                <div>
+                  <label htmlFor="driver-login-phone" className="driver-field-label">מספר הטלפון שלך</label>
+                  <div className="relative">
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" aria-hidden="true" />
+                    <input
+                      id="driver-login-phone"
+                      type="tel"
+                      name="phone"
+                      dir="ltr"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      aria-invalid={!!error}
+                      aria-describedby={error ? 'driver-login-error' : undefined}
+                      className="driver-login-input w-full pl-11 pr-4 text-left border border-slate-200 rounded-xl bg-white outline-none transition-colors"
+                      placeholder="0501234567"
+                      value={phone}
+                      onChange={(e) => { setPhone(e.target.value); if (error) setError(''); }}
+                    />
+                  </div>
+                  {error && (
+                    <p id="driver-login-error" role="alert" className="tp-field-error"><AlertCircle size={18} aria-hidden="true" />{error}</p>
+                  )}
+                </div>
+
+                <button type="submit" disabled={isLoading} className="tp-cta tp-cta--go">
+                  {isLoading
+                    ? <><Loader2 className="animate-spin" size={22} aria-hidden="true" /> מתחברים, רגע אחד…</>
+                    : <><MessageCircle size={22} aria-hidden="true" /> כניסה עם וואטסאפ</>}
+                </button>
+
+                <Link to={DRIVER_ROUTES.register} className="tp-action-secondary">
+                  <UserPlus size={20} aria-hidden="true" /> נהג חדש? הרשמה
+                </Link>
+              </form>
+            </div>
+          ) : (
+            <div key="whatsapp-step" className="driver-login-step tp-action-stack">
+              {authSession && (
+                <a
+                  href={authSession.waLink}
+                  target={openInSameTab ? undefined : '_blank'}
+                  rel="noopener noreferrer"
+                  className="tp-cta tp-cta--go driver-whatsapp-link"
+                >
+                  <MessageCircle size={22} aria-hidden="true" /> פתיחת וואטסאפ
+                </a>
+              )}
+              <p className="driver-login-waiting" role="status" aria-live="polite">
+                <Loader2 className="animate-spin" size={20} aria-hidden="true" />
+                ממתינים שההודעה תישלח…
+              </p>
+              {error && <p role="alert" className="tp-field-error"><AlertCircle size={18} aria-hidden="true" />{error}</p>}
+              <button type="button" onClick={cancelWhatsAppLogin} className="tp-action-quiet">
+                ביטול ושינוי מספר טלפון
+              </button>
             </div>
           )}
-        </div>
-
-        {step === 'phone' ? (
-          <div key="phone-step" className="driver-login-step space-y-6">
-            <form onSubmit={handleStartWhatsAppLogin} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">טלפון נייד</label>
-                <div className="relative">
-                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5 pointer-events-none" />
-                  <input
-                    type="tel"
-                    name="phone"
-                    dir="ltr"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    required
-                    className="w-full h-12 pl-11 pr-4 text-left border border-slate-200 rounded-xl bg-white focus:ring-4 focus:ring-gold-500/15 focus:border-gold-500 outline-none transition-colors"
-                    placeholder="050-1234567"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {error && <div className="text-red-500 text-sm bg-red-50 p-2 rounded-lg flex items-center gap-2"><AlertCircle size={16} />{error}</div>}
-
-              <button
-                type="submit"
-                disabled={isLoading || !phone}
-                className="w-full min-h-12 bg-gold-500 text-midnight-950 font-bold py-3 rounded-xl hover:bg-gold-400 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                {isLoading ? <Loader2 className="animate-spin" /> : 'התחברות מהירה בוואטסאפ'}
-              </button>
-            </form>
-
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-gray-200"></span></div>
-              <div className="relative flex justify-center text-xs uppercase"><span className="bg-white px-2 text-gray-500">או</span></div>
-            </div>
-
-            <div id="googleBtn" className="w-full flex justify-center"></div>
-          </div>
-        ) : (
-          <div key="whatsapp-step" className="driver-login-step space-y-5">
-            <p className="text-sm text-slate-600 text-center">
-              שלחו את ההודעה המוכנה מחשבון הוואטסאפ שמספרו הוזן. לאחר האימות נחזיר אתכם לפורטל אוטומטית.
-            </p>
-            {authSession && (
-              <a
-                href={authSession.waLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="driver-whatsapp-link w-full min-h-12 font-bold py-3 rounded-xl flex items-center justify-center"
-              >
-                פתיחת וואטסאפ ושליחת הודעת אימות
-              </a>
-            )}
-            {error && <div role="alert" className="text-red-700 text-sm bg-red-50 p-3 rounded-lg flex items-center gap-2"><AlertCircle size={16} />{error}</div>}
-            <button
-              type="button"
-              onClick={() => { setAuthSession(null); setStep('phone'); setError(''); }}
-              className="w-full text-slate-600 text-sm hover:underline"
-            >
-              ביטול ושינוי מספר טלפון
-            </button>
-          </div>
-        )}
-
-        <div className="mt-8 text-center text-xs">
-          <p className="text-gray-400">לא רשום? <Link to="/register-driver" className="font-bold text-amber-700 hover:underline">לחץ כאן להרשמה מהירה</Link></p>
-        </div>
         </div>
       </div>
     </div>

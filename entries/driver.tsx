@@ -4,6 +4,7 @@ import { Provider } from 'react-redux';
 import { store } from '../store';
 import { DriverApp } from '../apps/DriverApp';
 import '../index.css';
+import '../styles/ux-driver.css';
 import { setupNativeNotificationHandlers } from '../services/firebase-messaging';
 import { installChunkLoadRecovery } from '../utils/chunkLoadRecovery';
 import { initializeApiUrl } from '../services/driverApi';

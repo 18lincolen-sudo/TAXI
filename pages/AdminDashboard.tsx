@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../store';
 import {
@@ -47,6 +47,7 @@ import { SystemHealth } from '../components/SystemHealth';
 import { DashboardHeader } from '../components/DashboardHeader';
 import { OrdersTable } from '../components/OrdersTable';
 import { DriversTable } from '../components/DriversTable';
+import { PendingDriversPanel } from '../components/PendingDriversPanel';
 import { Toast } from '../components/Toast';
 import { ConfirmationModal } from '../components/ConfirmationModal';
 import { getStatusConfig } from '../config/statusConfig';
@@ -66,6 +67,82 @@ import { listenToDrivers, listenToActiveOrders, listenToAllOrderMessages, listen
 
 
 
+
+const PENDING_DRIVER_STATUSES = ['pending_approval', 'pending', 'unverified'];
+const DRIVER_HEARTBEAT_THRESHOLD_MS = 2 * 60 * 1000; // a driver with an older heartbeat is treated as offline
+const FALLBACK_REFRESH_MS = 45_000; // GAS polling interval while live updates are unavailable
+
+const normalizeOrderKey = (orderId: unknown) => String(orderId ?? '').trim().replace(/^TAXI-/i, '').toLowerCase();
+
+/** True when the live (Firebase) record says the driver is online and still sending heartbeats. */
+const isLiveDriverOnline = (driver: any, now = Date.now()): boolean => {
+  if (!driver) return false;
+  if (!(driver.isOnline ?? driver.online)) return false;
+  const lastActive = driver.lastHeartbeat ? new Date(driver.lastHeartbeat).getTime() : 0;
+  return (now - lastActive) < DRIVER_HEARTBEAT_THRESHOLD_MS;
+};
+
+/**
+ * The fleet list (every registered driver, including those waiting for
+ * approval) comes from the GAS bundle. The live feed only knows who is on the
+ * road right now, so it enriches the fleet instead of replacing it: replacing
+ * it used to hide every pending or offline driver as soon as live updates connected.
+ */
+const mergeFleetWithLive = (fleet: Driver[], live: Driver[] | null): Driver[] => {
+  if (!live) return fleet;
+  const now = Date.now();
+  const liveById = new Map<string, any>();
+  live.forEach(driver => {
+    if (driver?.driverId) liveById.set(String(driver.driverId), driver);
+  });
+  const merged = fleet.map(driver => {
+    const liveDriver = liveById.get(String(driver.driverId));
+    if (!liveDriver) return { ...driver, isOnline: false };
+    liveById.delete(String(driver.driverId));
+    return {
+      ...driver,
+      isOnline: isLiveDriverOnline(liveDriver, now),
+      lat: liveDriver.lat ?? driver.lat,
+      lng: liveDriver.lng ?? driver.lng,
+      lastHeartbeat: liveDriver.lastHeartbeat ?? driver.lastHeartbeat,
+      lastUpdate: liveDriver.lastUpdate ?? driver.lastUpdate,
+    };
+  });
+  // Drivers that only the live feed knows about are shown while they are online.
+  liveById.forEach(liveDriver => {
+    if (isLiveDriverOnline(liveDriver, now)) merged.push({ ...liveDriver, isOnline: true });
+  });
+  return merged;
+};
+
+const AttentionCard: React.FC<{
+  label: string;
+  hint: string;
+  count: number;
+  icon: LucideIcon;
+  onOpen: () => void;
+}> = ({ label, hint, count, icon: Icon, onOpen }) => (
+  <div
+    role="button"
+    tabIndex={0}
+    onClick={onOpen}
+    onKeyDown={event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        onOpen();
+      }
+    }}
+    aria-label={`${label}: ${count}. ${hint}`}
+    className={`admin-attention-card admin-status ${count > 0 ? 'admin-status--warning' : 'admin-status--neutral'}`}
+  >
+    <span className="admin-attention-card-icon" aria-hidden="true"><Icon size={22} /></span>
+    <span className="admin-attention-card-text">
+      <span className="admin-attention-card-label">{label}</span>
+      <span className="admin-attention-card-hint">{hint}</span>
+    </span>
+    <span className="admin-attention-card-count">{count}</span>
+  </div>
+);
 
 const TabButton: React.FC<{ active: boolean; onClick: () => void; label: string; icon: LucideIcon }> = ({ active, onClick, label, icon: Icon }) => (
   <button
@@ -100,12 +177,24 @@ export const AdminDashboard: React.FC = () => {
     return () => window.clearTimeout(idle);
   }, []);
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || !('Notification' in window) || window.Notification.permission !== 'default') return;
-    void window.Notification.requestPermission().catch(error => {
+  // Browser notifications are requested only when the dispatcher asks for
+  // them: a permission prompt on page load interrupts work and is often blocked.
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>(() => (
+    typeof window !== 'undefined' && 'Notification' in window ? window.Notification.permission : 'unsupported'
+  ));
+  const handleEnableNotifications = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    try {
+      const permission = await window.Notification.requestPermission();
+      setNotificationPermission(permission);
+      setToast(permission === 'granted'
+        ? { message: 'התראות הדפדפן הופעלו', type: 'success' }
+        : { message: 'התראות הדפדפן לא אושרו. אפשר לשנות זאת בהגדרות הדפדפן.', type: 'warning' });
+    } catch (error) {
       console.warn('[AdminDashboard] Could not request notification permission:', error);
-    });
-  }, []);
+      setToast({ message: 'לא ניתן להפעיל התראות בדפדפן זה', type: 'error' });
+    }
+  };
 
   useEffect(() => {
     const handleFirebaseInitError = () => {
@@ -124,6 +213,22 @@ export const AdminDashboard: React.FC = () => {
   const isLoading = useSelector((state: any) => (
     state.orders.isLoading || state.drivers.isLoading || state.stats.isLoading
   ));
+
+  // Keep latest orders in ref for realtime listeners (avoid stale closure issues)
+  const ordersRef = useRef<Order[]>([]);
+  useEffect(() => {
+    ordersRef.current = orders || [];
+  }, [orders]);
+
+  // Fleet (GAS bundle) and live (Firebase) driver sources, merged into the store.
+  const fleetRef = useRef<Driver[]>([]);
+  const liveDriversRef = useRef<Driver[] | null>(null);
+  // Order ids present in the previous live snapshot: an id that disappears
+  // from the live feed was closed or deleted and must leave the table.
+  const liveOrderIdsRef = useRef<Set<string>>(new Set());
+  const [isLiveConnected, setIsLiveConnected] = useState(false);
+  const tabsRef = useRef<HTMLElement | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Local UI State (Remaining)
   const lastFetchTimestamp = useRef<string | undefined>(undefined);
@@ -177,9 +282,12 @@ export const AdminDashboard: React.FC = () => {
   // Smart Assign Modal State
   const [smartAssignOrderId, setSmartAssignOrderId] = useState<string | null>(null);
   const [smartAssignLoading, setSmartAssignLoading] = useState(false);
+  const smartAssignInFlight = useRef(false);
+  const [smartAssignConfirmId, setSmartAssignConfirmId] = useState<string | null>(null);
 
   // Modal Selection
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [selectedOrderIntent, setSelectedOrderIntent] = useState<'view' | 'assign'>('view');
 
   // Period Selector State
   const [statsPeriod, setStatsPeriod] = useState<'today' | 'weekly' | 'monthly'>('today');
@@ -187,8 +295,6 @@ export const AdminDashboard: React.FC = () => {
   // Daily report modal state
   const [isDailyReportModalOpen, setIsDailyReportModalOpen] = useState(false);
   const [isDailyReportLoading, setIsDailyReportLoading] = useState(false);
-  const dashboardFetchInFlight = useRef<Promise<boolean> | null>(null);
-  const firebaseOrdersReady = useRef(false);
 
   // [FIX MAP] Sync mapData from live Redux state so the map updates in real-time
   // without waiting for manual fetchData() or GAS polling.
@@ -197,20 +303,13 @@ export const AdminDashboard: React.FC = () => {
     setMapData(prev => ({
       ...prev,
       orders: (orders || []).filter(order => order != null),
-      drivers: (drivers || []).filter(driver => driver != null),
+      // The store holds the whole fleet; the map shows only drivers that are on the road.
+      drivers: (drivers || []).filter(driver => driver != null && (!isLiveConnected || driver.isOnline)),
     }));
-  }, [activeTab, orders, drivers]);
+  }, [activeTab, orders, drivers, isLiveConnected]);
 
-  // [FIX F] Removed redundant setInterval polling — Firebase real-time listeners
-  // already push live updates. The manual "רענן עכשיו" button remains for on-demand refresh.
-  // This prevents double-loading the GAS backend every 60s alongside Firebase.
+  // "Last updated" is set only when data really arrived (GAS bundle or a live snapshot).
   const [lastRefreshTime, setLastRefreshTime] = useState<Date | null>(null);
-  const lastRefreshTimeRef = useRef(0);
-  const markDashboardFresh = () => {
-    const now = new Date();
-    lastRefreshTimeRef.current = now.getTime();
-    setLastRefreshTime(now);
-  };
 
   const handleDownloadReport = async (driverId: string) => {
     setIsGeneratingReport(driverId);
@@ -294,16 +393,24 @@ export const AdminDashboard: React.FC = () => {
     });
   }, [orders]);
 
+  // Smart assignment picks a driver on its own, so it always asks first.
+  const requestSmartAssign = (orderId: string) => setSmartAssignConfirmId(orderId);
+
   const handleSmartAssign = async (orderId: string) => {
-    if (smartAssignLoading) return; // Prevent double-clicks
+    if (smartAssignInFlight.current) return; // Prevent double-clicks
+    smartAssignInFlight.current = true;
     setSmartAssignOrderId(orderId);
     setSmartAssignLoading(true);
-
-    const order = orders.find(o => String(o.orderId).trim().replace(/^TAXI-/, '').toLowerCase() === String(orderId).trim().replace(/^TAXI-/, '').toLowerCase());
-    if (!order) {
-      setToast({ message: 'הזמנה לא נמצאה', type: 'error' });
+    const finishSmartAssign = () => {
+      smartAssignInFlight.current = false;
       setSmartAssignOrderId(null);
       setSmartAssignLoading(false);
+    };
+
+    const order = orders.find(o => normalizeOrderKey(o.orderId) === normalizeOrderKey(orderId));
+    if (!order) {
+      setToast({ message: 'הזמנה לא נמצאה', type: 'error' });
+      finishSmartAssign();
       return;
     }
 
@@ -322,8 +429,7 @@ export const AdminDashboard: React.FC = () => {
 
     if (availableDrivers.length === 0) {
       setToast({ message: 'אין נהגים זמינים כרגע', type: 'warning' });
-      setSmartAssignOrderId(null);
-      setSmartAssignLoading(false);
+      finishSmartAssign();
       return;
     }
 
@@ -389,14 +495,11 @@ export const AdminDashboard: React.FC = () => {
     } catch (e: any) {
       setToast({ message: 'שגיאה בשיבוץ', type: 'error' });
     }
-    
-    setSmartAssignOrderId(null);
-    setSmartAssignLoading(false);
+
+    finishSmartAssign();
   };
 
-  const fetchData = useCallback((isInitial = true, includeAuxiliary = isInitial): Promise<boolean> => {
-    if (dashboardFetchInFlight.current) return dashboardFetchInFlight.current;
-    const request = (async () => {
+  const fetchData = useCallback(async (isInitial = true, includeAuxiliary = true) => {
     let bundleSucceeded = false;
     if (isInitial) {
       dispatch(setOrdersLoading(true));
@@ -410,16 +513,15 @@ export const AdminDashboard: React.FC = () => {
       if (bundleRes.ok && bundleRes.data) {
         bundleSucceeded = true;
         const { orders: apiOrders, stats: apiStats, drivers: apiDrivers, settings: apiSettings } = bundleRes.data;
-        if (apiOrders && !firebaseOrdersReady.current) {
-        dispatch(setActiveOrders(apiOrders));
-        }
+        if (apiOrders) dispatch(setActiveOrders(apiOrders));
         if (apiStats) dispatch(setStatsData(apiStats));
         if (apiDrivers) {
           const sorted = apiDrivers.filter(driver => driver != null).sort((a, b) => (b.totalRevenue || 0) - (a.totalRevenue || 0));
-          dispatch(setActiveDrivers(sorted));
+          fleetRef.current = sorted;
+          dispatch(setActiveDrivers(mergeFleetWithLive(sorted, liveDriversRef.current)));
         }
         if (apiSettings) dispatch(setSettingsData(apiSettings));
-        markDashboardFresh();
+        setLastRefreshTime(new Date());
         setDashboardError('');
       } else {
         setDashboardError(bundleRes.error || 'לא ניתן לטעון את תמונת מצב הניהול.');
@@ -458,39 +560,46 @@ export const AdminDashboard: React.FC = () => {
       }
     }
     return bundleSucceeded;
-    })();
-    dashboardFetchInFlight.current = request;
-    return request.finally(() => {
-      if (dashboardFetchInFlight.current === request) dashboardFetchInFlight.current = null;
-    });
   }, [dispatch]);
 
   const handleEditOrder = useCallback((orderId: string) => {
+    setSelectedOrderIntent('view');
     setSelectedOrderId(orderId);
   }, []);
 
+  // Opens the order with the driver list already showing ("שבץ נהג" row action).
+  const handleAssignOrder = useCallback((orderId: string) => {
+    setSelectedOrderIntent('assign');
+    setSelectedOrderId(orderId);
+  }, []);
+
+  // The payment alert (rendered outside this page) opens an order through the URL.
+  useEffect(() => {
+    const orderFromUrl = searchParams.get('order');
+    if (!orderFromUrl) return;
+    setActiveTab('orders');
+    setSelectedOrderIntent('view');
+    setSelectedOrderId(orderFromUrl);
+    const next = new URLSearchParams(searchParams);
+    next.delete('order');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  // Without live updates the dashboard would silently go stale, so it falls
+  // back to refreshing the GAS snapshot on a timer while the tab is visible.
+  useEffect(() => {
+    if (isLiveConnected) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void fetchData(false, false);
+    }, FALLBACK_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [isLiveConnected, fetchData]);
+
   const handleRefresh = useCallback(async () => {
-    const refreshed = await fetchData(true, true);
+    const refreshed = await fetchData(true);
     setToast(refreshed
       ? { message: 'עדכנתי את הנתונים', type: 'success' }
       : { message: 'רענון הנתונים נכשל. בדוק את הודעת השגיאה ונסה שוב.', type: 'error' });
-  }, [fetchData]);
-
-  // Reconcile the GAS snapshot after a suspended tab reconnects; Firebase
-  // listeners remain the live path while the dashboard is open.
-  useEffect(() => {
-    const refreshIfStale = () => {
-      if (document.visibilityState !== 'visible') return;
-      if (!lastRefreshTimeRef.current || Date.now() - lastRefreshTimeRef.current > 60_000) {
-        void fetchData(false, false);
-      }
-    };
-    window.addEventListener('online', refreshIfStale);
-    document.addEventListener('visibilitychange', refreshIfStale);
-    return () => {
-      window.removeEventListener('online', refreshIfStale);
-      document.removeEventListener('visibilitychange', refreshIfStale);
-    };
   }, [fetchData]);
 
   // Filtered Stats Utility
@@ -566,6 +675,7 @@ export const AdminDashboard: React.FC = () => {
       }
 
       listenersAttached = true;
+      setIsLiveConnected(true);
       setFirebaseError(null);
 
     // Firebase is already part of the admin shell for the system status indicator.
@@ -576,7 +686,6 @@ export const AdminDashboard: React.FC = () => {
       unsubs.current.stats = listenToStats((apiStats) => {
         if (!isMounted) return;
         dispatch(setStatsData(apiStats));
-        markDashboardFresh();
       });
 
       // Settings
@@ -588,37 +697,64 @@ export const AdminDashboard: React.FC = () => {
       // Drivers
       unsubs.current.drivers = listenToDrivers((loadedDrivers) => {
         if (!isMounted) return;
-        
-        const now = Date.now();
-        const HEARTBEAT_THRESHOLD = 2 * 60 * 1000; // 2 minutes stale limit
 
-        // Filter out "ghost" drivers who are marked online but haven't sent a heartbeat recently
-        const activeOnly = loadedDrivers.filter(d => {
-          if (!d) return false;
-          if (!d.isOnline) return false;
-          // Support both timestamp and ISO string formats
-          const lastActive = d.lastHeartbeat ? new Date(d.lastHeartbeat).getTime() : 0;
-          return (now - lastActive) < HEARTBEAT_THRESHOLD;
-        });
-
-        dispatch(setActiveDrivers(activeOnly));
-        setMapData(prev => ({ ...prev, drivers: activeOnly }));
+        // Keep the whole fleet in the store (pending and offline drivers must
+        // stay approvable); "ghost" drivers without a recent heartbeat are
+        // marked offline, and only online drivers go to the map.
+        liveDriversRef.current = loadedDrivers.filter(driver => driver != null);
+        const mergedFleet = mergeFleetWithLive(fleetRef.current, liveDriversRef.current);
+        dispatch(setActiveDrivers(mergedFleet));
+        setMapData(prev => ({ ...prev, drivers: mergedFleet.filter(driver => driver.isOnline) }));
       });
 
       // Active Orders
       unsubs.current.activeOrders = listenToActiveOrders((activeOrders) => {
         if (!isMounted) return;
-        firebaseOrdersReady.current = true;
-        markDashboardFresh();
 
         const now = Date.now();
         const CUTOFF_MS = 5 * 60 * 1000; // 5 minutes
 
-        // Replace the live snapshot so removed or transitioned rows do not
-        // remain stuck in the management table after Firebase removes them.
-        const liveOrders = activeOrders.map(order => toCamelCase(order) as Order)
-          .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
-        dispatch(setActiveOrders(liveOrders));
+        // 1. Update Orders Table (O(N) Merge)
+        // Use latest orders from ref to avoid stale closures
+        const nowOrders = [...ordersRef.current];
+        const indexedOrders = new Map();
+
+        // Index current orders by normalized ID for O(1) lookup
+        nowOrders.forEach(o => {
+          indexedOrders.set(normalizeOrderKey(o.orderId), o);
+        });
+
+        let changed = false;
+        const snapshotIds = new Set<string>();
+        activeOrders.forEach(rawOrder => {
+          const order = toCamelCase(rawOrder) as Order;
+          const clean = normalizeOrderKey(order.orderId);
+          snapshotIds.add(clean);
+
+          const existing = indexedOrders.get(clean);
+          // Deep compare or just check basic fields
+          if (!existing || existing.status !== order.status || existing.updatedAt !== order.updatedAt || existing.paymentCompleted !== order.paymentCompleted) {
+
+            indexedOrders.set(clean, { ...(existing || {}), ...order });
+            changed = true;
+          }
+        });
+
+        // An order that the live feed listed before and no longer lists was
+        // closed or deleted: drop it. Orders that only the GAS snapshot knows
+        // (never seen in the live feed) are left alone, because GAS is the
+        // canonical source and the next snapshot decides about them.
+        liveOrderIdsRef.current.forEach(previousId => {
+          if (!snapshotIds.has(previousId) && indexedOrders.delete(previousId)) changed = true;
+        });
+        liveOrderIdsRef.current = snapshotIds;
+        setLastRefreshTime(new Date());
+
+        if (changed) {
+          const merged = Array.from(indexedOrders.values())
+            .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+          dispatch(setActiveOrders(merged));
+        }
 
         // 2. Update Live Map Data (Filter out old completed orders)
         const mapOrders = activeOrders
@@ -690,6 +826,67 @@ export const AdminDashboard: React.FC = () => {
     };
   }, [fetchData]);
 
+  const aiCommandInFlight = useRef(false);
+  const handleAiCommandSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!aiCommand || aiCommandInFlight.current) return;
+    aiCommandInFlight.current = true;
+    setIsAiLoading(true);
+    try {
+      const data = await import('../services/aiService').then(m => m.aiParseOrder(aiCommand));
+      setAiCommand('');
+      const passengerPhone = (data.passengerPhone || '').replace(/[^0-9+]/g, '');
+      const pickupAddress = (data.pickupLocation || '').slice(0, 200);
+      const destinationAddress = (data.destination || '').slice(0, 200);
+      const passengerName = (data.passengerName || 'לא סופק').slice(0, 50);
+      const passengers = Math.min(Math.max(data.passengers || 1, 1), 8);
+
+      if (passengerPhone.length < 9) {
+        setToast({ message: 'מספר טלפון לא תקין: חובה להזין מספר בן 9 ספרות לפחות', type: 'error' });
+        return;
+      }
+      if (!pickupAddress || !destinationAddress) {
+        setToast({ message: 'חסר כתובת איסוף או יעד', type: 'error' });
+        return;
+      }
+
+      const payload = {
+        passengerPhone,
+        pickupAddress,
+        destinationAddress,
+        passengerName,
+        passengers,
+        vehicleType: 'regular',
+      };
+      const res = await createOrder(payload);
+      if (res.ok) {
+        setToast({ message: 'הזמנה נוצרה בהצלחה מפקודת ה-AI', type: 'success' });
+        fetchData(false);
+      } else {
+        setToast({ message: 'שגיאה ביצירת נסיעה: ' + res.error, type: 'error' });
+      }
+    } catch (error: any) {
+      setToast({ message: error.message || 'שגיאה בפענוח AI', type: 'error' });
+    } finally {
+      aiCommandInFlight.current = false;
+      setIsAiLoading(false);
+    }
+  };
+
+  const handleAiBriefing = async () => {
+    setIsAiBriefingLoading(true);
+    try {
+      const msg = await import('../services/aiService').then(m =>
+        m.aiGenerateDailyBrief(stats, orders.length, drivers.filter((d: any) => d.isOnline).length)
+      );
+      setAiBriefing(msg);
+    } catch (error: any) {
+      setToast({ message: error.message || 'שגיאת AI', type: 'error' });
+    } finally {
+      setIsAiBriefingLoading(false);
+    }
+  };
+
   const liveOperationsOrders = mapData.orders.filter(
     order => !['completed', 'cancelled', 'failed', 'expired'].includes(order.status)
   );
@@ -699,215 +896,106 @@ export const AdminDashboard: React.FC = () => {
   const unassignedOrders = orders.filter(order =>
     !order.driverId && ['pending', 'broadcasted'].includes(order.status)
   );
+  const pendingApprovalDrivers = (drivers || []).filter(driver => driver && PENDING_DRIVER_STATUSES.includes(driver.status));
   const healthRoles = systemHealth?.data?.userData?.roles || systemHealth?.data?.user_data?.roles || {};
   const whatsappHealthAvailable = Boolean(systemHealth?.data && Object.keys(healthRoles).length);
   const disconnectedRoleNames = ([
     ['dispatcher', 'מערכת'], ['driver', 'נהג'], ['passenger', 'נוסע']
   ] as const).filter(([role]) => whatsappHealthAvailable && healthRoles[role]?.connected !== true).map(([, label]) => label);
+
+  // Attention cards filter a list that sits below the fold, so they also bring it into view.
+  const scrollToTabs = () => {
+    window.requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
   const openOrdersWithStatus = (status = '') => {
     setOrderStatusFilter(status);
     setOrderDriverFilter('');
     setActiveTab('orders');
+    scrollToTabs();
   };
   const openUnassignedOrders = () => {
     setOrderStatusFilter('');
     setOrderDriverFilter('unassigned');
     setActiveTab('orders');
+    scrollToTabs();
+  };
+  const openPendingDrivers = () => {
+    setActiveTab('drivers');
+    scrollToTabs();
   };
 
   return (
     <div className="admin-dashboard-page min-h-screen bg-slate-50 relative font-sans selection:bg-indigo-500 selection:text-slate-900" dir="rtl">
       <div className="mx-auto w-full max-w-[1580px] px-4 sm:px-6 lg:px-8 py-4">
-        {/* Firebase Initialization System Error Alert */}
-        {firebaseError && (
-          <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900 flex items-center gap-3 shadow-sm" dir="rtl">
-            <Clock className="w-6 h-6 text-amber-600 shrink-0" />
-            <div className="flex-1">
-              <div className="font-bold">עדכונים חיים מתחברים</div>
-              <div className="text-xs text-amber-800 mt-0.5">{firebaseError}</div>
-            </div>
-          </div>
-        )}
         {dashboardError && (
-          <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-950 shadow-sm sm:flex-row sm:items-center sm:justify-between" role="alert" dir="rtl">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" aria-hidden="true" />
-              <div><p className="font-bold">חלק מנתוני הניהול אינם זמינים</p><p className="mt-1 text-sm">{dashboardError}</p></div>
+          <div className="admin-banner admin-status admin-status--danger mb-4" role="alert" dir="rtl">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="font-bold">חלק מנתוני הניהול אינם זמינים</p>
+              <p className="mt-1 text-sm">{dashboardError}</p>
             </div>
-            <button type="button" onClick={() => { void handleRefresh(); }} disabled={isLoading} className="admin-button-secondary inline-flex min-h-11 shrink-0 items-center justify-center gap-2 px-4 disabled:opacity-60">
+            <button type="button" onClick={() => { void handleRefresh(); }} disabled={isLoading} className="admin-button-secondary inline-flex min-h-11 shrink-0 items-center justify-center gap-2 px-4">
               <RefreshCw size={16} className={isLoading ? 'animate-spin' : ''} /> נסה שוב
             </button>
           </div>
         )}
 
-        {/* Live Operational Ticker */}
-        <div className="sticky top-4 z-20 mb-5 sm:mb-10 admin-card" dir="rtl">
-          <div className="grid grid-cols-2 gap-2 py-2 px-3 sm:flex sm:flex-wrap sm:gap-3 sm:py-3 sm:px-6 sm:items-center sm:justify-start min-w-0">
-            <div className="col-span-2 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[10px] font-black text-slate-500 uppercase tracking-wide sm:col-span-1 sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.5)] animate-pulse"></span>
-              סיסטם אונליין ({new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })})
-            </div>
-            <div className="flex min-w-0 items-center gap-2 rounded-xl bg-amber-50 px-2 py-2 text-[10px] font-black text-amber-600 uppercase tracking-wide sm:min-w-[140px] sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
-              <Car size={16} /> נהגים בזמן אמת: <span className="text-slate-900 text-sm">{mapData?.drivers?.filter(d => d.lat && d.lng)?.length || 0}</span>
-            </div>
-            <div className="flex min-w-0 items-center gap-2 rounded-xl bg-indigo-50 px-2 py-2 text-[10px] font-black text-indigo-600 uppercase tracking-wide sm:min-w-[180px] sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
-              <ClipboardIcon size={16} /> הזמנות פעילות: <span className="text-slate-900 text-sm">{mapData?.orders?.filter(o => o.status !== 'completed' && o.status !== 'cancelled')?.length || 0}</span>
-            </div>
-            <div className="flex min-w-0 items-center gap-2 rounded-xl bg-emerald-50 px-2 py-2 text-[10px] font-black text-emerald-700 uppercase tracking-wide sm:min-w-[160px] sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
-              <DollarSign size={16} /> מחזור יומי: <span className="text-slate-900 text-sm">₪{stats?.revenueToday || 0}</span>
-            </div>
-            <div className="flex min-w-0 items-center gap-2 rounded-xl bg-rose-50 px-2 py-2 text-[10px] font-black text-rose-600 uppercase tracking-wide sm:min-w-[160px] sm:rounded-none sm:bg-transparent sm:px-0 sm:py-0 sm:text-xs sm:tracking-widest sm:gap-3">
-              <MapPin size={16} /> נוסעים בלייב: <span className="text-slate-900 text-sm">{Object.keys(passengerLocations).length}</span>
-            </div>
-          </div>
-        </div>
+        <DashboardHeader
+          statsPeriod={statsPeriod}
+          setStatsPeriod={setStatsPeriod}
+          settings={settings}
+          handleDailyReport={handleDailyReport}
+          handleRefresh={handleRefresh}
+          setIsCreateOrderModalOpen={setIsCreateOrderModalOpen}
+          onCreateOrder={() => setIsCreateOrderModalOpen(true)}
+          onRefresh={() => { void handleRefresh(); }}
+          isLoading={isLoading}
+          isLiveConnected={isLiveConnected}
+          liveStatusDetail={firebaseError}
+          lastRefreshTime={lastRefreshTime}
+          canEnableNotifications={notificationPermission === 'default'}
+          onEnableNotifications={() => { void handleEnableNotifications(); }}
+        />
 
-        <section className="mb-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-labelledby="admin-attention-title">
-          <h2 id="admin-attention-title" className="sr-only">פריטים הדורשים תשומת לב</h2>
-          <button type="button" onClick={() => openOrdersWithStatus('__waiting_payment__')} className="flex min-h-20 items-center justify-between gap-4 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-right transition hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-700">
-            <span className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-800"><AlertTriangle size={21} /></span>
-              <span><span className="block font-bold text-amber-950">תשלומים לאישור</span><span className="text-xs text-amber-800">מעבר להזמנות שממתינות לאישור תשלום</span></span>
+        {disconnectedRoleNames.length > 0 && (
+          <Link to="/settings" className="admin-banner admin-status admin-status--danger mb-4 no-underline" role="alert">
+            <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1 font-bold">
+              וואטסאפ מנותק ({disconnectedRoleNames.join(', ')}). הודעות לנהגים ולנוסעים לא יישלחו.
             </span>
-            <span className="text-2xl font-black text-amber-900">{waitingPaymentOrders.length}</span>
-          </button>
-          <button type="button" onClick={openUnassignedOrders} className="flex min-h-20 items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-indigo-50 px-5 py-4 text-right transition hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-700">
-            <span className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-100 text-indigo-800"><UserX size={21} /></span>
-              <span><span className="block font-bold text-indigo-950">הזמנות ללא נהג</span><span className="text-xs text-indigo-800">הזמנות שממתינות לשיבוץ</span></span>
-            </span>
-            <span className="text-2xl font-black text-indigo-900">{unassignedOrders.length}</span>
-          </button>
-          <button type="button" onClick={() => navigate('/settings')} className={`flex min-h-20 items-center justify-between gap-4 rounded-2xl border px-5 py-4 text-right transition focus-visible:outline focus-visible:outline-2 ${disconnectedRoleNames.length ? 'border-rose-300 bg-rose-50 hover:bg-rose-100 focus-visible:outline-rose-700' : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 focus-visible:outline-emerald-700'}`}>
-            <span className="flex items-center gap-3">
-              <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${disconnectedRoleNames.length ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                {disconnectedRoleNames.length ? <AlertTriangle size={21} /> : <CheckCircle size={21} />}
-              </span>
-              <span>
-                <span className="block font-bold text-slate-950">{disconnectedRoleNames.length ? 'חיבור WhatsApp דורש בדיקה' : 'חיבורי WhatsApp'}</span>
-                <span className="text-xs text-slate-700">{disconnectedRoleNames.length ? `מנותק: ${disconnectedRoleNames.join(', ')}` : whatsappHealthAvailable ? 'כל החשבונות מחוברים' : 'סטטוס החיבור אינו זמין כרגע'}</span>
-              </span>
-            </span>
-            <span className={`text-sm font-bold ${disconnectedRoleNames.length ? 'text-rose-800' : whatsappHealthAvailable ? 'text-emerald-800' : 'text-slate-700'}`}>{disconnectedRoleNames.length ? 'בדיקה' : whatsappHealthAvailable ? 'תקין' : 'לא ידוע'}</span>
-          </button>
+            <span className="shrink-0 font-bold underline underline-offset-4">לחצו לחיבור</span>
+          </Link>
+        )}
+
+        <section className="admin-attention-grid mb-5" aria-labelledby="admin-attention-title">
+          <h2 id="admin-attention-title" className="sr-only">פריטים הדורשים טיפול</h2>
+          <AttentionCard
+            label="תשלומים לאישור"
+            hint="הזמנות שממתינות לאישור תשלום"
+            count={waitingPaymentOrders.length}
+            icon={DollarSign}
+            onOpen={() => openOrdersWithStatus('__waiting_payment__')}
+          />
+          <AttentionCard
+            label="הזמנות ללא נהג"
+            hint="הזמנות שממתינות לשיבוץ"
+            count={unassignedOrders.length}
+            icon={UserX}
+            onOpen={openUnassignedOrders}
+          />
+          <AttentionCard
+            label="נהגים ממתינים לאישור"
+            hint="הרשמות חדשות שמחכות לאישור"
+            count={pendingApprovalDrivers.length}
+            icon={UserPlus}
+            onOpen={openPendingDrivers}
+          />
         </section>
 
-        <DashboardHeader
-        statsPeriod={statsPeriod}
-        setStatsPeriod={setStatsPeriod}
-        settings={settings}
-        handleDailyReport={handleDailyReport}
-        handleRefresh={handleRefresh}
-        isLoading={isLoading}
-        setIsCreateOrderModalOpen={setIsCreateOrderModalOpen}
-      />
-
-      <StatsCards stats={stats} currentView={currentView} statsPeriod={statsPeriod} onOpenOrders={openOrdersWithStatus} />
-
-        {/* AI Smart Command Box */}
-
-        <div className="mb-8 grid grid-cols-1 xl:grid-cols-[1.5fr_auto] gap-4 min-w-0" dir="rtl">
-          <form onSubmit={async (e) => {
-              e.preventDefault();
-              if(!aiCommand) return;
-              setIsAiLoading(true);
-              try {
-                  const data = await import('../services/aiService').then(m => m.aiParseOrder(aiCommand));
-                  setAiCommand('');
-                  const passengerPhone = (data.passengerPhone || '').replace(/[^0-9+]/g, '');
-                  const pickupAddress = (data.pickupLocation || '').slice(0, 200);
-                  const destinationAddress = (data.destination || '').slice(0, 200);
-                  const passengerName = (data.passengerName || 'לא סופק').slice(0, 50);
-                  const passengers = Math.min(Math.max(data.passengers || 1, 1), 8);
-
-                  if (passengerPhone.length < 9) {
-                      setToast({ message: 'מספר טלפון לא תקין: חובה להזין מספר בן 9 ספרות לפחות', type: 'error' });
-                      return;
-                  }
-                  if (!pickupAddress || !destinationAddress) {
-                      setToast({ message: 'חסר כתובת איסוף או יעד', type: 'error' });
-                      return;
-                  }
-
-                  const payload = {
-                      passengerPhone,
-                      pickupAddress,
-                      destinationAddress,
-                      passengerName,
-                      passengers,
-                      vehicleType: "regular",
-                  };
-                  const res = await createOrder(payload);
-                  if(res.ok) {
-                      setToast({ message: "הזמנה נוצרה בהצלחה ע״י AI! 🤖", type: 'success' });
-                      fetchData(false);
-                  } else {
-                      setToast({ message: "שגיאה ביצירת נסיעה: " + res.error, type: 'error' });
-                  }
-              } catch(e: any) {
-                  setToast({ message: e.message || 'שגיאה בפענוח AI', type: 'error' });
-              } finally {
-                  setIsAiLoading(false);
-              }
-          }} className="flex flex-col sm:flex-row items-center gap-3 admin-card w-full">
-              <div className="flex items-center justify-center rounded-2xl bg-slate-100/90 p-3 shrink-0 dark:bg-slate-800/60">
-                <Sparkles className="text-indigo-400" size={24} />
-              </div>
-              <input 
-                  type="text" 
-                  value={aiCommand}
-                  onChange={e => setAiCommand(e.target.value)}
-                  disabled={isAiLoading}
-                  placeholder="פקודת AI: 'קח את יוסי מדיזנגוף לנתבג עכשיו 0541234567'"
-                  className="flex-1 min-w-0 bg-slate-50 dark:bg-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-2xl px-4 py-3 text-slate-900 placeholder-slate-500 focus:outline-none focus:ring-0 font-medium w-full"
-              />
-              <button 
-                  type="submit" 
-                  disabled={isAiLoading || !aiCommand}
-                  className="admin-button-primary w-full sm:w-auto"
-              >
-                  {isAiLoading ? <RefreshCw className="animate-spin" size={18}/> : 'שגר'}
-              </button>
-          </form>
-
-          <button 
-              onClick={async () => {
-                  setIsAiBriefingLoading(true);
-                  try {
-                      const msg = await import('../services/aiService').then(m => 
-                          m.aiGenerateDailyBrief(stats, orders.length, drivers.filter((d: any) => d.isOnline).length)
-                      );
-                      setAiBriefing(msg);
-                  } catch(e:any) {
-                      setToast({ message: e.message || 'שגיאת AI', type: 'error' });
-                  } finally {
-                      setIsAiBriefingLoading(false);
-                  }
-              }}
-              disabled={isAiBriefingLoading}
-              className="admin-button-primary w-full xl:w-auto"
-          >
-               {isAiBriefingLoading ? <RefreshCw className="animate-spin" size={20}/> : <Sparkles size={20} />}
-               סיכום מנהלים
-          </button>
-        </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <button onClick={handleRefresh} className="admin-button-secondary w-full rounded-lg py-4 font-black text-sm">רענן עכשיו</button>
-        <button onClick={() => setActiveTab('drivers')} className="admin-button-secondary w-full rounded-lg py-4 font-black text-sm">צי הנהגים</button>
-        <button onClick={handleDailyReport} className="admin-button-primary w-full rounded-lg py-4 font-black text-sm">דוח יומי</button>
-        <button onClick={handleDailyMaintenance} className="admin-button-secondary w-full rounded-lg py-4 font-black text-sm">תחזוקה יומית</button>
-        <div className="w-full rounded-lg bg-white border border-slate-200 p-4 text-slate-700 shadow-sm">
-          <div className="text-[10px] uppercase tracking-[0.25em] font-bold mb-2 text-slate-400">עדכון אחרון</div>
-          <div className="text-lg font-black">{lastRefreshTime ? lastRefreshTime.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : 'טרם רענן'}</div>
-          <div className="text-xs text-slate-500 mt-1">עדכון זמן אמת פעיל (Firebase)</div>
-        </div>
-      </div>
-
-      <nav aria-label="אזורי מערכת הניהול" className="mb-8 mt-12 flex items-center justify-start gap-3 overflow-x-auto border-b border-slate-200 pb-4" dir="rtl">
-        <TabButton active={activeTab === 'orders'} onClick={() => setActiveTab('orders')} label="ניהול משלוחים" icon={ClipboardIcon} />
+      <nav ref={tabsRef} aria-label="אזורי מערכת הניהול" className="admin-dashboard-tabs mb-5 flex items-center justify-start gap-3 overflow-x-auto border-b border-slate-200 pb-4" dir="rtl">
+        <TabButton active={activeTab === 'orders'} onClick={() => setActiveTab('orders')} label="הזמנות" icon={ClipboardIcon} />
         <TabButton active={activeTab === 'scheduled'} onClick={() => setActiveTab('scheduled')} label={`תור עתידי (${futureRides.length})`} icon={Timer} />
-        <TabButton active={activeTab === 'drivers'} onClick={() => setActiveTab('drivers')} label="צי נהגים" icon={Car} />
+        <TabButton active={activeTab === 'drivers'} onClick={() => setActiveTab('drivers')} label={pendingApprovalDrivers.length ? `נהגים (${pendingApprovalDrivers.length} לאישור)` : 'נהגים'} icon={Car} />
         <TabButton active={activeTab === 'map'} onClick={() => setActiveTab('map')} label="מפה חיה" icon={MapPin} />
         <TabButton active={activeTab === 'heatmap'} onClick={() => setActiveTab('heatmap')} label="מוקדי ביקוש" icon={Zap} />
         <TabButton active={activeTab === 'analytics'} onClick={() => setActiveTab('analytics')} label="אנליטיקה" icon={TrendingUp} />
@@ -915,166 +1003,114 @@ export const AdminDashboard: React.FC = () => {
       </nav>
 
       {activeTab === 'orders' && (
-        <div className="dashboard-panel animate-in fade-in slide-in-from-bottom-6 duration-700 mb-20 relative">
-          <div className="p-8 border-b border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 relative z-10">
-            <div>
-              <h3 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-                <span className="w-1.5 h-6 bg-primary-500 rounded-full"></span>
-                ניהול הזמנות אחרונות
-              </h3>
-              <p className="text-slate-500 text-sm font-medium mt-2">מציג נתוני אמת מכל המקורות</p>
-            </div>
-            <div className="flex items-center gap-4">
-              {/* Filters can go here if needed in future */}
-            </div>
+        <div className="dashboard-panel mb-20 relative">
+          <div className="px-5 py-4 border-b border-slate-200">
+            <h3 className="text-xl font-black text-slate-900 tracking-tight">הזמנות</h3>
+            <p className="text-slate-500 text-sm font-medium mt-1">לחיצה על שורה פותחת את ההזמנה. הזמנות שדורשות טיפול מופיעות ראשונות.</p>
           </div>
-          <div className="relative z-10 transition-all">
-            <OrdersTable
-              orders={orders}
-              isLoading={isLoading}
-              onEdit={handleEditOrder}
-              onRefresh={handleRefresh}
-              stationPaymentPhone={settings.stationPaymentPhone || settings['STATION_PAYMENT_PHONE']}
-              messageStatuses={messageStatuses}
-              initialStatusFilter={orderStatusFilter}
-              onStatusFilterChange={setOrderStatusFilter}
-              initialDriverFilter={orderDriverFilter}
-              onDriverFilterChange={setOrderDriverFilter}
-            />
-          </div>
-
-          <div className="mt-6 mb-8 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><Car size={20} /></div>
-              <div>
-                <h3 className="font-black text-slate-900">{ "\u05e6\u05d9 \u05d4\u05e0\u05d4\u05d2\u05d9\u05dd" }</h3>
-                <p className="text-xs text-slate-500">{drivers.filter(d => d.isOnline).length} { "\u05d6\u05de\u05d9\u05e0\u05d9\u05dd \u05de\u05ea\u05d5\u05da" } {drivers.length}</p>
-              </div>
-            </div>
-            <button onClick={() => setActiveTab('drivers')} className="mt-3 w-full rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 transition hover:border-amber-400 hover:bg-amber-50 sm:mt-0 sm:w-auto">
-              { "\u05e4\u05ea\u05d9\u05d7\u05ea \u05e8\u05e9\u05d9\u05de\u05ea \u05d4\u05e0\u05d4\u05d2\u05d9\u05dd" }
-            </button>
-          </div>
-
-          <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/5 blur-[100px] -z-0"></div>
-
-          {stats && stats.dailyStats && stats.dailyStats.length > 0 && (
-            <div className="space-y-6 mb-10">
-              <div className="dashboard-panel p-6">
-                <SystemHealth currentView={currentView} bridgeStatus={bridgeStatus} />
-              </div>
-
-              <div className="dashboard-panel p-6">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
-                  <h3 className="text-xl font-black text-slate-900 flex items-center gap-3 tracking-tight">
-                    <span className="w-2 h-8 bg-primary-500 rounded-full"></span>
-                    מגמות פעילות והכנסה
-                  </h3>
-                  <div className="text-[10px] font-black text-slate-500 uppercase tracking-widest border border-slate-200 px-3 py-2 rounded-xl">7 ימים אחרונים</div>
-                </div>
-                <div className="h-[260px] md:h-[300px] w-full relative">
-                  <React.Suspense fallback={<div className="flex h-full items-center justify-center text-sm font-bold text-slate-500">טוען גרף...</div>}>
-                    <AdminActivityChart data={currentView.chartData} />
-                  </React.Suspense>
-                </div>
-              </div>
-            </div>
-          )}
+          <OrdersTable
+            orders={orders}
+            isLoading={isLoading}
+            onEdit={handleEditOrder}
+            onAssign={handleAssignOrder}
+            onRefresh={handleRefresh}
+            onNotify={setToast}
+            stationPaymentPhone={settings.stationPaymentPhone || settings['STATION_PAYMENT_PHONE']}
+            messageStatuses={messageStatuses}
+            initialStatusFilter={orderStatusFilter}
+            onStatusFilterChange={setOrderStatusFilter}
+            initialDriverFilter={orderDriverFilter}
+            onDriverFilterChange={setOrderDriverFilter}
+          />
         </div>
       )}
       <div className="transition-all">
         {activeTab === 'scheduled' && (
-          <div className="dashboard-panel animate-in fade-in slide-in-from-bottom-4 duration-500 mb-20">
-            <div className="p-6 border-b border-slate-200 flex justify-between items-center">
-              <h3 className="text-2xl font-black text-slate-900 flex items-center gap-3">
-                <span className="w-1.5 h-6 bg-warning rounded-full"></span>
-                תור נסיעות עתידיות
-              </h3>
-              <div className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
+          <div className="dashboard-panel mb-20">
+            <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-3">
+              <h3 className="text-xl font-black text-slate-900">תור נסיעות עתידיות</h3>
+              <div className="text-sm font-bold text-slate-500">
                 {futureRides.length} נסיעות מתוכננות
               </div>
             </div>
-            <div className="p-6">
+            <div className="p-5">
               {futureRides.length === 0 ? (
                 <div className="text-center py-16 text-slate-500">
                   <Timer size={48} className="mx-auto mb-4 text-slate-600" />
                   <p className="font-black text-lg">אין נסיעות מתוכננות</p>
-                  <p className="text-xs mt-2">נסיעות המתוכננות ליותר מ-20 דקות מעכשיו יופיעו כאן</p>
+                  <p className="text-sm mt-2">נסיעות המתוכננות ליותר מ-20 דקות מעכשיו יופיעו כאן</p>
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="admin-scheduled-list">
                   {futureRides.map(ride => {
                     const pickupTime = ride.pickupDatetime ? new Date(ride.pickupDatetime) : null;
                     const minutesUntil = pickupTime ? Math.round((pickupTime.getTime() - Date.now()) / 60000) : 0;
                     const hoursUntil = Math.floor(minutesUntil / 60);
                     const minsLeft = minutesUntil % 60;
+                    const isAssigning = smartAssignLoading && smartAssignOrderId === ride.orderId;
 
                     return (
-                      <div key={ride.orderId} className="bg-slate-50 p-6 rounded-[2rem] border border-slate-200 hover:border-warning/30 transition-all group">
-                        <div className="flex justify-between items-center mb-4">
+                      <div key={ride.orderId} className="bg-slate-50 p-5 rounded-2xl border border-slate-200">
+                        <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
                           <div className="flex items-center gap-3">
-                            <span className="text-[10px] text-slate-500 font-black tracking-widest uppercase">#{ride.orderId}</span>
-                            <span className="px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full bg-orange-500/10 text-orange-400 border border-orange-500/20">
+                            <span className="text-sm text-slate-500 font-bold font-mono" dir="ltr">#{ride.orderId}</span>
+                            <span className={`admin-status ${ride.driverName ? 'admin-status--info' : 'admin-status--warning'} inline-flex items-center gap-1.5 px-3 py-1 text-[13px] font-bold rounded-full`}>
+                              {!ride.driverName && <AlertTriangle size={14} aria-hidden="true" />}
                               {ride.driverName ? 'משובץ' : 'ממתין לשיבוץ'}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 bg-slate-100 px-4 py-2 rounded-xl border border-slate-200">
-                            <Clock size={14} className="text-warning" />
+                            <Clock size={16} aria-hidden="true" />
                             <span className="text-sm font-black text-slate-900">
+                              {pickupTime?.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}
+                              {' · בעוד '}
                               {hoursUntil > 0 ? `${hoursUntil} שעות ${minsLeft} דק'` : `${minutesUntil} דק'`}
                             </span>
                           </div>
                         </div>
 
                         <div className="flex items-start gap-4 mb-4">
-                          <div className="flex flex-col items-center gap-1 mt-1.5">
-                            <div className="w-3 h-3 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20"></div>
-                            <div className="w-px h-8 bg-slate-200"></div>
-                            <div className="w-3 h-3 rounded-full bg-primary-500 ring-4 ring-primary-500/20"></div>
-                          </div>
-                          <div className="flex-1">
+                          <div className="flex-1 min-w-0">
                             <p className="font-black text-slate-900 text-base">{ride.pickupAddress}</p>
-                            <p className="text-sm text-slate-500 font-medium mt-2">{ride.destinationAddress}</p>
+                            <p className="text-sm text-slate-600 font-medium mt-2">← {ride.destinationAddress}</p>
                           </div>
-                          <div className="text-left shrink-0">
-                            <p className="text-2xl font-black text-[#FACC15]">₪{ride.price}</p>
-                            <p className="text-[10px] text-slate-500 font-bold mt-1">
-                              {pickupTime?.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}
-                            </p>
-                          </div>
+                          <p className="shrink-0 text-2xl font-black text-slate-900" dir="ltr">₪{ride.price}</p>
                         </div>
 
-                        <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-                          <div className="text-xs text-slate-500">
-                            {ride.driverName ? (
-                              <span className="flex items-center gap-2">
-                                <Car size={14} className="text-warning" /> נהג: <span className="text-slate-900 font-black">{ride.driverName}</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1.5 text-orange-400">
-                                <AlertTriangle size={14} aria-hidden="true" />
-                                נדרש שיבוץ נהג
-                              </span>
-                            )}
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
+                          <div className="text-sm text-slate-600">
+                            {ride.driverName
+                              ? <span className="flex items-center gap-2"><Car size={16} aria-hidden="true" /> נהג: <span className="text-slate-900 font-black">{ride.driverName}</span></span>
+                              : <span>עדיין לא שובץ נהג</span>}
                           </div>
-                          <div className="flex gap-2">
+                          <div className="flex flex-wrap gap-2">
+                            {!ride.driverName && (
+                              <button
+                                type="button"
+                                onClick={() => handleAssignOrder(ride.orderId)}
+                                className="admin-confirm-button inline-flex items-center gap-2"
+                              >
+                                <UserPlus size={16} aria-hidden="true" />
+                                שבץ נהג
+                              </button>
+                            )}
+                            {!ride.driverName && (
+                              <button
+                                type="button"
+                                onClick={() => requestSmartAssign(ride.orderId)}
+                                disabled={isAssigning}
+                                className="inline-flex items-center gap-2"
+                              >
+                                {isAssigning ? <RefreshCw size={16} className="animate-spin" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
+                                שיבוץ אוטומטי
+                              </button>
+                            )}
                             <button
-                              onClick={() => handleSmartAssign(ride.orderId)}
-                              disabled={smartAssignLoading && smartAssignOrderId === ride.orderId}
-                              className="btn-accent text-slate-900 px-5 py-2.5 rounded-xl font-black text-xs hover:from-yellow-500 hover:to-yellow-600 active:scale-95 transition-all flex items-center gap-2 disabled:opacity-50"
-                            >
-                              {smartAssignLoading && smartAssignOrderId === ride.orderId ? (
-                                <RefreshCw size={14} className="animate-spin" />
-                              ) : (
-                                <Sparkles size={14} />
-                              )}
-                              שיבוץ חכם
-                            </button>
-                            <button
+                              type="button"
                               onClick={() => handleEditOrder(ride.orderId)}
-                              className="bg-slate-100 text-slate-900 px-4 py-2.5 rounded-xl font-black text-xs hover:bg-slate-200 transition-all border border-slate-200 flex items-center gap-2"
+                              className="inline-flex items-center gap-2"
                             >
-                              <ArrowLeftRight size={14} /> פרטים
+                              <ArrowLeftRight size={16} aria-hidden="true" /> פרטים
                             </button>
                           </div>
                         </div>
@@ -1087,28 +1123,110 @@ export const AdminDashboard: React.FC = () => {
           </div>
         )}
 
-        {activeTab === 'analytics' && <AdminAnalytics />}
+        {activeTab === 'analytics' && (
+          <div className="admin-analytics-stack mb-20">
+            <section className="dashboard-panel p-5" aria-labelledby="admin-period-summary-title">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h3 id="admin-period-summary-title" className="text-xl font-black text-slate-900">סיכום תקופה</h3>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="בחירת תקופה">
+                  {(['today', 'weekly', 'monthly'] as const).map(period => (
+                    <button
+                      key={period}
+                      type="button"
+                      onClick={() => setStatsPeriod(period)}
+                      aria-pressed={statsPeriod === period}
+                      className={`tab-pill ${statsPeriod === period ? 'tab-pill-active' : ''}`}
+                    >
+                      {period === 'today' ? 'היום' : period === 'weekly' ? 'שבועי' : 'חודשי'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <StatsCards stats={stats} currentView={currentView} statsPeriod={statsPeriod} onOpenOrders={openOrdersWithStatus} />
+            </section>
+
+            <section className="dashboard-panel p-5" aria-labelledby="admin-tools-title">
+              <h3 id="admin-tools-title" className="mb-4 text-xl font-black text-slate-900">כלים ודוחות</h3>
+              <div className="flex flex-wrap gap-3">
+                <button type="button" onClick={handleDailyReport} className="inline-flex items-center gap-2">
+                  <ClipboardIcon size={18} aria-hidden="true" /> דוח יומי
+                </button>
+                <button type="button" onClick={() => { void handleDailyMaintenance(); }} disabled={isDailyReportLoading} className="inline-flex items-center gap-2">
+                  {isDailyReportLoading ? <RefreshCw size={18} className="animate-spin" aria-hidden="true" /> : <ShieldCheck size={18} aria-hidden="true" />} תחזוקה יומית
+                </button>
+                <button type="button" onClick={() => { void handleAiBriefing(); }} disabled={isAiBriefingLoading} className="inline-flex items-center gap-2">
+                  {isAiBriefingLoading ? <RefreshCw size={18} className="animate-spin" aria-hidden="true" /> : <Sparkles size={18} aria-hidden="true" />} סיכום מנהלים
+                </button>
+              </div>
+
+              <form onSubmit={handleAiCommandSubmit} className="mt-5 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                <label htmlFor="admin-ai-command" className="sr-only">יצירת הזמנה מפקודה חופשית</label>
+                <input
+                  id="admin-ai-command"
+                  type="text"
+                  value={aiCommand}
+                  onChange={e => setAiCommand(e.target.value)}
+                  disabled={isAiLoading}
+                  placeholder="יצירת הזמנה מפקודה חופשית: 'קח את יוסי מדיזנגוף לנתבג עכשיו 0541234567'"
+                  className="flex-1 min-w-0 min-h-11 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-slate-900 placeholder-slate-500 font-medium w-full"
+                />
+                <button type="submit" disabled={isAiLoading || !aiCommand} className="inline-flex items-center justify-center gap-2">
+                  {isAiLoading ? <RefreshCw className="animate-spin" size={18} aria-hidden="true" /> : <Sparkles size={18} aria-hidden="true" />}
+                  צור הזמנה מהפקודה
+                </button>
+              </form>
+              <p className="mt-2 text-[13px] text-slate-500">ההזמנה נוצרת ונשלחת לנהגים מיד עם הלחיצה, בלי מסך אישור.</p>
+            </section>
+
+            {stats && stats.dailyStats && stats.dailyStats.length > 0 && (
+              <>
+                <div className="dashboard-panel p-6">
+                  <SystemHealth currentView={currentView} bridgeStatus={bridgeStatus} />
+                </div>
+
+                <div className="dashboard-panel p-6">
+                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+                    <h3 className="text-xl font-black text-slate-900 tracking-tight">מגמות פעילות והכנסה</h3>
+                    <div className="text-[13px] font-bold text-slate-500 border border-slate-200 px-3 py-2 rounded-xl">7 ימים אחרונים</div>
+                  </div>
+                  <div className="h-[260px] md:h-[300px] w-full relative">
+                    <React.Suspense fallback={<div className="flex h-full items-center justify-center text-sm font-bold text-slate-500">טוען גרף...</div>}>
+                      <AdminActivityChart data={currentView.chartData} />
+                    </React.Suspense>
+                  </div>
+                </div>
+              </>
+            )}
+
+            <AdminAnalytics />
+          </div>
+        )}
         {activeTab === 'queues' && <React.Suspense fallback={<div className="p-10 text-center">טוען ניטור תורים...</div>}><QueueMonitor /></React.Suspense>}
 
         {activeTab === 'drivers' && (
-          <div className="dashboard-panel animate-in fade-in slide-in-from-bottom-4 duration-500 mb-20">
-            <div className="p-6 border-b border-slate-200 flex justify-between items-center">
-              <h3 className="text-2xl font-black text-slate-900 flex items-center gap-3">
-                <span className="w-1.5 h-6 bg-warning rounded-full"></span>
-                ביצועי צי הנהגים
-              </h3>
-              <div className="flex items-center gap-4">
-                <div className="text-[10px] font-black text-slate-500 uppercase tracking-widest">סה"כ {drivers.length} נהגים</div>
-                <Link
-                  to="/manual-add-driver"
-                  className="admin-button-primary min-h-11 inline-flex items-center gap-2 text-sm no-underline"
-                >
-                  <UserPlus size={18} />
-                  הוספת נהג
-                </Link>
+          <div className="mb-20">
+            <PendingDriversPanel
+              authToken={localStorage.getItem('taxi_auth_token') || localStorage.getItem('taxi_admin_token') || ''}
+              fleetPending={pendingApprovalDrivers}
+              onChanged={handleRefresh}
+              onNotify={setToast}
+            />
+            <div className="dashboard-panel mt-5">
+              <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-3">
+                <h3 className="text-xl font-black text-slate-900">נהגים</h3>
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="text-sm font-bold text-slate-500">
+                    {drivers.length} נהגים · {drivers.filter(driver => driver.isOnline).length} מחוברים כעת
+                  </div>
+                  <Link
+                    to="/manual-add-driver"
+                    className="admin-button-primary min-h-11 inline-flex items-center gap-2 text-sm no-underline"
+                  >
+                    <UserPlus size={18} aria-hidden="true" />
+                    הוספת נהג
+                  </Link>
+                </div>
               </div>
-            </div>
-            <div className="overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm">
               <DriversTable
                 drivers={drivers}
                 onDownloadReport={handleDownloadReport}
