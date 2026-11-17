@@ -347,7 +347,7 @@ export const AdminAnalytics = () => {
                         <button
                             type="submit"
                             disabled={businessReportSaving || businessReportLoading}
-                            className="admin-button-primary inline-flex min-h-11 items-center justify-center gap-2 disabled:opacity-60"
+                            className="admin-button-primary admin-primary-button inline-flex min-h-11 items-center justify-center gap-2 disabled:opacity-60"
                         >
                             <Calculator size={18} className={businessReportSaving ? 'animate-pulse' : ''} />
                             {businessReportSaving ? 'שומר ומחשב…' : 'שמור הוצאות וחשב דוח'}

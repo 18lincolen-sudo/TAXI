@@ -24,6 +24,7 @@ export const DRIVER_ROUTES = {
   portalLegacy: '/driver',
   login: '/driver/login',
   register: '/register-driver',
+  verifyWhatsApp: '/driver/verify-whatsapp',
   acceptRide: '/accept-ride',
   completeRide: '/complete-ride',
   // [FIX D2/D3] Backwards compat: redirect old /complete-ride/:orderId to /ride/:orderId

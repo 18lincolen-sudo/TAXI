@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { sendToBackend, calculatePrice, getSystemSettings, getOrderStatus } from '../services/passengerApi';
 import { normalizePhone } from '../utils/phone';
-import { CreateOrderPayload, SystemSettings } from '../types';
+import { CalculatePricePayload, CreateOrderPayload, SystemSettings } from '../types';
 import { User, Phone, Calendar, Clock, ArrowRight, CheckCircle, XCircle, Car, Search, Loader2, DollarSign, Users, Briefcase, Plane, CreditCard, MapPin } from 'lucide-react';
 import { CityAutocomplete } from '../components/CityAutocomplete';
 import { GooglePlacesAutocomplete } from '../components/GooglePlacesAutocomplete';
@@ -15,15 +15,18 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { usePassengerI18n } from '../config/passengerI18n';
 import { ISRAEL_CITIES } from '../locations';
 import { PassengerVoiceButton } from '../components/PassengerVoiceButton';
+import { BUILDING_NUMBER_PATTERN, formatAddressWithBuildingNumber } from '../utils/address';
 
 const createCustomerOrderSchema = (t: (source: string) => string) => z.object({
     customerName: z.string().min(2, t('שם מלא חייב להכיל לפחות 2 תווים')),
     customerPhone: z.string().min(10, t('מספר טלפון לא תקין')).regex(/^05\d-?\d{7}$/, t('מספר חייב להתחיל ב-05')),
     pickupAddress: z.string().min(1, t('נא לבחור עיר איסוף')),
     pickupExactAddress: z.string().default(''),
+    pickupBuildingNumber: z.string().trim().max(12, t('מספר הבניין ארוך מדי')).regex(BUILDING_NUMBER_PATTERN, t('מספר בניין לא תקין')).default(''),
     pickupNotes: z.string().default(''),
     destinationAddress: z.string().min(1, t('נא לבחור עיר יעד')),
     destinationExactAddress: z.string().default(''),
+    destinationBuildingNumber: z.string().trim().max(12, t('מספר הבניין ארוך מדי')).regex(BUILDING_NUMBER_PATTERN, t('מספר בניין לא תקין')).default(''),
     destinationNotes: z.string().default(''),
     pickupDate: z.string(),
     pickupTime: z.string(),
@@ -38,6 +41,22 @@ const createCustomerOrderSchema = (t: (source: string) => string) => z.object({
 });
 
 type CustomerOrderForm = z.infer<ReturnType<typeof createCustomerOrderSchema>>;
+
+const createPricePayload = (values: CustomerOrderForm): CalculatePricePayload => ({
+    pickupAddress: values.pickupAddress,
+    pickupExactAddress: formatAddressWithBuildingNumber(values.pickupExactAddress, values.pickupBuildingNumber),
+    destinationAddress: values.destinationAddress,
+    destinationExactAddress: formatAddressWithBuildingNumber(values.destinationExactAddress, values.destinationBuildingNumber),
+    pickupDate: values.pickupDate,
+    pickupTime: values.pickupTime,
+    pickupLat: values.pickupLat,
+    pickupLng: values.pickupLng,
+    destLat: values.destLat,
+    destLng: values.destLng
+});
+
+const getPriceFingerprint = (values: CustomerOrderForm): string =>
+    JSON.stringify(createPricePayload(values));
 
 const normalizeSpokenAddress = (text: string) => text.trim().toLocaleLowerCase('he-IL').replace(/[\s\u05BE-]+/g, '');
 
@@ -94,6 +113,8 @@ export const CustomerOrder: React.FC = () => {
     const [distanceText, setDistanceText] = useState<string>('');
     const [durationText, setDurationText] = useState<string>('');
     const [isCalculating, setIsCalculating] = useState(false);
+    const [pricedFingerprint, setPricedFingerprint] = useState('');
+    const priceRequestId = useRef(0);
 
     // [QA FIX] Helper to get current Israel time + offset in minutes
     const getIsraelTimeDefaults = (offsetMinutes = 2) => {
@@ -127,9 +148,11 @@ export const CustomerOrder: React.FC = () => {
             customerPhone: passengerIdentity.customerPhone,
             pickupAddress: '',
             pickupExactAddress: '',
+            pickupBuildingNumber: '',
             pickupNotes: '',
             destinationAddress: '',
             destinationExactAddress: '',
+            destinationBuildingNumber: '',
             destinationNotes: '',
             pickupDate: timeDefaults.date,
             pickupTime: timeDefaults.time,
@@ -184,99 +207,89 @@ export const CustomerOrder: React.FC = () => {
     }, [orderId, status]);
 
     const watchedFields = watch();
-    const abortControllerRef = useRef<AbortController | null>(null);
+    const watchedPriceFingerprint = getPriceFingerprint(watchedFields);
+    const hasPriceRoute = Boolean(
+        watchedFields.pickupAddress &&
+        watchedFields.destinationAddress &&
+        (
+            (watchedFields.pickupLat && watchedFields.pickupLng && watchedFields.destLat && watchedFields.destLng) ||
+            (watchedFields.pickupExactAddress && watchedFields.destinationExactAddress)
+        )
+    );
+    const hasFreshPrice = price > 0 && pricedFingerprint === watchedPriceFingerprint;
     const handleManualComputeRef = useRef<((isAuto?: boolean) => Promise<void>) | null>(null);
     const voiceConfirmationPendingRef = useRef(false);
 
     useEffect(() => {
-        const { pickupAddress, destinationAddress, pickupExactAddress, destinationExactAddress, pickupLat, pickupLng, destLat, destLng } = watchedFields;
-
-        const hasRoute =
-            pickupAddress &&
-            destinationAddress &&
-            (
-                (pickupLat && pickupLng && destLat && destLng) ||
-                (pickupExactAddress && destinationExactAddress)
-            );
-
-        if (!hasRoute) {
-            return;
-        }
-
+        priceRequestId.current += 1;
+        setPrice(0);
+        setPricedFingerprint('');
+        setDistanceText('');
+        setDurationText('');
+        setPriceError('');
+        setIsCalculating(false);
         if (debounceTimer.current) window.clearTimeout(debounceTimer.current);
+        if (!hasPriceRoute) return;
 
         debounceTimer.current = window.setTimeout(() => {
             if (handleManualComputeRef.current) {
                 handleManualComputeRef.current(true);
             }
         }, 1500);
-    }, [
-        watchedFields.pickupAddress,
-        watchedFields.destinationAddress,
-        watchedFields.pickupExactAddress,
-        watchedFields.destinationExactAddress,
-        watchedFields.pickupLat,
-        watchedFields.pickupLng,
-        watchedFields.destLat,
-        watchedFields.destLng
-    ]);
-
-    // [FIX] Prevent duplicate price calculation calls
-    const _isCalculatingMounting = React.useRef<boolean>(false);
+        return () => {
+            if (debounceTimer.current) window.clearTimeout(debounceTimer.current);
+        };
+    }, [watchedPriceFingerprint, hasPriceRoute]);
 
     const handleManualCompute = useCallback(async (isAuto = false) => {
-        if (_isCalculatingMounting.current) return;
-        _isCalculatingMounting.current = true;
-
-        // Cancel any in-flight price calculation
-        if (abortControllerRef.current) {
-            abortControllerRef.current.abort();
-        }
-        abortControllerRef.current = new AbortController();
-
         const currentValues = getValues();
-        const { pickupAddress, destinationAddress, pickupExactAddress, destinationExactAddress, pickupDate, pickupTime, pickupLat, pickupLng, destLat, destLng } = currentValues;
-
-        if (!pickupAddress || !destinationAddress) {
-            _isCalculatingMounting.current = false;
+        if (!currentValues.pickupAddress || !currentValues.destinationAddress) {
             if (!isAuto) setErrorMessage(t('נא להזין עיר מוצא ועיר יעד לפני חישוב המחיר.'));
             return;
         }
 
+        const requestId = ++priceRequestId.current;
+        const requestFingerprint = getPriceFingerprint(currentValues);
         setErrorMessage('');
         if (!isAuto) setIsLoading(true);
         setIsCalculating(true);
 
         try {
-            const res = await calculatePrice({
-                pickupAddress,
-                pickupExactAddress,
-                destinationAddress,
-                destinationExactAddress,
-                pickupDate,
-                pickupTime,
-                pickupLat,
-                pickupLng,
-                destLat,
-                destLng
-            });
+            const res = await calculatePrice(createPricePayload(currentValues));
+            if (requestId !== priceRequestId.current || requestFingerprint !== getPriceFingerprint(getValues())) return;
             if (res.ok && res.data) {
-                setPrice(res.data.price || 0);
-                setDistanceText(res.data.distanceKm ? `${res.data.distanceKm} ק״מ` : '');
-                setDurationText(res.data.duration || '');
-                setPriceError(res.data.fallbackWarning || '');
+                const calculatedPrice = Number(res.data.price);
+                if (Number.isFinite(calculatedPrice) && calculatedPrice > 0) {
+                    setPrice(calculatedPrice);
+                    setPricedFingerprint(requestFingerprint);
+                    setDistanceText(res.data.distanceKm ? `${res.data.distanceKm} ק״מ` : '');
+                    setDurationText(res.data.duration || '');
+                    setPriceError(res.data.fallbackWarning || '');
+                } else {
+                    setPrice(0);
+                    setPricedFingerprint('');
+                    setPriceError('');
+                    if (!isAuto) setErrorMessage(t('שגיאה בחישוב מחיר'));
+                }
             } else {
+                setPrice(0);
+                setPricedFingerprint('');
                 setPriceError('');
                 if (!isAuto) setErrorMessage(res.error || t('שגיאה בחישוב מחיר'));
             }
         } catch (e) {
-            if (!isAuto) setErrorMessage(t('שגיאת תקשורת בחישוב מחיר'));
+            if (requestId === priceRequestId.current) {
+                setPrice(0);
+                setPricedFingerprint('');
+                if (!isAuto) setErrorMessage(t('שגיאת תקשורת בחישוב מחיר'));
+            }
         } finally {
-            if (!isAuto) setIsLoading(false);
-            setIsCalculating(false);
-            _isCalculatingMounting.current = false;
+            if (requestId === priceRequestId.current) {
+                if (!isAuto) setIsLoading(false);
+                setIsCalculating(false);
+            }
         }
-    }, []); // getValues is stable, no deps needed
+    }, [getValues, t]);
 
     // Keep the ref in sync so the debounce timer always calls the latest function
     handleManualComputeRef.current = handleManualCompute;
@@ -289,18 +302,56 @@ export const CustomerOrder: React.FC = () => {
         setErrorMessage('');
 
         try {
+            const submissionFingerprint = getPriceFingerprint(data);
+            let basePrice = price;
+            if (pricedFingerprint !== submissionFingerprint || basePrice <= 0) {
+                priceRequestId.current += 1;
+                setIsCalculating(true);
+                const priceResponse = await calculatePrice(createPricePayload(data));
+                const calculatedPrice = Number(priceResponse.data?.price);
+                if (!priceResponse.ok || !Number.isFinite(calculatedPrice) || calculatedPrice <= 0) {
+                    setPrice(0);
+                    setPricedFingerprint('');
+                    setStatus('error');
+                    setErrorMessage(priceResponse.error || t('יש לחשב מחיר לפני שליחת ההזמנה.'));
+                    return;
+                }
+                basePrice = calculatedPrice;
+                if (submissionFingerprint === getPriceFingerprint(getValues())) {
+                    setPrice(calculatedPrice);
+                    setPricedFingerprint(submissionFingerprint);
+                    setDistanceText(priceResponse.data?.distanceKm ? `${priceResponse.data.distanceKm} ק״מ` : '');
+                    setDurationText(priceResponse.data?.duration || '');
+                    setPriceError(priceResponse.data?.fallbackWarning || '');
+                }
+                setIsCalculating(false);
+            }
+
             const idempotencyKey = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-            const finalPrice = price + tipAmount;
+            const finalPrice = basePrice + tipAmount;
             const normalizedPhone = normalizePhone(data.customerPhone);
+            const {
+                pickupBuildingNumber,
+                destinationBuildingNumber,
+                ...orderData
+            } = data;
             const payload = {
-              ...data,
+              ...orderData,
+              pickupExactAddress: formatAddressWithBuildingNumber(data.pickupExactAddress, pickupBuildingNumber),
+              destinationExactAddress: formatAddressWithBuildingNumber(data.destinationExactAddress, destinationBuildingNumber),
               idempotencyKey,
               price: finalPrice,
+              tipAmount,
               customerPhone: normalizedPhone,
             };
             localStorage.setItem('taxi_passenger_phone', normalizedPhone);
-            const res = await sendToBackend<{ orderId: string }>('createOrder', payload);
+            const res = await sendToBackend<{ orderId: string; price?: number }>('createOrder', payload);
             if (res.ok && res.data) {
+                const serverPrice = Number(res.data.price);
+                if (Number.isFinite(serverPrice) && serverPrice >= tipAmount) {
+                    setPrice(serverPrice - tipAmount);
+                    setPricedFingerprint(getPriceFingerprint(data));
+                }
                 setStatus('success');
                 setOrderId(res.data.orderId || 'חדשה');
             } else {
@@ -312,6 +363,7 @@ export const CustomerOrder: React.FC = () => {
             setErrorMessage(t('שגיאת תקשורת, אנא נסו שוב מאוחר יותר.'));
         } finally {
             setIsLoading(false);
+            setIsCalculating(false);
             setIsSubmitting(false);
         }
     };
@@ -323,11 +375,13 @@ export const CustomerOrder: React.FC = () => {
         const city = findCityInSpokenAddress(address);
         if (field === 'pickup') {
             setValue('pickupExactAddress', address, { shouldDirty: true, shouldValidate: true });
+            setValue('pickupBuildingNumber', '');
             if (city) setValue('pickupAddress', city.hebrew, { shouldDirty: true, shouldValidate: true });
             setValue('pickupLat', undefined, { shouldDirty: true });
             setValue('pickupLng', undefined, { shouldDirty: true });
         } else {
             setValue('destinationExactAddress', address, { shouldDirty: true, shouldValidate: true });
+            setValue('destinationBuildingNumber', '');
             if (city) setValue('destinationAddress', city.hebrew, { shouldDirty: true, shouldValidate: true });
             setValue('destLat', undefined, { shouldDirty: true });
             setValue('destLng', undefined, { shouldDirty: true });
@@ -355,7 +409,7 @@ export const CustomerOrder: React.FC = () => {
                     setStatus('error');
                     return;
                 }
-                if (price <= 0) {
+                if (!hasFreshPrice) {
                     setErrorMessage(t('יש לחשב מחיר לפני שליחת ההזמנה.'));
                     setStatus('error');
                     return;
@@ -491,6 +545,7 @@ export const CustomerOrder: React.FC = () => {
                                                             if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
                                                                 const first = res.data[0];
                                                                 setValue('pickupExactAddress', first.display_name);
+                                                                setValue('pickupBuildingNumber', '');
                                                                 if (first.address) {
                                                                     const city = first.address.city || first.address.town || first.address.village || first.address.city_district || '';
                                                                     if (city) {
@@ -519,7 +574,7 @@ export const CustomerOrder: React.FC = () => {
                                                 name="pickupAddress"
                                                 control={control}
                                                 render={({ field }) => (
-                                                    <CityAutocomplete label={t('עיר')} value={field.value} onChange={field.onChange} onSelect={(res) => field.onChange(res.name)} placeholder={t('בחר עיר...')} searchType="city" />
+                                                    <CityAutocomplete label={t('עיר')} value={field.value} onChange={(value) => { field.onChange(value); setValue('pickupBuildingNumber', ''); }} onSelect={(res) => { field.onChange(res.name); setValue('pickupBuildingNumber', ''); }} placeholder={t('בחר עיר...')} searchType="city" />
                                                 )}
                                             />
                                             {errors.pickupAddress && <p className="text-red-500 text-xs font-bold">{errors.pickupAddress?.message}</p>}
@@ -530,9 +585,23 @@ export const CustomerOrder: React.FC = () => {
                                                 name="pickupExactAddress"
                                                 control={control}
                                                 render={({ field }) => (
-                                                    <GooglePlacesAutocomplete label={t('כתובת מדויקת (רחוב ומספר)')} value={field.value || ''} onChange={field.onChange} onSelect={(res) => { field.onChange(res.address); setValue('pickupLat', res.lat); setValue('pickupLng', res.lng); if (res.city) setValue('pickupAddress', res.city); }} placeholder={t('הזן רחוב ומספר...')} apiKey={googleMapsApiKey} cityContext={watch('pickupAddress')} required={false} />
+                                                    <GooglePlacesAutocomplete label={t('כתובת מדויקת')} value={field.value || ''} onChange={(value) => { field.onChange(value); setValue('pickupBuildingNumber', ''); }} onSelect={(res) => { field.onChange(res.streetName || res.address); setValue('pickupBuildingNumber', res.buildingNumber || ''); setValue('pickupLat', res.lat); setValue('pickupLng', res.lng); if (res.city) setValue('pickupAddress', res.city); }} placeholder={t('הזן רחוב...')} apiKey={googleMapsApiKey} cityContext={watch('pickupAddress')} required={false} />
                                                 )}
                                             />
+                                            <div>
+                                                <label htmlFor="pickupBuildingNumber" className="mb-1 block text-sm font-bold text-gray-700">{t('מספר בניין')}</label>
+                                                <input
+                                                    id="pickupBuildingNumber"
+                                                    {...register('pickupBuildingNumber')}
+                                                    type="text"
+                                                    inputMode="text"
+                                                    autoComplete="address-line2"
+                                                    maxLength={12}
+                                                    placeholder={t('למשל 12 או 12א')}
+                                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-3 text-slate-900 outline-none focus:ring-2 focus:ring-yellow-400"
+                                                />
+                                                {errors.pickupBuildingNumber && <p className="text-red-500 text-xs font-bold">{errors.pickupBuildingNumber.message}</p>}
+                                            </div>
                                             <PassengerVoiceButton
                                                 label={t('דברו את כתובת האיסוף')}
                                                 onTranscript={transcript => handleVoiceAddress('pickup', transcript)}
@@ -550,7 +619,7 @@ export const CustomerOrder: React.FC = () => {
                                                 name="destinationAddress"
                                                 control={control}
                                                 render={({ field }) => (
-                                                    <CityAutocomplete label={t('עיר')} value={field.value} onChange={field.onChange} onSelect={(res) => field.onChange(res.name)} placeholder={t('בחר עיר...')} searchType="city" />
+                                                    <CityAutocomplete label={t('עיר')} value={field.value} onChange={(value) => { field.onChange(value); setValue('destinationBuildingNumber', ''); }} onSelect={(res) => { field.onChange(res.name); setValue('destinationBuildingNumber', ''); }} placeholder={t('בחר עיר...')} searchType="city" />
                                                 )}
                                             />
                                             {errors.destinationAddress && <p className="text-red-500 text-xs font-bold">{errors.destinationAddress?.message}</p>}
@@ -558,9 +627,23 @@ export const CustomerOrder: React.FC = () => {
                                                 name="destinationExactAddress"
                                                 control={control}
                                                 render={({ field }) => (
-                                                    <GooglePlacesAutocomplete label={t('כתובת מדויקת (רחוב ומספר)')} value={field.value || ''} onChange={field.onChange} onSelect={(res) => { field.onChange(res.address); setValue('destLat', res.lat); setValue('destLng', res.lng); if (res.city) setValue('destinationAddress', res.city); }} placeholder={t('הזן רחוב ומספר...')} apiKey={googleMapsApiKey} cityContext={watch('destinationAddress')} required={false} />
+                                                    <GooglePlacesAutocomplete label={t('כתובת מדויקת')} value={field.value || ''} onChange={(value) => { field.onChange(value); setValue('destinationBuildingNumber', ''); }} onSelect={(res) => { field.onChange(res.streetName || res.address); setValue('destinationBuildingNumber', res.buildingNumber || ''); setValue('destLat', res.lat); setValue('destLng', res.lng); if (res.city) setValue('destinationAddress', res.city); }} placeholder={t('הזן רחוב...')} apiKey={googleMapsApiKey} cityContext={watch('destinationAddress')} required={false} />
                                                 )}
                                             />
+                                            <div>
+                                                <label htmlFor="destinationBuildingNumber" className="mb-1 block text-sm font-bold text-gray-700">{t('מספר בניין')}</label>
+                                                <input
+                                                    id="destinationBuildingNumber"
+                                                    {...register('destinationBuildingNumber')}
+                                                    type="text"
+                                                    inputMode="text"
+                                                    autoComplete="address-line2"
+                                                    maxLength={12}
+                                                    placeholder={t('למשל 12 או 12א')}
+                                                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-3 text-slate-900 outline-none focus:ring-2 focus:ring-yellow-400"
+                                                />
+                                                {errors.destinationBuildingNumber && <p className="text-red-500 text-xs font-bold">{errors.destinationBuildingNumber.message}</p>}
+                                            </div>
                                             <PassengerVoiceButton
                                                 label={t('דברו את כתובת היעד')}
                                                 onTranscript={transcript => handleVoiceAddress('destination', transcript)}
@@ -700,22 +783,22 @@ export const CustomerOrder: React.FC = () => {
                                         <h3 className="font-semibold text-xl text-slate-800 mb-4">{t('סיכום מחיר')}</h3>
                                         <div className="mb-5">
                                             <BiddingSlider
-                                                basePrice={Math.max(price, 0)}
+                                                basePrice={hasFreshPrice ? Math.max(price, 0) : 0}
                                                 onBidChange={setTipAmount}
                                                 showTotal={false}
                                                 reducedMotion={Boolean(shouldReduceMotion)}
                                             />
                                         </div>
                                         {/* Show error when price calculation had an issue or still 0 after attempt */}
-                                        {errorMessage && status === 'error' && price <= 0 && (
+                                        {errorMessage && status === 'error' && !hasFreshPrice && (
                                             <div className="bg-red-50 text-red-600 p-4 rounded-2xl text-sm text-center border border-red-100 font-bold flex items-center justify-center gap-2 mb-3">
                                                 <XCircle size={16} /> {errorMessage}
                                             </div>
                                         )}
-                                        {price <= 0 && !isLoading && !isCalculating && (
+                                        {!hasFreshPrice && !isLoading && !isCalculating && (
                                             <p className="text-amber-700 text-xs font-bold text-center mb-4">{t('המחיר לא חושב אוטומטית — לחצו על „צפייה במחיר סופי” לחישוב ידני')}</p>
                                         )}
-                                        {price > 0 ? (
+                                        {hasFreshPrice ? (
                                             <motion.div
                                                 initial={shouldReduceMotion ? false : { y: 8, opacity: 0 }}
                                                 animate={{ y: 0, opacity: 1 }}
@@ -782,12 +865,12 @@ export const CustomerOrder: React.FC = () => {
                                     </button>
                                     <button
                                         type="submit"
-                                        disabled={isLoading || isSubmitting || isCalculating || price <= 0}
-                                        className={`passenger-order-next-button btn-premium min-h-14 w-full rounded-lg text-base sm:w-3/4 sm:text-lg ${isLoading || isSubmitting || isCalculating || price <= 0 ? 'opacity-60 cursor-not-allowed' : 'shadow-[0_12px_24px_-12px_rgba(37,99,235,0.3)]'}`}
+                                        disabled={isLoading || isSubmitting || isCalculating || !hasFreshPrice}
+                                        className={`passenger-order-next-button btn-premium min-h-14 w-full rounded-lg text-base sm:w-3/4 sm:text-lg ${isLoading || isSubmitting || isCalculating || !hasFreshPrice ? 'opacity-60 cursor-not-allowed' : 'shadow-[0_12px_24px_-12px_rgba(37,99,235,0.3)]'}`}
                                     >
                                         {isLoading || isSubmitting
                                             ? <><Loader2 className="animate-spin" size={20} /> {t('שולחים את ההזמנה...')}</>
-                                            : price <= 0
+                                            : !hasFreshPrice
                                                 ? t('יש לחשב מחיר')
                                                 : <><CheckCircle size={20} /> {t('הזמינו מונית עכשיו')}</>}
                                     </button>

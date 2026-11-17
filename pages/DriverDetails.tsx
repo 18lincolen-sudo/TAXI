@@ -172,7 +172,7 @@ export const DriverDetails: React.FC = () => {
               disabled={locStatus === 'loading'}
               className={`w-full min-h-14 px-5 rounded-xl font-bold text-lg flex items-center justify-center gap-2 transition shadow-md ${locStatus === 'success' ? 'bg-green-600 text-white hover:bg-green-700' :
                 locStatus === 'error' ? 'bg-red-500 text-white hover:bg-red-600' :
-                  'admin-button-primary'
+                  'admin-button-primary admin-primary-button'
                 }`}
             >
               {locStatus === 'loading' && <Loader2 className="animate-spin" />}

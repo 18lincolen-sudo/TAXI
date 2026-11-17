@@ -10,6 +10,7 @@ import { DriverThemeProvider } from '../components/DriverThemeToggle';
 const DriverLogin = lazy(() => import('../pages/DriverLogin').then(m => ({ default: m.DriverLogin })));
 const DriverPortal = lazy(() => import('../pages/DriverPortal').then(m => ({ default: m.DriverPortal })));
 const DriverRegistration = lazy(() => import('../pages/DriverRegistration').then(m => ({ default: m.DriverRegistration })));
+const DriverWhatsAppApproval = lazy(() => import('../pages/DriverWhatsAppApproval').then(m => ({ default: m.DriverWhatsAppApproval })));
 const AcceptRide = lazy(() => import('../pages/AcceptRide').then(m => ({ default: m.AcceptRide })));
 const CompleteRide = lazy(() => import('../pages/CompleteRide').then(m => ({ default: m.CompleteRide })));
 const PaymentPortal = lazy(() => import('../pages/PaymentPortal').then(m => ({ default: m.PaymentPortal })));
@@ -86,6 +87,7 @@ const DriverRouteView: React.FC<{
                                 : <TaxiLoadingScreen label={'\u05D8\u05D5\u05E2\u05DF \u05D0\u05EA \u05E4\u05D5\u05E8\u05D8\u05DC \u05D4\u05E0\u05D4\u05D2...'} theme={isDarkTheme ? 'dark' : 'light'} dir="rtl" />
                         } />
                         <Route path={DRIVER_ROUTES.register} element={<DriverRegistration />} />
+                        <Route path={DRIVER_ROUTES.verifyWhatsApp} element={<DriverWhatsAppApproval />} />
                         <Route path={DRIVER_ROUTES.acceptRide} element={<AcceptRide />} />
                         <Route path={DRIVER_ROUTES.completeRide} element={<CompleteRide />} />
                         <Route path={DRIVER_ROUTES.rideDetails} element={<CompleteRide />} />

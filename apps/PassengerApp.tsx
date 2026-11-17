@@ -255,12 +255,17 @@ const PassengerLanding: React.FC = () => {
     const location = useLocation();
     const authNotice = (location.state as { authNotice?: AuthNotice } | null)?.authNotice;
     // Read synchronously so a logged-in passenger never sees the login screen flash.
-    const [isLoggedIn, setIsLoggedIn] = useState(() => !!localStorage.getItem('taxi_passenger_phone'));
+    const [isLoggedIn, setIsLoggedIn] = useState(() => Boolean(
+        localStorage.getItem('taxi_passenger_phone') &&
+        localStorage.getItem('taxi_passenger_token')
+    ));
+    const [sessionRevision, setSessionRevision] = useState(0);
     const [phone, setPhone] = useState('');
     const [name, setName] = useState('');
     const [authStep, setAuthStep] = useState<'welcome' | 'phone' | 'whatsapp'>('welcome');
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
     const [authSession, setAuthSession] = useState<WhatsAppLoginSession | null>(null);
+    const pendingRegistrationNameRef = useRef<string | undefined>(undefined);
     const [isStarting, setIsStarting] = useState(false);
     const isLoading = isStarting;
     const [error, setError] = useState('');
@@ -384,8 +389,26 @@ const PassengerLanding: React.FC = () => {
         const pending = loadPendingWhatsAppLogin('passenger');
         if (!pending) return;
         setPhone(pending.phone);
+        setName(pending.name || '');
+        setAuthMode(pending.purpose === 'registration' || pending.name ? 'register' : 'login');
+        pendingRegistrationNameRef.current = pending.purpose === 'registration' ? pending.name : undefined;
         setAuthSession(pending.session);
         setAuthStep('whatsapp');
+    }, []);
+
+    useEffect(() => {
+        const handleStorage = (event: StorageEvent) => {
+            if (event.key !== 'taxi_passenger_phone' && event.key !== 'taxi_passenger_token') return;
+            const hasSession = Boolean(
+                localStorage.getItem('taxi_passenger_phone') &&
+                localStorage.getItem('taxi_passenger_token')
+            );
+            setIsLoggedIn(hasSession);
+            setSessionRevision(revision => revision + 1);
+            if (!hasSession) setActiveOrder(null);
+        };
+        window.addEventListener('storage', handleStorage);
+        return () => window.removeEventListener('storage', handleStorage);
     }, []);
 
     const handleStartWhatsAppLogin = async (event?: React.FormEvent) => {
@@ -395,6 +418,12 @@ const PassengerLanding: React.FC = () => {
             setError(t('מספר טלפון לא תקין'));
             return;
         }
+        const registrationName = name.trim().slice(0, 100);
+        if (authMode === 'register' && registrationName.length < 2) {
+            setError(t('שם מלא חייב להכיל לפחות 2 תווים'));
+            return;
+        }
+        pendingRegistrationNameRef.current = authMode === 'register' ? registrationName : undefined;
         // Desktop: reserve the new tab inside the tap, before any await, so the
         // browser does not block it. If it is blocked anyway, the waiting step
         // still offers a direct WhatsApp link. Phones stay in the current tab.
@@ -404,7 +433,13 @@ const PassengerLanding: React.FC = () => {
         try {
             const normalizedPhone = normalizePhone(phone);
             const session = await startWhatsAppLogin(normalizedPhone, 'passenger');
-            savePendingWhatsAppLogin('passenger', { session, phone: normalizedPhone });
+            if (!session.waLink) throw new Error(t('קישור ההתחברות בוואטסאפ לא התקבל'));
+            savePendingWhatsAppLogin('passenger', {
+                session,
+                phone: normalizedPhone,
+                name: authMode === 'register' ? registrationName : undefined,
+                purpose: authMode === 'register' ? 'registration' : 'login'
+            });
             setAuthSession(session);
             setAuthStep('whatsapp');
             if (openWhatsAppInSameTab) {
@@ -415,6 +450,7 @@ const PassengerLanding: React.FC = () => {
             }
         } catch (error) {
             whatsappWindow?.close();
+            pendingRegistrationNameRef.current = undefined;
             setError(error instanceof Error ? error.message : t('שגיאה בהתחברות לוואטסאפ'));
         } finally {
             setIsStarting(false);
@@ -423,6 +459,7 @@ const PassengerLanding: React.FC = () => {
 
     const cancelWhatsAppLogin = () => {
         clearPendingWhatsAppLogin('passenger');
+        pendingRegistrationNameRef.current = undefined;
         setAuthSession(null);
         setAuthStep('phone');
         setError('');
@@ -435,9 +472,11 @@ const PassengerLanding: React.FC = () => {
         void (async () => {
             try {
                 await waitForWhatsAppLogin(authSession.sessionId, controller.signal);
+                const registrationName = pendingRegistrationNameRef.current;
                 const response = await completeWhatsAppLogin<{ phone: string; token: string }>(
                     authSession.sessionId,
-                    'passenger'
+                    'passenger',
+                    registrationName
                 );
                 if (!response.ok || !response.data?.phone || !response.data?.token) {
                     throw new Error(response.error || t('לא ניתן להשלים את ההתחברות'));
@@ -448,6 +487,15 @@ const PassengerLanding: React.FC = () => {
                 forgetPassengerSessionCheck();
                 localStorage.setItem('taxi_passenger_phone', verifiedPhone);
                 localStorage.setItem('taxi_passenger_token', response.data.token);
+                if (registrationName) {
+                    localStorage.setItem('taxi_passenger_profile', JSON.stringify({
+                        name: registrationName,
+                        phone: verifiedPhone,
+                        totalRides: 0
+                    }));
+                }
+                pendingRegistrationNameRef.current = undefined;
+                setPhone(verifiedPhone);
                 setAuthSession(null);
                 setAuthStep('phone');
                 setIsLoggedIn(true);
@@ -457,6 +505,7 @@ const PassengerLanding: React.FC = () => {
                 // the pending record is kept so that a reload can resume.
                 if (controller.signal.aborted) return;
                 clearPendingWhatsAppLogin('passenger');
+                pendingRegistrationNameRef.current = undefined;
                 setAuthSession(null);
                 setError(error instanceof Error ? error.message : t('שגיאה באימות וואטסאפ'));
             }
@@ -476,7 +525,7 @@ const PassengerLanding: React.FC = () => {
             saveRecentRoutes(extractRecentRoutes(items));
         });
         return () => { cancelled = true; };
-    }, [isLoggedIn]);
+    }, [isLoggedIn, sessionRevision]);
 
     const handleLogout = () => {
         clearPassengerSession();
@@ -742,7 +791,7 @@ const PassengerLanding: React.FC = () => {
                             {authStep === 'phone' && authMode === 'register' && (
                                 <div>
                                     <label htmlFor="passenger-register-name" className="block text-sm font-bold text-slate-700 mb-2">{t('שם מלא')}</label>
-                                    <input id="passenger-register-name" value={name} onChange={e => setName(e.target.value)} placeholder={t('ישראל ישראלי')} autoComplete="name" className="passenger-auth-input w-full h-12 bg-white border border-slate-200 px-3 text-base font-normal outline-none transition-colors placeholder-slate-500" />
+                                    <input id="passenger-register-name" value={name} onChange={e => setName(e.target.value)} maxLength={100} placeholder={t('ישראל ישראלי')} autoComplete="name" className="passenger-auth-input w-full h-12 bg-white border border-slate-200 px-3 text-base font-normal outline-none transition-colors placeholder-slate-500" />
                                 </div>
                             )}
 
@@ -755,14 +804,16 @@ const PassengerLanding: React.FC = () => {
 
                             {authStep === 'whatsapp' && authSession && (
                                 <div>
-                                    <a
-                                        href={authSession.waLink}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="passenger-primary-button w-full min-h-12 py-3"
-                                    >
-                                        {t('פתיחת וואטסאפ ושליחת הודעת אימות')}
-                                    </a>
+                                    {authSession.waLink && (
+                                        <a
+                                            href={authSession.waLink}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="passenger-primary-button w-full min-h-12 py-3"
+                                        >
+                                            {t('פתיחת וואטסאפ ושליחת הודעת אימות')}
+                                        </a>
+                                    )}
                                 </div>
                             )}
 
@@ -771,7 +822,7 @@ const PassengerLanding: React.FC = () => {
                     <div className="pt-8 space-y-3">
                         <button
                             onClick={authStep === 'phone' ? handleStartWhatsAppLogin : () => {
-                                if (authSession) window.open(authSession.waLink, '_blank', 'noopener,noreferrer');
+                                if (authSession?.waLink) window.open(authSession.waLink, '_blank', 'noopener,noreferrer');
                             }}
                             disabled={isLoading || (authStep === 'whatsapp' && !authSession)}
                             className="passenger-primary-button w-full min-h-12 py-3 disabled:opacity-50"

@@ -1220,7 +1220,7 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                   <Link
                     to="/manual-add-driver"
-                    className="admin-button-primary min-h-11 inline-flex items-center gap-2 text-sm no-underline"
+                    className="admin-button-primary admin-primary-button min-h-11 inline-flex items-center gap-2 text-sm no-underline"
                   >
                     <UserPlus size={18} aria-hidden="true" />
                     הוספת נהג

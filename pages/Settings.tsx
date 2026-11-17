@@ -239,6 +239,9 @@ export const Settings: React.FC = () => {
       Object.entries(res.data).forEach(([k, v]) => {
         formattedData[k] = String(v ?? '');
       });
+      if (!Object.prototype.hasOwnProperty.call(formattedData, 'REQUIRE_DRIVER_APPROVAL')) {
+        formattedData.REQUIRE_DRIVER_APPROVAL = 'FALSE';
+      }
 
       // Auto-fill fallback from .env if missing from backend
       if (!formattedData['WHATSAPP_RENDER_URL'] && import.meta.env.VITE_WHATSAPP_RENDER_URL) {
@@ -502,7 +505,7 @@ export const Settings: React.FC = () => {
               <Zap size={20} />
               התקן
             </button>
-            <button type="button" onClick={handleSave} disabled={status === 'saving'} className="admin-button-primary inline-flex min-h-11 items-center gap-2">
+            <button type="button" onClick={handleSave} disabled={status === 'saving'} className="admin-button-primary admin-primary-button inline-flex min-h-11 items-center gap-2">
               {status === 'saving' ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
               {status === 'success' ? 'נשמר!' : 'שמור שינויים'}
             </button>
@@ -511,6 +514,28 @@ export const Settings: React.FC = () => {
         </header>
 
         <div className="admin-settings-content p-8 space-y-8">
+
+          <section className="rounded-3xl border border-amber-200 bg-amber-50/60 p-5 space-y-3">
+            <div>
+              <h2 className="text-lg font-black text-slate-900">אישור נהגים חדשים</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                ברירת המחדל היא הפעלת נהג מיד לאחר אימות מספר הטלפון בוואטסאפ.
+                ניתן לדרוש אישור מנהל תחנה לפני שהנהג יוכל להתחבר ולקבל נסיעות.
+              </p>
+            </div>
+            <div className="rounded-2xl border border-amber-100 bg-white p-4">
+              <Checkbox
+                checked={String(settings.REQUIRE_DRIVER_APPROVAL || 'FALSE').trim().toUpperCase() === 'TRUE'}
+                onChange={(checked) => setSettings({
+                  ...settings,
+                  REQUIRE_DRIVER_APPROVAL: checked ? 'TRUE' : 'FALSE'
+                })}
+                label="לדרוש אישור מנהל תחנה לנהגים חדשים"
+                color="amber"
+                size="md"
+              />
+            </div>
+          </section>
 
           <section className="rounded-3xl border border-indigo-100 bg-indigo-50/50 p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -875,7 +900,7 @@ export const Settings: React.FC = () => {
                   />
                 </div>
                 <div className="flex justify-end sm:col-span-1 sm:justify-center">
-                  <button type="button" onClick={handleAdd} disabled={!newKey} className="admin-button-primary inline-flex min-h-11 items-center gap-2 disabled:opacity-50">
+                  <button type="button" onClick={handleAdd} disabled={!newKey} className="admin-button-primary admin-primary-button inline-flex min-h-11 items-center gap-2 disabled:opacity-50">
                     <Plus size={16} />
                     הוסף
                   </button>

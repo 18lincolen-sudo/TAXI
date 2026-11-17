@@ -20,7 +20,14 @@ interface StreetAutocompleteProps {
   apiKey: string;
   value: string;
   onChange: (value: string) => void;
-  onSelect: (place: { address: string; fullAddress: string; lat?: number; lng?: number; city?: string }) => void;
+  onSelect: (place: {
+    address: string;
+    fullAddress: string;
+    lat?: number;
+    lng?: number;
+    city?: string;
+    buildingNumber?: string;
+  }) => void;
   placeholder?: string;
 }
 
@@ -114,7 +121,10 @@ export const StreetAutocomplete: React.FC<StreetAutocompleteProps> = ({
           apiKey={apiKey}
           value={value}
           onChange={onChange}
-          onSelect={onSelect}
+          onSelect={place => onSelect({
+            ...place,
+            address: place.streetName || place.address
+          })}
           placeholder="חפש כתובת מלאה או מספר בית..."
           cityContext={cityName}
         />

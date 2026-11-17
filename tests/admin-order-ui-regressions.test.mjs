@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const readSource = path => fs.readFile(new URL(path, import.meta.url), 'utf8');
 
-const [adminAppSource, i18nSource, cityAutocompleteSource, createOrderSource, driversTableSource, driverApiSource, completeRideSource, stylesSource, driverAppSource, paymentPortalSource, driverLoginSource, driverPortalSource, identityFormSource, orderDetailsModalSource, stationPromoSource] =
+const [adminAppSource, i18nSource, cityAutocompleteSource, createOrderSource, driversTableSource, driverApiSource, completeRideSource, stylesSource, driverAppSource, paymentPortalSource, driverLoginSource, driverPortalSource, identityFormSource, orderDetailsModalSource, stationPromoSource, driverRegistrationSource] =
   await Promise.all([
     readSource('../apps/AdminApp.tsx'),
     readSource('../config/passengerI18n.tsx'),
@@ -20,7 +20,8 @@ const [adminAppSource, i18nSource, cityAutocompleteSource, createOrderSource, dr
     readSource('../pages/DriverPortal.tsx'),
     readSource('../components/accept-ride/DriverIdentityForm.tsx'),
     readSource('../components/OrderDetailsModal.tsx'),
-    readSource('../components/StationPromoModal.tsx')
+    readSource('../components/StationPromoModal.tsx'),
+    readSource('../pages/DriverRegistration.tsx')
   ]);
 
 test('city autocomplete can render without the passenger-only i18n provider', () => {
@@ -40,8 +41,8 @@ test('admin order price is invalidated on route changes and recalculated automat
 });
 
 test('editing exact street addresses clears city-center coordinates before pricing', () => {
-  assert.match(createOrderSource, /onChange=\{\(value\) => \{\s*field\.onChange\(value\);\s*invalidatePrice\(\);\s*setValue\('pickupLat', 0\);\s*setValue\('pickupLng', 0\);/);
-  assert.match(createOrderSource, /onChange=\{\(value\) => \{\s*field\.onChange\(value\);\s*invalidatePrice\(\);\s*setValue\('destLat', 0\);\s*setValue\('destLng', 0\);/);
+  assert.match(createOrderSource, /onChange=\{\(value\) => \{\s*field\.onChange\(value\);\s*invalidatePrice\(\);\s*setValue\('pickupBuildingNumber', ''\);\s*setValue\('pickupLat', 0\);\s*setValue\('pickupLng', 0\);/);
+  assert.match(createOrderSource, /onChange=\{\(value\) => \{\s*field\.onChange\(value\);\s*invalidatePrice\(\);\s*setValue\('destinationBuildingNumber', ''\);\s*setValue\('destLat', 0\);\s*setValue\('destLng', 0\);/);
 });
 
 test('driver search compares normalized phone numbers', () => {
@@ -86,8 +87,13 @@ test('all driver routes use matching theme palettes and accessible loading state
   assert.match(paymentPortalSource, /driver-payment-amount-label/);
 });
 
-test('driver invitation no longer uses WhatsApp challenge while standalone login keeps accessible links', () => {
-  assert.match(driverLoginSource, /driver-whatsapp-link/);
+test('driver login and registration resume after WhatsApp approval-link verification', () => {
+  assert.match(driverLoginSource, /startWhatsAppLogin\(normalizedPhone, 'driver'\)/);
+  assert.match(driverLoginSource, /completeWhatsAppLogin/);
+  assert.doesNotMatch(driverLoginSource, /wa\.me/);
+  assert.match(driverRegistrationSource, /startWhatsAppLogin\(normalizedData\.phone, 'driver'\)/);
+  assert.match(driverRegistrationSource, /purpose: 'registration'/);
+  assert.match(driverRegistrationSource, /taxi_ride_journey_token/);
   assert.match(driverPortalSource, /driver-whatsapp-link/);
   assert.doesNotMatch(identityFormSource, /driver-whatsapp-link/);
   assert.match(paymentPortalSource, /driver-state-secondary-button driver-whatsapp-link/);
@@ -125,10 +131,14 @@ test('admin pages share semantic theme tokens, typography, button variants, and 
 });
 
 test('admin action colors are neutral by default with explicit confirmation and cancellation variants', async () => {
+  const adminUxStylesSource = await readSource('../styles/ux-admin.css');
   assert.match(stylesSource, /Admin application design system: neutral surfaces and action-only colors/);
   assert.match(stylesSource, /\.app-shell-admin :is\(\.admin-content, \.admin-login\) button:not\(\.admin-confirm-button\)[\s\S]*?background: var\(--admin-control\)/);
   assert.match(stylesSource, /\.app-shell-admin \.admin-content button\.admin-confirm-button[\s\S]*?background: var\(--admin-control\)[\s\S]*?color: var\(--admin-confirm-text\)/);
   assert.match(stylesSource, /\.app-shell-admin \.admin-content button\.admin-danger-button[\s\S]*?background: var\(--admin-control\)[\s\S]*?color: var\(--admin-danger-text\)/);
+  assert.match(adminUxStylesSource, /\.app-shell-admin :is\(\.admin-button-primary, \.admin-primary-button, \.btn-primary, \.btn-accent\)[\s\S]*?--admin-control: var\(--admin-primary\)/);
+  assert.match(adminUxStylesSource, /\.app-shell-admin \.admin-content button\.admin-confirm-button[\s\S]*?background: var\(--admin-confirm\);[\s\S]*?color: #ffffff/);
+  assert.match(adminUxStylesSource, /\.app-shell-admin \.admin-content button\.admin-danger-button[\s\S]*?background: transparent;[\s\S]*?color: var\(--admin-danger-text\)/);
   assert.match(stylesSource, /\.app-shell-admin \.admin-content button\.admin-action-sync[\s\S]*?color: var\(--admin-info\)/);
   assert.match(stylesSource, /\.app-shell-admin \.admin-content button\.admin-action-setup[\s\S]*?background: var\(--admin-control\)[\s\S]*?color: var\(--admin-setup-text\)/);
   assert.match(stylesSource, /button\.admin-danger-button\.admin-danger-button--solid[\s\S]*?background: var\(--admin-danger-fill\)/);

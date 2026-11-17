@@ -40,13 +40,14 @@ async function ensureIndexes(collection) {
     ]);
 }
 
-async function createSession(collection, { phone, role, whatsappNumber, now = Date.now() }) {
+async function createSession(collection, { phone, role, whatsappNumber, callbackOrigin, now = Date.now() }) {
     const normalizedPhone = normalizePhone(phone);
     if (!normalizedPhone) throw new Error('Invalid phone number');
     if (!['driver', 'passenger'].includes(role)) throw new Error('Invalid login role');
 
-    const senderNumber = toWaMeNumber(whatsappNumber);
-    if (!senderNumber) throw new Error('WhatsApp account number is unavailable');
+    const usesApprovalLink = role === 'driver' && typeof callbackOrigin === 'string';
+    const senderNumber = usesApprovalLink ? '' : toWaMeNumber(whatsappNumber);
+    if (!usesApprovalLink && !senderNumber) throw new Error('WhatsApp account number is unavailable');
 
     const sessionId = crypto.randomBytes(32).toString('base64url');
     const token = crypto.randomBytes(32).toString('base64url');
@@ -56,10 +57,21 @@ async function createSession(collection, { phone, role, whatsappNumber, now = Da
         tokenHash: crypto.createHash('sha256').update(token).digest('hex'),
         expectedPhone: normalizedPhone,
         role,
+        verificationMethod: usesApprovalLink ? 'link' : 'message',
         status: 'pending',
         createdAt: new Date(now),
         expiresAt
     });
+
+    if (usesApprovalLink) {
+        const approvalUrl = new URL('/driver.html', callbackOrigin);
+        approvalUrl.hash = `/driver/verify-whatsapp?sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(token)}`;
+        return {
+            sessionId,
+            expiresAt: expiresAt.toISOString(),
+            approvalUrl: approvalUrl.toString()
+        };
+    }
 
     const text = `TAXIPRO LOGIN ${token}`;
     return {
@@ -86,10 +98,34 @@ async function verifyIncomingMessage(collection, token, senderPhone, role, now =
         tokenHash,
         expectedPhone: normalizedSender,
         role,
+        verificationMethod: { $ne: 'link' },
         status: 'pending',
         expiresAt: { $gt: new Date(now) }
     }, { $set: { status: 'verified', verifiedAt: new Date(now) } });
     return !!session;
+}
+
+async function verifyApprovalLink(collection, sessionId, token, now = Date.now()) {
+    if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return false;
+    if (typeof token !== 'string' || !SESSION_ID_PATTERN.test(token)) return false;
+
+    const sessionIdHash = crypto.createHash('sha256').update(sessionId).digest('hex');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const session = await collection.findOneAndUpdate({
+        sessionIdHash,
+        tokenHash,
+        role: 'driver',
+        verificationMethod: 'link',
+        status: 'pending',
+        expiresAt: { $gt: new Date(now) }
+    }, { $set: { status: 'verified', verifiedAt: new Date(now) } });
+    return !!session;
+}
+
+async function deletePendingSession(collection, sessionId) {
+    if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return;
+    const sessionIdHash = crypto.createHash('sha256').update(sessionId).digest('hex');
+    await collection.deleteOne({ sessionIdHash, status: 'pending' });
 }
 
 async function claimVerifiedSession(collection, sessionId, now = Date.now()) {
@@ -130,6 +166,7 @@ module.exports = {
     SESSION_ID_PATTERN,
     claimVerifiedSession,
     createSession,
+    deletePendingSession,
     ensureIndexes,
     getDirectSenderPhone,
     getOwnPhone,
@@ -137,5 +174,6 @@ module.exports = {
     normalizePhone,
     parseInboundAuthText,
     toWaMeNumber,
+    verifyApprovalLink,
     verifyIncomingMessage
 };

@@ -238,8 +238,12 @@ const messages: Record<Exclude<PassengerLanguage, 'he'>, Record<string, string>>
         ,'פרטי הנוסע והנסיעה': 'Passenger and ride details'
         ,'עיר': 'City'
         ,'בחר עיר...': 'Choose a city...'
-        ,'כתובת מדויקת (רחוב ומספר)': 'Exact address (street and number)'
-        ,'הזן רחוב ומספר...': 'Enter street and number...'
+        ,'כתובת מדויקת': 'Exact address'
+        ,'הזן רחוב...': 'Enter street...'
+        ,'מספר בניין': 'Building number'
+        ,'למשל 12 או 12א': 'For example, 12 or 12A'
+        ,'מספר הבניין ארוך מדי': 'Building number is too long'
+        ,'מספר בניין לא תקין': 'Invalid building number'
         ,'מאיפה לאסוף אותך?': 'Where should we pick you up?'
         ,'זהה מיקום': 'Detect location'
         ,'מזהה עיר... נא לבחור עיר ידנית אם האיתור האוטומטי לא הצליח': 'Finding city... Select it manually if automatic detection fails'
@@ -1025,6 +1029,10 @@ const supplementalMessages: Record<string, readonly [string, string, string]> = 
     'האם לבטל את ההזמנה?': ['Отменить заказ?', 'Voulez-vous annuler la réservation ?', 'ማስያዣውን መሰረዝ ይፈልጋሉ?'],
     'האפליקציה תמצא עבורכם נהג קרוב ותציג מחיר שקוף לפני.': ['Приложение найдёт ближайшего водителя и заранее покажет прозрачную цену.', 'L’application trouvera un chauffeur à proximité et affichera le prix à l’avance.', 'መተግበሪያው በአቅራቢያዎ ያለ አሽከርካሪ ያገኛል እና ዋጋውን አስቀድሞ ያሳያል።'],
     'הגיע': ['Прибыл', 'Arrivé', 'ደርሷል'],
+    'מספר בניין': ['Номер здания', 'Numéro du bâtiment', 'የሕንፃ ቁጥር'],
+    'למשל 12 או 12א': ['Например, 12 или 12А', 'Par exemple, 12 ou 12A', 'ለምሳሌ 12 ወይም 12A'],
+    'מספר הבניין ארוך מדי': ['Номер здания слишком длинный', 'Le numéro du bâtiment est trop long', 'የሕንፃው ቁጥር በጣም ረጅም ነው'],
+    'מספר בניין לא תקין': ['Неверный номер здания', 'Numéro de bâtiment invalide', 'ትክክል ያልሆነ የሕንፃ ቁጥር'],
     'הזמינו מונית עכשיו': ['Закажите такси сейчас', 'Réservez un taxi maintenant', 'አሁን ታክሲ ያስይዙ'],
     'הזמינו נסיעה נוספת': ['Заказать ещё одну поездку', 'Réserver un autre trajet', 'ሌላ ጉዞ ያስይዙ'],
     'הזמנה לא נמצאה': ['Заказ не найден', 'Réservation introuvable', 'ማስያዣው አልተገኘም'],
@@ -1033,7 +1041,7 @@ const supplementalMessages: Record<string, readonly [string, string, string]> = 
     'הזמנתך הושלמה!': ['Ваш заказ оформлен!', 'Votre réservation est terminée !', 'ማስያዣዎ ተጠናቋል!'],
     'הזמנתי מונית ב-TAXIPRO, עקבו אחרי כאן:': ['Я заказал(а) такси через TAXIPRO. Отслеживайте поездку здесь:', 'J’ai réservé un taxi avec TAXIPRO. Suivez le trajet ici :', 'በTAXIPRO ታክሲ አስይዣለሁ። ጉዞውን እዚህ ይከታተሉ፦'],
     'הזן את מספר ההזמנה לצפייה בסטטוס': ['Введите номер заказа, чтобы посмотреть его статус', 'Saisissez le numéro de réservation pour consulter son statut', 'ሁኔታውን ለማየት የማስያዣ ቁጥሩን ያስገቡ'],
-    'הזן רחוב ומספר...': ['Введите улицу и номер дома...', 'Saisissez la rue et le numéro...', 'የመንገድ ስም እና ቁጥር ያስገቡ...'],
+    'הזן רחוב...': ['Введите улицу...', 'Saisissez la rue...', 'የመንገድ ስም ያስገቡ...'],
     'היסטוריה': ['История', 'Historique', 'ታሪክ'],
     'הכירו את חוויית הזמנת הנסיעה של TAXIPRO: הזנת פרטי מסלול, בדיקת פרטי ההזמנה ומעקב אחר הסטטוס.': ['Познакомьтесь с оформлением поездки в TAXIPRO: укажите маршрут, проверьте заказ и отслеживайте его статус.', 'Découvrez la réservation avec TAXIPRO : indiquez l’itinéraire, vérifiez les détails et suivez le statut.', 'የTAXIPRO የጉዞ ማስያዣን ይወቁ፤ መንገድን ያስገቡ፣ ዝርዝሮቹን ይመልከቱ እና ሁኔታውን ይከታተሉ።'],
     'הכירו את שלבי הזמנת הנסיעה ב-TAXIPRO: מסלול, מועד, פרטי מחיר, מעקב ופרופיל נוסע.': ['Узнайте, как заказать поездку в TAXIPRO: маршрут, время, цена, отслеживание и профиль пассажира.', 'Découvrez les étapes de réservation avec TAXIPRO : itinéraire, horaire, prix, suivi et profil passager.', 'የTAXIPRO የጉዞ ማስያዣ ደረጃዎችን ይወቁ፤ መንገድ፣ ጊዜ፣ ዋጋ፣ ክትትል እና የተሳፋሪ መገለጫ።'],
@@ -1058,7 +1066,7 @@ const supplementalMessages: Record<string, readonly [string, string, string]> = 
     'ישראל ישראלי': ['Имя Фамилия', 'Jean Dupont', 'ሙሉ ስም'],
     'כל עדכוני הנסיעות יופיעו כאן': ['Здесь будут отображаться обновления поездок', 'Les mises à jour de vos trajets apparaîtront ici', 'የጉዞ ዝማኔዎች እዚህ ይታያሉ'],
     'כרטיס אשראי': ['Банковская карта', 'Carte bancaire', 'የባንክ ካርድ'],
-    'כתובת מדויקת (רחוב ומספר)': ['Точный адрес (улица и номер)', 'Adresse exacte (rue et numéro)', 'ትክክለኛ አድራሻ (መንገድ እና ቁጥር)'],
+    'כתובת מדויקת': ['Точный адрес', 'Adresse exacte', 'ትክክለኛ አድራሻ'],
     'לא הצלחנו לזהות את המיקום שלך. ודא שהרשאות המיקום מאושרות.': ['Не удалось определить ваше местоположение. Проверьте разрешение на доступ к геоданным.', 'Nous n’avons pas pu vous localiser. Vérifiez que l’accès à la localisation est autorisé.', 'አካባቢዎን ማወቅ አልተቻለም። የአካባቢ ፈቃዱ መኖሩን ያረጋግጡ።'],
     'לא ניתן לשלוח את הדירוג כרגע. אפשר לנסות שוב מאוחר יותר.': ['Сейчас не удалось отправить оценку. Попробуйте позже.', 'L’évaluation ne peut pas être envoyée pour le moment. Réessayez plus tard.', 'ግምገማውን አሁን መላክ አልተቻለም። ቆይተው እንደገና ይሞክሩ።'],
     'להמשך': ['Continuer', 'Continuer', 'ይቀጥሉ'],

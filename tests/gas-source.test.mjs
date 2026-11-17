@@ -108,7 +108,10 @@ test('managed trigger removal preserves unrelated project triggers and reports s
   assert.equal(result.ok, true);
   assert.equal(result.deleted, 2);
   assert.deepEqual(triggers.map(trigger => trigger.getHandlerFunction()), ['customUserTrigger']);
-  assert.equal(service.getStatus().missing.length, 16);
+  const status = service.getStatus();
+  assert.equal(status.expectedCount, service.EXPECTED_HANDLERS.length);
+  assert.equal(status.missing.length, status.expectedCount);
+  assert.equal(status.configuredCount, 0);
 });
 
 test('system setup does not reinstall triggers and reports Stats initialization failure', async () => {
@@ -195,4 +198,49 @@ test('clasp configuration pushes every GAS source in explicit order from the GS 
   assert.ok(pushOrder.every(file => file.includes('/')));
   assert.match(claspIgnore, /^\.\*$/m);
   assert.match(claspIgnore, /^!appsscript\.json$/m);
+});
+
+test('address lookup reverse geocodes coordinates when the text query is empty', async () => {
+  const source = await fs.readFile(path.join(gasRoot, 'domain', 'pricing', 'Pricing.gs'), 'utf8');
+  const calls = [];
+  const context = vm.createContext({
+    Utils: {
+      json: value => value,
+      error: error => ({ ok: false, error }),
+      log: (...args) => calls.push(args)
+    },
+    Maps: {
+      newGeocoder: () => ({
+        setLanguage: () => ({
+          reverseGeocode: (latitude, longitude) => {
+            calls.push([latitude, longitude]);
+            return {
+              status: 'OK',
+              results: [{
+                formatted_address: 'רחוב הדוגמה 5, ירושלים',
+                address_components: [
+                  { long_name: 'ירושלים', types: ['locality'] },
+                  { long_name: 'מחוז ירושלים', types: ['administrative_area_level_2'] },
+                  { long_name: 'מרכז העיר', types: ['sublocality'] }
+                ]
+              }]
+            };
+          }
+        })
+      })
+    }
+  });
+  const service = vm.runInContext(`${source}\nPricingService`, context);
+
+  const result = service.searchAddress({ q: '', lat: 31.7683, lon: 35.2137 }, {});
+  assert.equal(result.ok, true);
+  assert.equal(result.provider, 'GoogleGeocoder');
+  assert.equal(result.data[0].display_name, 'רחוב הדוגמה 5, ירושלים');
+  assert.equal(result.data[0].address.city, 'ירושלים');
+  assert.equal(result.data[0].address.town, 'מחוז ירושלים');
+  assert.deepEqual(calls[0], [31.7683, 35.2137]);
+
+  const emptyResult = service.searchAddress({ q: '', lat: null, lon: null }, {});
+  assert.deepEqual(JSON.parse(JSON.stringify(emptyResult.data)), []);
+  assert.equal(calls.length, 1);
 });

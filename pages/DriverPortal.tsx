@@ -120,7 +120,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
   useEffect(() => {
     if (!isOnline || !data?.driver?.driverId) return;
     let stopped = false;
-    let fallbackTimer: ReturnType<typeof window.setInterval> | undefined;
+    let fallbackTimer: number | undefined;
     const applyRides = (rides: Order[]) => {
       const sorted = [...rides].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
       const ids = new Set(sorted.map(ride => String(ride.orderId)));
@@ -163,7 +163,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
 
     return () => {
       stopped = true;
-      if (fallbackTimer) clearInterval(fallbackTimer);
+      if (fallbackTimer !== undefined) window.clearInterval(fallbackTimer);
       unsubscribe?.();
       window.removeEventListener('online', refreshOnReturn);
       document.removeEventListener('visibilitychange', refreshOnReturn);
@@ -174,7 +174,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
   useEffect(() => {
     if (!data?.driver?.driverId) return;
     let stopped = false;
-    let fallbackTimer: ReturnType<typeof window.setInterval> | undefined;
+    let fallbackTimer: number | undefined;
     const updateActiveRide = (rides: Order[]) => {
       const active = rides.find((ride: any) =>
         ['assigned', 'confirmed', 'on_route', 'arrived', 'in_progress', 'waiting_approval', 'paid'].includes(String(ride.status || '').toLowerCase())
@@ -211,7 +211,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
     document.addEventListener('visibilitychange', refreshOnReturn);
     return () => {
       stopped = true;
-      if (fallbackTimer) clearInterval(fallbackTimer);
+      if (fallbackTimer !== undefined) window.clearInterval(fallbackTimer);
       unsubscribe?.();
       window.removeEventListener('online', refreshOnReturn);
       document.removeEventListener('visibilitychange', refreshOnReturn);

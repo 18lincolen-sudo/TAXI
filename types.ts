@@ -191,6 +191,7 @@ export interface CreateOrderPayload {
   pickupDate: string;
   pickupTime: string;
   price: number;
+  tipAmount?: number;
   pickupNotes?: string;
   destinationNotes?: string;
   pickupLat?: number;

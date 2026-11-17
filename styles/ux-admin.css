@@ -1,3 +1,231 @@
 /* Admin-only UX rules. Loaded after index.css (see entries/admin.tsx),
    so equal-specificity rules here win. Shared action classes (.tp-cta etc.)
    and the admin status tones live in the last section of index.css. */
+
+/* 1. New tokens: primary blue + dark sidebar ------------------------ */
+
+.app-shell-admin.admin-theme-light {
+  --admin-page: #f4f5f7;
+  --admin-primary: #2563eb;
+  --admin-primary-hover: #1d4ed8;
+  --admin-primary-soft: #e8f0ff;
+  --admin-sidebar-bg: #151821;
+  --admin-sidebar-border: rgba(255, 255, 255, 0.1);
+}
+
+.app-shell-admin:not(.admin-theme-light) {
+  --admin-primary: #2f6df0;
+  --admin-primary-hover: #2563eb;
+  --admin-primary-soft: #1d2d52;
+  --admin-sidebar-bg: #0b0f15;
+  --admin-sidebar-border: rgba(255, 255, 255, 0.08);
+}
+
+
+/* 2. Sidebar: dark in both themes ----------------------------------- */
+
+.app-shell-admin .admin-sidebar {
+  --admin-surface: var(--admin-sidebar-bg);
+  --admin-surface-inset: rgba(255, 255, 255, 0.07);
+  --admin-border: var(--admin-sidebar-border);
+  --admin-text: #f3f5f8;
+  --admin-text-secondary: #c5cbd6;
+  --admin-text-muted: #9aa3b2;
+  --admin-control: rgba(255, 255, 255, 0.06);
+  --admin-control-hover: rgba(255, 255, 255, 0.12);
+  --admin-control-border: rgba(255, 255, 255, 0.14);
+  --admin-control-text: #f3f5f8;
+  border-color: var(--admin-sidebar-border);
+  background: var(--admin-sidebar-bg);
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin .admin-sidebar .admin-nav-link:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #f3f5f8;
+}
+
+.app-shell-admin .admin-sidebar .admin-nav-link[aria-current="page"] {
+  border-color: var(--admin-primary);
+  background: var(--admin-primary);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.app-shell-admin .admin-sidebar .admin-nav-link svg {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+
+/* 3. Selected tab / period / mode -> blue --------------------------- */
+
+.app-shell-admin :is(.tab-pill-active, .tab-pill[aria-pressed="true"], [role="tab"][aria-selected="true"], .tp-segment[aria-pressed="true"]) {
+  --admin-control: var(--admin-primary);
+  --admin-control-text: #ffffff;
+  --admin-control-border: var(--admin-primary);
+  --admin-control-hover: var(--admin-primary-hover);
+}
+
+.app-shell-admin .admin-dashboard-tab.tab-pill-active {
+  border-color: var(--admin-primary);
+  background: var(--admin-primary);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+
+/* Admin dashboard attention cards ---------------------------------- */
+
+.app-shell-admin .admin-attention-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.app-shell-admin .admin-attention-card {
+  display: flex;
+  min-width: 0;
+  min-height: 84px;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 14px;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.app-shell-admin .admin-attention-card:hover {
+  border-color: var(--admin-primary);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.1);
+  transform: translateY(-1px);
+}
+
+.app-shell-admin .admin-attention-card-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--admin-surface-inset);
+  color: var(--admin-text-secondary);
+}
+
+.app-shell-admin .admin-attention-card-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.app-shell-admin .admin-attention-card-label,
+.app-shell-admin .admin-attention-card-hint {
+  display: block;
+}
+
+.app-shell-admin .admin-attention-card-label {
+  color: var(--admin-text);
+  font-size: 0.95rem;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.app-shell-admin .admin-attention-card-hint {
+  color: var(--admin-text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.app-shell-admin .admin-attention-card-count {
+  display: grid;
+  min-width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding-inline: 10px;
+  border: 1px solid var(--admin-border);
+  border-radius: 999px;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+@media (max-width: 900px) {
+  .app-shell-admin .admin-attention-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .app-shell-admin .admin-attention-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.app-shell-admin .admin-create-order-modal > header {
+  border-bottom-color: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(135deg, #075e54, #128c7e);
+}
+
+.app-shell-admin .admin-create-order-modal > header .text-primary-100 {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+
+/* 4. Action buttons ------------------------------------------------- */
+
+.app-shell-admin :is(.admin-button-primary, .admin-primary-button, .btn-primary, .btn-accent) {
+  --admin-control: var(--admin-primary);
+  --admin-control-text: #ffffff;
+  --admin-control-border: var(--admin-primary);
+  --admin-control-hover: var(--admin-primary-hover);
+}
+
+.app-shell-admin .admin-content button.admin-confirm-button,
+.app-shell-admin .admin-login button.admin-confirm-button,
+.app-shell-admin button.admin-confirm-button,
+.app-shell-admin a.admin-confirm-button {
+  border-color: var(--admin-confirm);
+  background: var(--admin-confirm);
+  color: #ffffff;
+}
+
+.app-shell-admin .admin-content button.admin-confirm-button:hover:not(:disabled),
+.app-shell-admin .admin-login button.admin-confirm-button:hover:not(:disabled),
+.app-shell-admin button.admin-confirm-button:hover:not(:disabled),
+.app-shell-admin a.admin-confirm-button:hover {
+  border-color: var(--admin-confirm-hover);
+  background: var(--admin-confirm-hover);
+  color: #ffffff;
+}
+
+.app-shell-admin .admin-content button.admin-danger-button,
+.app-shell-admin .admin-login button.admin-danger-button,
+.app-shell-admin button.admin-danger-button,
+.app-shell-admin a.admin-danger-button {
+  border-color: var(--admin-danger);
+  background: transparent;
+  color: var(--admin-danger-text);
+}
+
+.app-shell-admin .admin-content button.admin-danger-button:hover:not(:disabled),
+.app-shell-admin .admin-login button.admin-danger-button:hover:not(:disabled),
+.app-shell-admin button.admin-danger-button:hover:not(:disabled),
+.app-shell-admin a.admin-danger-button:hover {
+  border-color: var(--admin-danger-hover);
+  background: var(--admin-danger-bg);
+  color: var(--admin-danger-text);
+}
+
+.app-shell-admin :is(.admin-confirm-button, .admin-danger-button, .admin-primary-button):disabled {
+  opacity: 0.5;
+}
+
+
+/* 5. Status pills are already defined in index.css ------------------ */

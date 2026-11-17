@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { MessageSquare, Save, Send, X, Loader2, Calculator, Check } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { Button } from './ui/Button';
@@ -13,6 +13,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 
 import { normalizePhone } from '../utils/phone';
+import { BUILDING_NUMBER_PATTERN, formatAddressWithBuildingNumber } from '../utils/address';
 
 const LiveMap = React.lazy(() => import('./LiveMap').then(m => ({ default: m.LiveMap })));
 
@@ -21,11 +22,13 @@ const createOrderSchema = z.object({
     customerPhone: z.string().min(9, 'חובה להזין טלפון').regex(/^05\d-?[\d]{7}$/, 'מספר חייב להתחיל ב-05 (9-12 ספרות)'),
     pickupAddress: z.string().min(1, 'חובה לבחור עיר איסוף'),
     pickupExactAddress: z.string().optional(),
+    pickupBuildingNumber: z.string().trim().max(12, 'מספר הבניין ארוך מדי').regex(BUILDING_NUMBER_PATTERN, 'מספר בניין לא תקין').default(''),
     pickupNotes: z.string().optional(),
     pickupLat: z.number(),
     pickupLng: z.number(),
     destinationAddress: z.string().min(1, 'חובה לבחור עיר יעד'),
     destinationExactAddress: z.string().optional(),
+    destinationBuildingNumber: z.string().trim().max(12, 'מספר הבניין ארוך מדי').regex(BUILDING_NUMBER_PATTERN, 'מספר בניין לא תקין').default(''),
     destinationNotes: z.string().optional(),
     destLat: z.number(),
     destLng: z.number(),
@@ -55,6 +58,8 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
     const [notificationStatus, setNotificationStatus] = useState<'idle' | 'sent' | 'delivered' | 'failed'>('idle');
     const [pickupCityCode, setPickupCityCode] = useState('');
     const [destinationCityCode, setDestinationCityCode] = useState('');
+    const [pickupCitySelected, setPickupCitySelected] = useState(false);
+    const [destinationCitySelected, setDestinationCitySelected] = useState(false);
     const priceRequestId = useRef(0);
 
     const { register, control, handleSubmit, setValue, watch, formState: { errors, isSubmitting } } = useForm<CreateOrderForm>({
@@ -64,11 +69,13 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
             customerPhone: '',
             pickupAddress: '',
             pickupExactAddress: '',
+            pickupBuildingNumber: '',
             pickupNotes: '',
             pickupLat: 0,
             pickupLng: 0,
             destinationAddress: '',
             destinationExactAddress: '',
+            destinationBuildingNumber: '',
             destinationNotes: '',
             destLat: 0,
             destLng: 0,
@@ -132,16 +139,16 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
     }, [setValue]);
 
     const calculatePriceExplicit = () => {
-        const [pickupLat, pickupLng, destLat, destLng, pickupAddr, destAddr, pickupExact, destExact] = watch(['pickupLat', 'pickupLng', 'destLat', 'destLng', 'pickupAddress', 'destinationAddress', 'pickupExactAddress', 'destinationExactAddress']);
+        const [pickupLat, pickupLng, destLat, destLng, pickupAddr, destAddr, pickupExact, destExact, pickupBuildingNumber, destinationBuildingNumber] = watch(['pickupLat', 'pickupLng', 'destLat', 'destLng', 'pickupAddress', 'destinationAddress', 'pickupExactAddress', 'destinationExactAddress', 'pickupBuildingNumber', 'destinationBuildingNumber']);
         if (!pickupAddr || !destAddr) {
             setToast({ message: 'חובה לבחור עיר איסוף ויעד לפני חישוב', type: 'error' });
             return;
         }
         void calculatePriceForRoute({
             pickupAddress: pickupAddr,
-            pickupExactAddress: pickupExact || '',
+            pickupExactAddress: formatAddressWithBuildingNumber(pickupExact || '', pickupBuildingNumber),
             destinationAddress: destAddr,
-            destinationExactAddress: destExact || '',
+            destinationExactAddress: formatAddressWithBuildingNumber(destExact || '', destinationBuildingNumber),
             pickupLat,
             pickupLng,
             destLat,
@@ -151,11 +158,68 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
         });
     };
 
+    const watchedPickupAddress = watch('pickupAddress');
+    const watchedDestinationAddress = watch('destinationAddress');
+    const watchedPickupExactAddress = watch('pickupExactAddress');
+    const watchedDestinationExactAddress = watch('destinationExactAddress');
+    const watchedPickupBuildingNumber = watch('pickupBuildingNumber');
+    const watchedDestinationBuildingNumber = watch('destinationBuildingNumber');
+    const watchedPickupLat = watch('pickupLat');
+    const watchedPickupLng = watch('pickupLng');
+    const watchedDestLat = watch('destLat');
+    const watchedDestLng = watch('destLng');
+    const watchedPickupDate = watch('pickupDate');
+    const watchedPickupTime = watch('pickupTime');
+
+    useEffect(() => {
+        if (!pickupCitySelected || !destinationCitySelected || !watchedPickupAddress || !watchedDestinationAddress) return;
+
+        const timer = window.setTimeout(() => {
+            void calculatePriceForRoute({
+                pickupAddress: watchedPickupAddress,
+                pickupExactAddress: formatAddressWithBuildingNumber(watchedPickupExactAddress || '', watchedPickupBuildingNumber),
+                destinationAddress: watchedDestinationAddress,
+                destinationExactAddress: formatAddressWithBuildingNumber(watchedDestinationExactAddress || '', watchedDestinationBuildingNumber),
+                pickupLat: watchedPickupLat,
+                pickupLng: watchedPickupLng,
+                destLat: watchedDestLat,
+                destLng: watchedDestLng,
+                pickupDate: watchedPickupDate,
+                pickupTime: watchedPickupTime
+            });
+        }, 600);
+
+        return () => window.clearTimeout(timer);
+    }, [
+        pickupCitySelected,
+        destinationCitySelected,
+        watchedPickupAddress,
+        watchedDestinationAddress,
+        watchedPickupExactAddress,
+        watchedDestinationExactAddress,
+        watchedPickupBuildingNumber,
+        watchedDestinationBuildingNumber,
+        watchedPickupLat,
+        watchedPickupLng,
+        watchedDestLat,
+        watchedDestLng,
+        watchedPickupDate,
+        watchedPickupTime,
+        calculatePriceForRoute
+    ]);
+
     const onSubmit = async (data: any) => {
         try {
             const normalizedPhone = normalizePhone(data.customerPhone);
+            const {
+                pickupBuildingNumber,
+                destinationBuildingNumber,
+                ...orderData
+            } = data;
             const res = await createOrder({
-                ...data,
+                ...orderData,
+                pickupExactAddress: formatAddressWithBuildingNumber(data.pickupExactAddress || '', pickupBuildingNumber),
+                destinationExactAddress: formatAddressWithBuildingNumber(data.destinationExactAddress || '', destinationBuildingNumber),
                 customerPhone: normalizedPhone,
                 notificationChannels: data.notificationChannels
             } as any);
@@ -223,17 +287,21 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                         onChange={(value) => {
                                             field.onChange(value);
                                             invalidatePrice();
+                                            setPickupCitySelected(false);
                                             setPickupCityCode('');
                                             setValue('pickupExactAddress', '');
+                                            setValue('pickupBuildingNumber', '');
                                             setValue('pickupLat', 0);
                                             setValue('pickupLng', 0);
                                         }}
                                         onSelect={(city: any) => {
                                             const cityName = city.hebrew || city.name || city.english || city;
                                             field.onChange(cityName);
+                                            setPickupCitySelected(true);
                                             invalidatePrice();
                                             setPickupCityCode(String(city.cityCode || ''));
                                             setValue('pickupExactAddress', '');
+                                            setValue('pickupBuildingNumber', '');
                                             setValue('pickupLat', 0);
                                             setValue('pickupLng', 0);
                                             if (city.lat && city.lng) {
@@ -259,11 +327,13 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                         onChange={(value) => {
                                             field.onChange(value);
                                             invalidatePrice();
+                                            setValue('pickupBuildingNumber', '');
                                             setValue('pickupLat', 0);
                                             setValue('pickupLng', 0);
                                         }}
                                         onSelect={(place) => {
                                             field.onChange(place.address);
+                                            setValue('pickupBuildingNumber', place.buildingNumber || '');
                                             invalidatePrice();
                                             if (place.lat !== undefined && place.lng !== undefined) {
                                                 setValue('pickupLat', place.lat);
@@ -274,6 +344,20 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                     />
                                 )}
                             />
+                            <div>
+                                <label htmlFor="pickupBuildingNumber" className="mb-1 block text-xs font-bold text-slate-600">מספר בניין</label>
+                                <input
+                                    id="pickupBuildingNumber"
+                                    {...register('pickupBuildingNumber')}
+                                    type="text"
+                                    inputMode="text"
+                                    autoComplete="address-line2"
+                                    maxLength={12}
+                                    placeholder="למשל 12 או 12א"
+                                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                />
+                                {errors.pickupBuildingNumber && <p className="mt-1 text-xs font-bold text-rose-600">{errors.pickupBuildingNumber.message}</p>}
+                            </div>
                         </div>
 
                         <div className="space-y-4">
@@ -290,17 +374,21 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                         onChange={(value) => {
                                             field.onChange(value);
                                             invalidatePrice();
+                                            setDestinationCitySelected(false);
                                             setDestinationCityCode('');
                                             setValue('destinationExactAddress', '');
+                                            setValue('destinationBuildingNumber', '');
                                             setValue('destLat', 0);
                                             setValue('destLng', 0);
                                         }}
                                         onSelect={(city: any) => {
                                             const cityName = city.hebrew || city.name || city.english || city;
                                             field.onChange(cityName);
+                                            setDestinationCitySelected(true);
                                             invalidatePrice();
                                             setDestinationCityCode(String(city.cityCode || ''));
                                             setValue('destinationExactAddress', '');
+                                            setValue('destinationBuildingNumber', '');
                                             setValue('destLat', 0);
                                             setValue('destLng', 0);
                                             if (city.lat && city.lng) {
@@ -326,11 +414,13 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                         onChange={(value) => {
                                             field.onChange(value);
                                             invalidatePrice();
+                                            setValue('destinationBuildingNumber', '');
                                             setValue('destLat', 0);
                                             setValue('destLng', 0);
                                         }}
                                         onSelect={(place) => {
                                             field.onChange(place.address);
+                                            setValue('destinationBuildingNumber', place.buildingNumber || '');
                                             invalidatePrice();
                                             if (place.lat !== undefined && place.lng !== undefined) {
                                                 setValue('destLat', place.lat);
@@ -341,6 +431,20 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                     />
                                 )}
                             />
+                            <div>
+                                <label htmlFor="destinationBuildingNumber" className="mb-1 block text-xs font-bold text-slate-600">מספר בניין</label>
+                                <input
+                                    id="destinationBuildingNumber"
+                                    {...register('destinationBuildingNumber')}
+                                    type="text"
+                                    inputMode="text"
+                                    autoComplete="address-line2"
+                                    maxLength={12}
+                                    placeholder="למשל 12 או 12א"
+                                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                />
+                                {errors.destinationBuildingNumber && <p className="mt-1 text-xs font-bold text-rose-600">{errors.destinationBuildingNumber.message}</p>}
+                            </div>
                         </div>
                     </div>
 
@@ -348,8 +452,8 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                         <div className="h-56 rounded-[1.5rem] overflow-hidden border border-slate-200 shadow-inner">
                             <React.Suspense fallback={<div className="h-full flex items-center justify-center bg-slate-100 text-slate-500 text-sm font-bold">טוען תצוגת מפה…</div>}>
                                 <LiveMap
-                                    pickup={{ lat: Number(watch('pickupLat')), lng: Number(watch('pickupLng')), address: `${watch('pickupExactAddress')}, ${watch('pickupAddress')}` }}
-                                    destination={{ lat: Number(watch('destLat')), lng: Number(watch('destLng')), address: `${watch('destinationExactAddress')}, ${watch('destinationAddress')}` }}
+                                    pickup={{ lat: Number(watch('pickupLat')), lng: Number(watch('pickupLng')), address: `${formatAddressWithBuildingNumber(watch('pickupExactAddress') || '', watch('pickupBuildingNumber'))}, ${watch('pickupAddress')}` }}
+                                    destination={{ lat: Number(watch('destLat')), lng: Number(watch('destLng')), address: `${formatAddressWithBuildingNumber(watch('destinationExactAddress') || '', watch('destinationBuildingNumber'))}, ${watch('destinationAddress')}` }}
                                 />
                             </React.Suspense>
                         </div>
@@ -429,7 +533,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
                                 ) : (
                                     <>
                                         <Calculator size={16} className="shrink-0" />
-                                        <span>חשב מחיר אוטומטי לפי מרחק</span>
+                                        <span>חשב מחדש</span>
                                     </>
                                 )}
                             </button>
@@ -443,7 +547,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
 
                             {/* Helper text */}
                             <p className="text-[9px] text-slate-400 font-semibold px-1">
-                                החישוב מתבצע לפי הגדרות המחירון — מחיר בסיס + מחיר לק"מ + תוספת שעות עומס
+                                המחיר מתעדכן אוטומטית לאחר בחירת המסלול, התאריך והשעה. החישוב לפי מחיר בסיס, מחיר לק"מ ותוספת שעות עומס.
                             </p>
                         </div>
                     </div>

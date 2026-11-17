@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { sendToBackend } from '../services/passengerApi';
+import { clearPassengerSession, sendToBackend } from '../services/passengerApi';
 import { Order } from '../types';
 import { PASSENGER_ROUTES } from '../config/routes';
+import { getStatusConfig } from '../config/statusConfig';
 import {
     User, Phone, MapPin, Car, Star,
     History, Settings, LogOut, Calendar,
@@ -199,25 +200,18 @@ export const PassengerProfile: React.FC = () => {
     }, [passenger, editName, editEmail]);
 
     const handleLogout = () => {
-        localStorage.removeItem('taxi_passenger_profile');
-        localStorage.removeItem('taxi_passenger_phone');
-        localStorage.removeItem('taxi_passenger_token');
-        localStorage.removeItem('taxi_passenger_notifications');
+        clearPassengerSession();
         setPassenger(null);
-        navigate('/profile');
+        navigate(PASSENGER_ROUTES.home);
     };
 
     const getStatusBadge = (status: string) => {
-        const map: Record<string, { label: string; color: string }> = {
-            pending: { label: 'ממתין', color: 'bg-amber-100 text-amber-700' },
-            broadcasted: { label: 'מחפש נהג', color: 'bg-blue-100 text-blue-700' },
-            assigned: { label: 'נהג שובץ', color: 'bg-indigo-100 text-indigo-700' },
-            in_progress: { label: 'בנסיעה', color: 'bg-green-100 text-green-700' },
-            completed: { label: 'הושלם', color: 'bg-emerald-100 text-emerald-700' },
-            cancelled: { label: 'בוטל', color: 'bg-red-100 text-red-700' },
-        };
-        const item = map[status] || { label: status, color: 'bg-gray-100 text-gray-700' };
-        return <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${item.color}`}>{map[status] ? t(item.label) : item.label}</span>;
+        const statusConfig = getStatusConfig(status);
+        return (
+            <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${statusConfig.bgColor} ${statusConfig.color}`}>
+                {t(statusConfig.label)}
+            </span>
+        );
     };
 
     const tabs: { id: TabType; label: string; icon: React.ElementType }[] = [

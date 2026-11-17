@@ -83,7 +83,7 @@ export const ManualDriverAdd: React.FC = () => {
                 <h2 className="text-2xl font-bold mb-2">הנהג נוסף בהצלחה!</h2>
                 <p className="text-gray-500 mb-6">הנהג {formData.driverName} נקלט במערכת בסטטוס "פעיל".</p>
                 <div className="flex flex-col gap-3">
-                    <button type="button" onClick={handleReset} className="admin-button-primary min-h-11 w-full">
+                    <button type="button" onClick={handleReset} className="admin-button-primary admin-primary-button min-h-11 w-full">
                         הוסף נהג נוסף
                     </button>
                     <button type="button" onClick={() => navigate('/admin')} className="admin-button-secondary min-h-11 w-full">

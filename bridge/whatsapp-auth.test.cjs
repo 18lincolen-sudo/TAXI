@@ -6,12 +6,14 @@ const {
     SESSION_TTL_MS,
     claimVerifiedSession,
     createSession,
+    deletePendingSession,
     getDirectSenderPhone,
     getOwnPhone,
     getStatus,
     normalizePhone,
     parseInboundAuthText,
     toWaMeNumber,
+    verifyApprovalLink,
     verifyIncomingMessage
 } = require('./whatsapp-auth');
 
@@ -21,6 +23,13 @@ function fakeCollection() {
         documents,
         async insertOne(document) {
             documents.push(document);
+        },
+        async deleteOne(query) {
+            const index = documents.findIndex(document =>
+                document.sessionIdHash === query.sessionIdHash &&
+                (!query.status || document.status === query.status)
+            );
+            if (index >= 0) documents.splice(index, 1);
         },
         async findOne(query) {
             return documents.find(document =>
@@ -34,6 +43,10 @@ function fakeCollection() {
                 (query.tokenHash ? item.tokenHash === query.tokenHash : item.sessionIdHash === query.sessionIdHash) &&
                 (!query.expectedPhone || item.expectedPhone === query.expectedPhone) &&
                 (!query.role || item.role === query.role) &&
+                (!query.verificationMethod ||
+                    (typeof query.verificationMethod === 'string'
+                        ? item.verificationMethod === query.verificationMethod
+                        : query.verificationMethod.$ne !== item.verificationMethod)) &&
                 (!query.status || item.status === query.status) &&
                 (!query.claimedAt || item.claimedAt === undefined) &&
                 item.expiresAt > query.expiresAt.$gt
@@ -64,6 +77,35 @@ test('normalizes Israeli numbers and prepares a private WhatsApp deep link', asy
     assert.equal(collection.documents[0].expectedPhone, '0501234567');
     assert.equal(collection.documents[0].status, 'pending');
     assert.equal(JSON.stringify(collection.documents[0]).includes(link.searchParams.get('text').slice(14)), false);
+});
+
+test('sends driver verification through a one-time approval link', async () => {
+    const collection = fakeCollection();
+    const session = await createSession(collection, {
+        phone: '0501234567',
+        role: 'driver',
+        callbackOrigin: 'https://taxipro-il.netlify.app',
+        now: 5_000
+    });
+    const approvalUrl = new URL(session.approvalUrl);
+    const params = new URLSearchParams(approvalUrl.hash.slice(approvalUrl.hash.indexOf('?') + 1));
+    const token = params.get('token');
+
+    assert.equal(approvalUrl.origin, 'https://taxipro-il.netlify.app');
+    assert.equal(approvalUrl.pathname, '/driver.html');
+    assert.equal(approvalUrl.hash.split('?')[0], '#/driver/verify-whatsapp');
+    assert.equal(params.get('sessionId'), session.sessionId);
+    assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(collection.documents[0].verificationMethod, 'link');
+    assert.equal(JSON.stringify(collection.documents[0]).includes(token), false);
+    assert.equal(await verifyIncomingMessage(collection, token, '0501234567', 'driver', 5_001), false);
+    assert.equal(await verifyApprovalLink(collection, session.sessionId, 'a'.repeat(43), 5_001), false);
+    assert.equal(await verifyApprovalLink(collection, session.sessionId, token, 5_001), true);
+    assert.equal(await verifyApprovalLink(collection, session.sessionId, token, 5_002), false);
+    assert.deepEqual(await claimVerifiedSession(collection, session.sessionId, 5_003), {
+        phone: '0501234567',
+        role: 'driver'
+    });
 });
 
 test('verifies only the matching phone and role, and exposes no identity in public status', async () => {
@@ -114,4 +156,6 @@ test('rejects expired, malformed, and non-phone WhatsApp identities', async () =
         role: 'admin',
         whatsappNumber: '0509876543'
     }), /Invalid login role/);
+    await deletePendingSession(collection, session.sessionId);
+    assert.equal(collection.documents.length, 0);
 });

@@ -4,7 +4,7 @@ export type WhatsAppLoginRole = 'driver' | 'passenger';
 
 export interface WhatsAppLoginSession {
   sessionId: string;
-  waLink: string;
+  waLink?: string;
   expiresAt: string;
 }
 
@@ -21,6 +21,7 @@ export interface PendingWhatsAppLogin {
   session: WhatsAppLoginSession;
   phone: string;
   name?: string;
+  purpose?: 'login' | 'registration';
 }
 
 const isSessionExpired = (session: WhatsAppLoginSession): boolean => {
@@ -50,7 +51,7 @@ export function loadPendingWhatsAppLogin(role: WhatsAppLoginRole): PendingWhatsA
     if (
       !session ||
       typeof pending.phone !== 'string' ||
-      typeof session.waLink !== 'string' ||
+      (session.waLink !== undefined && typeof session.waLink !== 'string') ||
       !SESSION_ID_PATTERN.test(String(session.sessionId)) ||
       isSessionExpired(session)
     ) {
@@ -124,20 +125,33 @@ async function bridgeRequest<T>(
 }
 
 export async function startWhatsAppLogin(phone: string, role: WhatsAppLoginRole): Promise<WhatsAppLoginSession> {
+  const payload: Record<string, string> = { phone, role };
+  if (role === 'driver') payload.callbackOrigin = window.location.origin;
   const result = await bridgeRequest<{
     sessionId: string;
-    waLink: string;
+    waLink?: string;
     expiresAt: string;
-  }>('/whatsapp-auth/start', { phone, role }, undefined, START_TIMEOUT_MS);
+    delivery?: string;
+  }>('/whatsapp-auth/start', payload, undefined, START_TIMEOUT_MS);
+
+  if (!SESSION_ID_PATTERN.test(result.sessionId) || !Number.isFinite(Date.parse(result.expiresAt))) {
+    throw new Error('התקבל מזהה אימות לא תקין');
+  }
+
+  if (role === 'driver') {
+    if (result.delivery !== 'sent') {
+      throw new Error('שירות האימות בוואטסאפ אינו מעודכן. יש לפנות למנהל המערכת.');
+    }
+    return { sessionId: result.sessionId, expiresAt: result.expiresAt };
+  }
 
   let link: URL;
   try {
-    link = new URL(result.waLink);
+    link = new URL(result.waLink || '');
   } catch {
     throw new Error('התקבל קישור התחברות לא תקין');
   }
   if (
-    !SESSION_ID_PATTERN.test(result.sessionId) ||
     link.protocol !== 'https:' ||
     link.hostname !== 'wa.me' ||
     !/^\d{10,15}$/.test(link.pathname.slice(1)) ||
@@ -147,6 +161,10 @@ export async function startWhatsAppLogin(phone: string, role: WhatsAppLoginRole)
   }
 
   return { sessionId: result.sessionId, waLink: link.toString(), expiresAt: result.expiresAt };
+}
+
+export async function confirmWhatsAppApprovalLink(sessionId: string, token: string): Promise<void> {
+  await bridgeRequest('/whatsapp-auth/confirm', { sessionId, token });
 }
 
 async function getWhatsAppLoginStatus(sessionId: string, signal: AbortSignal): Promise<'pending' | 'verified' | 'expired'> {

@@ -5,7 +5,15 @@ interface GooglePlacesAutocompleteProps {
     apiKey: string;
     value: string;
     onChange: (value: string) => void;
-    onSelect: (place: { address: string, fullAddress: string, lat: number, lng: number, city?: string }) => void;
+    onSelect: (place: {
+        address: string;
+        fullAddress: string;
+        lat: number;
+        lng: number;
+        city?: string;
+        streetName?: string;
+        buildingNumber?: string;
+    }) => void;
     placeholder?: string;
     className?: string;
     label?: string;
@@ -162,7 +170,9 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
                     fullAddress: result.formatted_address || prediction.description,
                     lat: location.lat(),
                     lng: location.lng(),
-                    city
+                    city,
+                    streetName: route || streetAddress,
+                    buildingNumber: route ? number : ''
                 });
             }
         });
@@ -188,6 +198,8 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
                                 c.types.includes('locality') || c.types.includes('administrative_area_level_1')
                             );
                             if (cityComp) city = cityComp.long_name;
+                            const route = result.address_components.find((c: any) => c.types.includes('route'))?.long_name || '';
+                            const number = result.address_components.find((c: any) => c.types.includes('street_number'))?.long_name || '';
 
                             setInputValue(addr);
                             onChange(addr);
@@ -196,7 +208,9 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
                                 fullAddress: addr,
                                 lat: latitude,
                                 lng: longitude,
-                                city
+                                city,
+                                streetName: route || addr,
+                                buildingNumber: route ? number : ''
                             });
                         }
                     });

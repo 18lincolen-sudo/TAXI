@@ -8,6 +8,7 @@ import { Loader2, Car, User, Clock, CheckCircle, Search, MapPin, XCircle, Home, 
 import { motion } from 'framer-motion';
 import { RadarScanner } from '../components/RadarScanner';
 import { usePassengerI18n } from '../config/passengerI18n';
+import { getStatusConfig } from '../config/statusConfig';
 
 const RideTimeline = ({ status }: { status: string }) => {
     const { t, direction } = usePassengerI18n();
@@ -20,7 +21,17 @@ const RideTimeline = ({ status }: { status: string }) => {
     ];
 
     // Normalize status terminology for the timeline
-    let normalizedStatus = status === 'confirmed' ? 'assigned' : (status === 'on_route' ? 'in_progress' : status);
+    const statusAliases: Record<string, string> = {
+        broadcasted: 'pending',
+        waiting_approval: 'pending',
+        paid: 'pending',
+        confirmed: 'assigned',
+        driver_en_route: 'assigned',
+        on_route: 'in_progress',
+        passenger_picked_up: 'in_progress'
+    };
+    const normalized = String(status || '').trim().toLowerCase();
+    const normalizedStatus = statusAliases[normalized] || normalized;
 
     // Ensure "cancelled" or other strange states don't break the UI
     let currentIndex = steps.findIndex(s => s.id === normalizedStatus);
@@ -43,13 +54,13 @@ const RideTimeline = ({ status }: { status: string }) => {
                 let stateClass = 'bg-white border-slate-200'; // Upcoming
                 if (isCompleted) stateClass = 'bg-success border-success scale-110 shadow-lg shadow-success/20';
                 if (isActive) stateClass = 'bg-white border-success ring-4 ring-success/20 shadow-[0_0_15px_rgba(16,185,129,0.3)] scale-125';
-                if (status === 'cancelled') stateClass = 'bg-danger border-danger';
+                if (normalized === 'cancelled') stateClass = 'bg-danger border-danger';
 
                 return (
                     <div key={step.id} className="relative z-10 flex flex-col items-center">
                         <div className={`w-3.5 h-3.5 rounded-full border-[3px] transition-all duration-700 ${stateClass}`} />
-                        <span className={`absolute -bottom-6 text-[10px] font-black whitespace-normal break-words text-center max-w-[5rem] transition-colors duration-500 tracking-tight ${isActive && status !== 'cancelled' ? 'text-success' : isCompleted ? 'text-slate-600' : 'text-slate-600'}`}>
-                            {status === 'cancelled' && isActive ? t('בוטל') : step.label}
+                        <span className={`absolute -bottom-6 text-[10px] font-black whitespace-normal break-words text-center max-w-[5rem] transition-colors duration-500 tracking-tight ${isActive && normalized !== 'cancelled' ? 'text-success' : isCompleted ? 'text-slate-600' : 'text-slate-600'}`}>
+                            {normalized === 'cancelled' && isActive ? t('בוטל') : step.label}
                         </span>
                     </div>
                 )
@@ -82,10 +93,10 @@ export const OrderStatus: React.FC = () => {
     const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle');
     const [errorMsg, setErrorMsg] = useState('');
     const [isCancelling, setIsCancelling] = useState(false);
-    const [trackingPhone, setTrackingPhone] = useState(() => localStorage.getItem('taxi_passenger_phone') || '');
+    const trackingPhone = localStorage.getItem('taxi_passenger_phone') || '';
 
     // Fetch Initial Data
-    const fetchStatus = async (id: string, phone = searchParams.get('phone') || trackingPhone, silent = false) => {
+    const fetchStatus = async (id: string, phone = trackingPhone, silent = false) => {
         if (!id) return;
         if (!silent) setStatus('loading');
         try {
@@ -112,20 +123,19 @@ export const OrderStatus: React.FC = () => {
     useEffect(() => {
         if (urlOrderId) {
             setOrderId(urlOrderId);
-            const phone = searchParams.get('phone') || localStorage.getItem('taxi_passenger_phone') || '';
-            setTrackingPhone(phone);
-            fetchStatus(urlOrderId, phone);
+            fetchStatus(urlOrderId, trackingPhone);
         }
-    }, [urlOrderId, searchParams.get('phone')]);
+    }, [urlOrderId]);
 
     // Poll the phone-verified backend endpoint; passenger Firebase claims do
     // not grant direct access to active_orders.
+    const trackedOrderId = data?.orderId ? String(data.orderId) : '';
     useEffect(() => {
-        if (!orderId || !trackingPhone) return;
+        if (!trackedOrderId || !trackingPhone) return;
         let stopped = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
         const poll = async () => {
-            const updated = await fetchStatus(orderId, trackingPhone, true);
+            const updated = await fetchStatus(trackedOrderId, trackingPhone, true);
             const terminal = ['completed', 'cancelled'].includes(String(updated?.status || '').toLowerCase());
             if (!stopped && !terminal) timer = setTimeout(poll, 10000);
         };
@@ -134,13 +144,17 @@ export const OrderStatus: React.FC = () => {
             stopped = true;
             if (timer) clearTimeout(timer);
         };
-    }, [orderId, trackingPhone]);
+    }, [trackedOrderId, trackingPhone]);
 
     const handleManualSearch = (e: React.FormEvent) => {
         e.preventDefault();
-        const phone = trackingPhone.trim();
-        if (phone) localStorage.setItem('taxi_passenger_phone', phone);
-        setSearchParams(phone ? { orderId, phone } : { orderId });
+        const requestedOrderId = orderId.trim();
+        if (!requestedOrderId) return;
+        if (requestedOrderId === urlOrderId) {
+            void fetchStatus(requestedOrderId, trackingPhone);
+        } else {
+            setSearchParams({ orderId: requestedOrderId });
+        }
     };
 
     const handleCancelOrder = async () => {
@@ -167,16 +181,33 @@ export const OrderStatus: React.FC = () => {
     };
 
     const getStatusDisplay = (s: string) => {
-        switch (s) {
-            case 'pending': return { text: t('מחפש נהג...'), color: 'bg-accent text-slate-900', icon: Loader2, animate: true };
+        const normalized = String(s || '').trim().toLowerCase();
+        const config = getStatusConfig(normalized);
+        const toneColors = {
+            warning: 'bg-orange-500 text-white',
+            info: 'bg-primary text-white',
+            success: 'bg-success text-white',
+            danger: 'bg-danger text-white',
+            neutral: 'bg-slate-500 text-white'
+        };
+        const display = { text: t(config.label), color: toneColors[config.tone], icon: Clock, animate: false, pulse: false };
+        switch (normalized) {
+            case 'pending': return { ...display, text: t('מחפש נהג...'), color: 'bg-accent text-slate-900', icon: Loader2, animate: true };
+            case 'broadcasted': return { ...display, icon: Loader2, animate: true };
+            case 'waiting_approval': return { ...display, icon: Clock, animate: true, pulse: true };
+            case 'paid': return { ...display, icon: CheckCircle };
             case 'confirmed':
-            case 'assigned': return { text: t('נהג בדרך'), color: 'bg-primary text-white', icon: Car, animate: false };
-            case 'arrived': return { text: t('נהג ממתין'), color: 'bg-orange-500 text-white', icon: MapPin, animate: true, pulse: true };
+            case 'assigned':
+            case 'driver_en_route': return { ...display, text: t('נהג בדרך'), icon: Car };
+            case 'arrived': return { ...display, text: t('נהג ממתין'), icon: MapPin, animate: true, pulse: true };
             case 'on_route':
-            case 'in_progress': return { text: t('בנסיעה'), color: 'bg-indigo-600 text-white', icon: MapPin, animate: false };
-            case 'completed': return { text: t('הושלם'), color: 'bg-success text-white', icon: CheckCircle, animate: false };
-            case 'cancelled': return { text: t('בוטל'), color: 'bg-danger text-white', icon: XCircle, animate: false };
-            default: return { text: t('ממתין'), color: 'bg-slate-500 text-white', icon: Clock, animate: false };
+            case 'in_progress':
+            case 'passenger_picked_up': return { ...display, text: t('בנסיעה'), icon: MapPin };
+            case 'completed': return { ...display, text: t('הושלם'), icon: CheckCircle };
+            case 'cancelled':
+            case 'failed': return { ...display, icon: XCircle };
+            case 'expired': return { ...display, icon: Clock };
+            default: return display;
         }
     };
 
@@ -211,14 +242,9 @@ export const OrderStatus: React.FC = () => {
                                 value={orderId}
                                 onChange={e => setOrderId(e.target.value)}
                             />
-                            <input
-                                className="w-full px-4 py-3.5 bg-slate-50 border border-slate-300 rounded-xl outline-none focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition font-bold text-center text-base text-slate-900"
-                                placeholder={t('טלפון שהוזן בהזמנה')}
-                                inputMode="tel"
-                                autoComplete="tel"
-                                value={trackingPhone}
-                                onChange={e => setTrackingPhone(e.target.value)}
-                            />
+                            <p className="text-center text-xs text-slate-600">
+                                {t('החיפוש מאומת באמצעות מספר הטלפון שאומת בחשבון שלך.')}
+                            </p>
                             <button type="submit" className="btn-primary w-full py-3.5 text-base font-semibold shadow-md">
                                 {status === 'loading' ? <Loader2 className="animate-spin mx-auto" /> : t('חפש הזמנה')}
                             </button>

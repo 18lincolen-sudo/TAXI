@@ -16,11 +16,14 @@ const { parseCorsOrigins } = require('./cors-config');
 const {
     claimVerifiedSession,
     createSession,
+    deletePendingSession,
     ensureIndexes,
     getDirectSenderPhone,
     getOwnPhone,
     getStatus,
     parseInboundAuthText,
+    toWaMeNumber,
+    verifyApprovalLink,
     verifyIncomingMessage
 } = require('./whatsapp-auth');
 
@@ -431,6 +434,20 @@ function queueMessageAsync(role, jid, text) {
     });
 }
 
+function queueMessageAndWait(role, jid, text) {
+    return new Promise((resolve) => {
+        const targetRole = Object.values(ROLES).includes(role) ? role : ROLES.DISPATCHER;
+        const state = sessionStates[targetRole];
+        if (!state?.connected || !sessions[targetRole]?.user) {
+            resolve({ ok: false, error: 'WhatsApp role is offline' });
+            return;
+        }
+
+        state.queue.push({ jid, text, attempt: 1, resolve });
+        processQueue(targetRole);
+    });
+}
+
 // ==============================================
 // EXPRESS SERVER
 // ==============================================
@@ -474,6 +491,31 @@ const whatsappAuthStatusLimiter = rateLimit({
     legacyHeaders: false,
     message: { success: false, error: 'Too many status checks. Try again shortly.' }
 });
+const whatsappAuthConfirmLimiter = rateLimit({
+    windowMs: 60_000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, error: 'Too many WhatsApp approval attempts. Try again shortly.' }
+});
+
+function getAllowedApprovalOrigin(origin) {
+    if (typeof origin !== 'string' || CONFIG.CORS_ORIGINS === '*') return '';
+    try {
+        const parsed = new URL(origin);
+        const isLocalhost = ['localhost', '127.0.0.1'].includes(parsed.hostname);
+        if (
+            parsed.origin !== origin ||
+            parsed.username ||
+            parsed.password ||
+            (parsed.protocol !== 'https:' && !(isLocalhost && parsed.protocol === 'http:')) ||
+            !CONFIG.CORS_ORIGINS.includes(parsed.origin)
+        ) return '';
+        return parsed.origin;
+    } catch {
+        return '';
+    }
+}
 
 // ==============================================
 // ROUTES
@@ -499,6 +541,11 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
     if (!state?.connected || !sock?.user) {
         return res.status(503).json({ success: false, error: 'WhatsApp login account is offline' });
     }
+    const requestOrigin = req.get('origin');
+    const callbackOrigin = role === 'driver' ? getAllowedApprovalOrigin(requestOrigin) : '';
+    if (role === 'driver' && requestOrigin && !callbackOrigin) {
+        return res.status(403).json({ success: false, error: 'Driver verification origin is not allowed' });
+    }
     try {
         const collection = await getWhatsAppAuthCollection();
         if (!collection) return res.status(503).json({ success: false, error: 'WhatsApp login storage is unavailable' });
@@ -506,8 +553,28 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
         const session = await createSession(collection, {
             phone,
             role,
-            whatsappNumber: getOwnPhone(sock, process.env[envKey])
+            whatsappNumber: getOwnPhone(sock, process.env[envKey]),
+            callbackOrigin
         });
+        if (session.approvalUrl) {
+            const phoneNumber = toWaMeNumber(phone);
+            const delivery = await queueMessageAndWait(
+                role,
+                `${phoneNumber}@s.whatsapp.net`,
+                `כדי לאשר את מספר הטלפון שלך ב-TAXIPRO, יש לפתוח את הקישור:\n${session.approvalUrl}\n\nהקישור אישי, חד־פעמי ותוקפו 5 דקות.`
+            );
+            if (!delivery.ok) {
+                await deletePendingSession(collection, session.sessionId);
+                console.error('[driver] WhatsApp approval message could not be sent:', delivery.error);
+                return res.status(503).json({ success: false, error: 'Could not send WhatsApp approval message' });
+            }
+            return res.json({
+                success: true,
+                sessionId: session.sessionId,
+                expiresAt: session.expiresAt,
+                delivery: 'sent'
+            });
+        }
         return res.json({ success: true, ...session });
     } catch (error) {
         const isInvalid = ['Invalid phone number', 'Invalid login role'].includes(error.message);
@@ -518,6 +585,21 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
                 ? error.message
                 : 'Could not create WhatsApp login session'
         });
+    }
+});
+
+app.post('/whatsapp-auth/confirm', whatsappAuthConfirmLimiter, async (req, res) => {
+    try {
+        const collection = await getWhatsAppAuthCollection();
+        if (!collection) return res.status(503).json({ success: false, error: 'WhatsApp login storage is unavailable' });
+        const verified = await verifyApprovalLink(collection, req.body?.sessionId, req.body?.token);
+        if (!verified) {
+            return res.status(400).json({ success: false, error: 'The WhatsApp approval link is invalid or expired' });
+        }
+        return res.json({ success: true });
+    } catch (error) {
+        console.error('WhatsApp approval link confirmation failed:', error.message);
+        return res.status(503).json({ success: false, error: 'Could not confirm WhatsApp approval link' });
     }
 });
 

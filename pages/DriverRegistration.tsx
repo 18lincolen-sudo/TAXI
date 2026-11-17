@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams, Link, useNavigate } from 'react-router-dom';
+import { useSearchParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { sendToBackend } from '../services/driverApi';
 import { User, Phone, MapPin, CheckCircle, AlertCircle, Send, ChevronDown, Loader2, Zap, ArrowRight, Check } from 'lucide-react';
 import { ISRAEL_DISTRICTS } from '../locations';
@@ -12,6 +12,25 @@ import { DRIVER_ROUTES } from '../config/routes';
 import { DriverStatePanel } from '../components/DriverStatePanel';
 import { DriverTermsDialog } from '../components/accept-ride/DriverTermsDialog';
 import { rememberDriverTerms } from '../components/accept-ride/driverFlow';
+import {
+  clearPendingWhatsAppLogin,
+  loadPendingWhatsAppLogin,
+  savePendingWhatsAppLogin,
+  startWhatsAppLogin,
+  waitForWhatsAppLogin,
+  WhatsAppLoginSession
+} from '../services/whatsappLogin';
+
+const DRIVER_REGISTRATION_RETURN_KEY = 'taxi_driver_registration_return';
+const DRIVER_REGISTRATION_DRAFT_KEY = 'taxi_driver_registration_draft';
+
+const clearDriverRegistrationReturn = () => {
+  try {
+    sessionStorage.removeItem(DRIVER_REGISTRATION_RETURN_KEY);
+  } catch {
+    // Storage can be unavailable in private browsing.
+  }
+};
 
 const driverSchema = z.object({
   driverName: z.string().min(2, 'שם מלא חייב להכיל לפחות 2 תווים'),
@@ -31,13 +50,50 @@ const driverSchema = z.object({
 
 type DriverForm = z.infer<typeof driverSchema>;
 
+const saveDriverRegistrationDraft = (draft: DriverForm) => {
+  try {
+    sessionStorage.setItem(DRIVER_REGISTRATION_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // The form remains usable when session storage is unavailable.
+  }
+};
+
+const loadDriverRegistrationDraft = (): DriverForm | null => {
+  try {
+    const raw = sessionStorage.getItem(DRIVER_REGISTRATION_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    const result = driverSchema.safeParse(parsed);
+    return result.success ? result.data : null;
+  } catch {
+    return null;
+  }
+};
+
+const clearDriverRegistrationDraft = () => {
+  try {
+    sessionStorage.removeItem(DRIVER_REGISTRATION_DRAFT_KEY);
+  } catch {
+    // Nothing to clear.
+  }
+};
+
 export const DriverRegistration: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const [status, setStatus] = useState<'idle' | 'success' | 'checking'>('idle');
+  const location = useLocation();
+  const [status, setStatus] = useState<'idle' | 'success' | 'checking' | 'verifying' | 'submitting'>('idle');
   const [serverError, setServerError] = useState('');
+  const [authSession, setAuthSession] = useState<WhatsAppLoginSession | null>(null);
+  const [verifiedSessionId, setVerifiedSessionId] = useState('');
+  const [registrationOutcome, setRegistrationOutcome] = useState<{
+    approvalPending: boolean;
+    rideAssigned: boolean;
+  } | null>(null);
   const [isTermsOpen, setIsTermsOpen] = useState(false);
   const registrationRequestId = useRef<string | null>(null);
+  const registrationPayload = useRef<DriverForm | null>(null);
+  const submitRegistrationRef = useRef<(data: DriverForm, sessionId: string) => Promise<void>>(async () => {});
 
   // Flags to track if data truly came from the system (URL)
   const [isPhoneSystemSource, setIsPhoneSystemSource] = useState(false);
@@ -61,6 +117,28 @@ export const DriverRegistration: React.FC = () => {
   const watchedPhone = watch('phone');
   const watchedTelegramId = watch('telegramId');
   const orderId = searchParams.get('orderId');
+
+  useEffect(() => {
+    const pending = loadPendingWhatsAppLogin('driver');
+    if (!pending || pending.purpose !== 'registration') return;
+    const urlPhone = searchParams.get('phone');
+    if (urlPhone && normalizePhone(urlPhone) !== pending.phone) {
+      clearPendingWhatsAppLogin('driver');
+      clearDriverRegistrationReturn();
+      return;
+    }
+    const draft = loadDriverRegistrationDraft();
+    if (draft && normalizePhone(draft.phone) === pending.phone) {
+      (Object.keys(draft) as Array<keyof DriverForm>).forEach((key) => {
+        setValue(key, draft[key], { shouldValidate: false });
+      });
+      registrationPayload.current = draft;
+    } else {
+      setValue('phone', pending.phone, { shouldValidate: false });
+    }
+    setAuthSession(pending.session);
+    setStatus('verifying');
+  }, [searchParams, setValue]);
 
   // Effect to determine source of data (System vs Manual)
   useEffect(() => {
@@ -97,12 +175,10 @@ export const DriverRegistration: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [orderId, navigate, searchParams]);
 
-  const onSubmit = async (data: DriverForm) => {
-    setStatus('idle');
+  const submitDriverRegistration = async (data: DriverForm, sessionId: string) => {
+    setStatus('submitting');
     setServerError('');
-
     const normalized = normalizePhone(data.phone);
-
     try {
       const action = data.orderId ? 'registerDriverAndAssignOrder' : 'registerDriverSelf';
       if (!registrationRequestId.current) {
@@ -117,6 +193,7 @@ export const DriverRegistration: React.FC = () => {
         ...data,
         phone: normalized,
         inviteToken: searchParams.get('inviteToken') || '',
+        whatsappSessionId: sessionId,
         idempotencyKey: registrationRequestId.current
       };
       const journeyToken = localStorage.getItem('taxi_ride_journey_token') || '';
@@ -129,27 +206,116 @@ export const DriverRegistration: React.FC = () => {
         localStorage.setItem('driver_phone', normalized);
         // The terms were accepted in this form; do not ask again on each ride.
         rememberDriverTerms(normalized);
-        // [FIX] Save driver token + id so downstream pages (AcceptRide, CompleteRide) can authenticate
         const resData = (res as any).data || {};
-        if (resData.token) {
+        const approvalPending = resData.registrationPending === true ||
+          String(resData.status || '').trim().toLowerCase() === 'pending_approval';
+        if (!approvalPending && !resData.token) {
+          throw new Error('תשובת ההרשמה אינה תקינה. יש לנסות שוב או לפנות למנהל התחנה.');
+        }
+        if (approvalPending) {
+          localStorage.removeItem('taxi_driver_token');
+          localStorage.removeItem('taxi_driver_id');
+        } else {
           localStorage.setItem('taxi_driver_token', resData.token);
+          if (resData.driver_id) localStorage.setItem('taxi_driver_id', resData.driver_id);
+          localStorage.removeItem('taxi_ride_journey_token');
+          localStorage.removeItem('taxi_ride_journey_order');
         }
-        if (resData.driver_id) {
-          localStorage.setItem('taxi_driver_id', resData.driver_id);
-        }
-        localStorage.removeItem('taxi_ride_journey_token');
-        localStorage.removeItem('taxi_ride_journey_order');
 
-        // Assignment already succeeded for invited registrations and the
-        // one-time invite was invalidated, so show the completion state.
+        setRegistrationOutcome({
+          approvalPending,
+          rideAssigned: !approvalPending && (resData.rideAssigned === true || !!orderId)
+        });
+        clearPendingWhatsAppLogin('driver');
+        clearDriverRegistrationReturn();
+        clearDriverRegistrationDraft();
+        setAuthSession(null);
+        setVerifiedSessionId('');
+        registrationPayload.current = null;
         setStatus('success');
       } else {
         setServerError(res.error || 'שגיאה בהרשמה');
+        clearPendingWhatsAppLogin('driver');
+        clearDriverRegistrationReturn();
+        setAuthSession(null);
+        setVerifiedSessionId('');
+        setStatus('idle');
       }
     } catch (err) {
-      setServerError('שגיאת תקשורת');
+      clearPendingWhatsAppLogin('driver');
+      clearDriverRegistrationReturn();
+      setAuthSession(null);
+      setVerifiedSessionId('');
+      setStatus('idle');
+      setServerError(err instanceof Error ? err.message : 'שגיאת תקשורת');
     }
   };
+  submitRegistrationRef.current = submitDriverRegistration;
+
+  const onSubmit = async (data: DriverForm) => {
+    setServerError('');
+    const normalizedData = { ...data, phone: normalizePhone(data.phone) };
+    registrationPayload.current = normalizedData;
+    saveDriverRegistrationDraft(normalizedData);
+
+    if (verifiedSessionId) {
+      await submitDriverRegistration(normalizedData, verifiedSessionId);
+      return;
+    }
+    if (authSession) {
+      setStatus('verifying');
+      return;
+    }
+
+    setStatus('verifying');
+    try {
+      try {
+        sessionStorage.setItem(DRIVER_REGISTRATION_RETURN_KEY, `${location.pathname}${location.search}${location.hash}`);
+      } catch {
+        // The current registration screen can continue without a stored return path.
+      }
+      const session = await startWhatsAppLogin(normalizedData.phone, 'driver');
+      savePendingWhatsAppLogin('driver', {
+        session,
+        phone: normalizedData.phone,
+        name: normalizedData.driverName,
+        purpose: 'registration'
+      });
+      setAuthSession(session);
+    } catch (error) {
+      clearPendingWhatsAppLogin('driver');
+      clearDriverRegistrationReturn();
+      setStatus('idle');
+      setServerError(error instanceof Error ? error.message : 'לא ניתן לשלוח קישור אימות לוואטסאפ');
+    }
+  };
+
+  useEffect(() => {
+    if (!authSession) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        await waitForWhatsAppLogin(authSession.sessionId, controller.signal);
+        if (controller.signal.aborted) return;
+        setVerifiedSessionId(authSession.sessionId);
+        const data = registrationPayload.current;
+        if (data) {
+          await submitRegistrationRef.current(data, authSession.sessionId);
+        } else {
+          setStatus('idle');
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        clearPendingWhatsAppLogin('driver');
+        clearDriverRegistrationReturn();
+        setAuthSession(null);
+        setVerifiedSessionId('');
+        setStatus('idle');
+        setServerError(error instanceof Error ? error.message : 'אימות הוואטסאפ נכשל. בקשו קישור חדש.');
+      }
+    })();
+    return () => controller.abort();
+  }, [authSession?.sessionId]);
 
   // Leaving the form: inside Telegram close the mini app, otherwise go to the
   // login screen. (window.close() is silently ignored by normal browser tabs,
@@ -175,6 +341,16 @@ export const DriverRegistration: React.FC = () => {
     navigate(`${DRIVER_ROUTES.payment}?${query.toString()}`, { replace: true });
   };
 
+  const cancelVerification = () => {
+    clearPendingWhatsAppLogin('driver');
+    clearDriverRegistrationReturn();
+    registrationPayload.current = null;
+    setAuthSession(null);
+    setVerifiedSessionId('');
+    setStatus('idle');
+    setServerError('');
+  };
+
   if (status === 'checking') {
     return (
       <div className="driver-state-page" dir="rtl">
@@ -188,21 +364,41 @@ export const DriverRegistration: React.FC = () => {
     );
   }
 
+  if (status === 'submitting') {
+    return (
+      <div className="driver-state-page" dir="rtl">
+        <DriverStatePanel
+          icon={Loader2}
+          title="משלימים את ההרשמה"
+          tone="loading"
+          description={<p>המספר אומת. שומרים את פרטי הנהג{orderId ? ' ומשייכים את הנסיעה' : ''}.</p>}
+        />
+      </div>
+    );
+  }
+
   if (status === 'success') {
+    const approvalPending = registrationOutcome?.approvalPending === true;
     return (
       <div className="driver-state-page" dir="rtl">
         <DriverStatePanel
           icon={CheckCircle}
-          title={orderId ? 'הנסיעה שויכה בהצלחה' : 'ההרשמה נקלטה'}
-          tone="success"
+          title={approvalPending
+            ? 'ההרשמה ממתינה לאישור מנהל התחנה'
+            : orderId ? 'הנסיעה שויכה בהצלחה' : 'ההרשמה נקלטה'}
+          tone={approvalPending ? 'warning' : 'success'}
           className="max-w-md"
           description={
-            <p>{orderId
-              ? 'פרטי הנהג סונכרנו עם ההזמנה. אפשר להמשיך עכשיו למסך התשלום ולקבל את פרטי הנסיעה.'
-              : 'הפרטים הועברו לאישור התחנה. כשהחשבון יאושר תקבלו הודעה, ואז אפשר להיכנס עם מספר הטלפון שהזנתם.'}</p>
+            <p>{approvalPending
+              ? orderId
+                ? 'מספר הטלפון אומת, אך הנסיעה לא שויכה. לאחר אישור מנהל התחנה יהיה אפשר להתחבר ולקבל נסיעות.'
+                : 'מספר הטלפון אומת. לאחר אישור מנהל התחנה יהיה אפשר להתחבר לאזור הנהג.'
+              : orderId && registrationOutcome?.rideAssigned
+                ? 'פרטי הנהג סונכרנו עם ההזמנה. אפשר להמשיך עכשיו למסך התשלום ולקבל את פרטי הנסיעה.'
+                : 'מספר הטלפון אומת וההרשמה נקלטה. אפשר להיכנס לאזור הנהג.'}</p>
           }
         >
-          {orderId ? (
+          {orderId && !approvalPending && registrationOutcome?.rideAssigned ? (
             <button type="button" onClick={goToPayment} className="tp-cta tp-cta--pay">
               המשך לתשלום עמלה
             </button>
@@ -242,8 +438,29 @@ export const DriverRegistration: React.FC = () => {
           {orderId && (
             <div className="bg-blue-500/10 border border-blue-500/20 p-5 rounded-2xl text-sm text-blue-400 mb-6 flex items-start gap-3 backdrop-blur-md">
               <div className="mt-0.5"><AlertCircle size={18} /></div>
-              <div className="font-medium leading-relaxed"><span className="font-black block text-sm mb-1">השלמת רישום מהירה</span>המערכת זיהתה הזמנה שמחכה לך (<strong>{orderId}</strong>). <br />הזן את פרטייך והנסיעה תשוריין לך באופן מיידי.</div>
+              <div className="font-medium leading-relaxed"><span className="font-black block text-sm mb-1">השלמת רישום מהירה</span>המערכת זיהתה הזמנה שמחכה לך (<strong>{orderId}</strong>). <br />לאחר אימות המספר, ההרשמה תשויך לנסיעה אם לא נדרש אישור מנהל תחנה.</div>
             </div>
+          )}
+
+          {status === 'verifying' && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900" role="status" aria-live="polite">
+              <p className="flex items-center gap-2 font-bold">
+                <Loader2 className="animate-spin" size={18} aria-hidden="true" />
+                {authSession
+                  ? 'נשלח קישור אישור לוואטסאפ. לחצו עליו כדי להמשיך.'
+                  : 'שולחים קישור אישור לוואטסאפ…'}
+              </p>
+              {authSession && (
+                <button type="button" onClick={cancelVerification} className="tp-action-quiet mt-3">
+                  ביטול אימות
+                </button>
+              )}
+            </div>
+          )}
+          {verifiedSessionId && status === 'idle' && (
+            <p className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold text-emerald-900" role="status">
+              מספר הטלפון אומת. השלימו את הפרטים ושלחו את ההרשמה.
+            </p>
           )}
 
           {/* Driver Name */}
@@ -281,7 +498,7 @@ export const DriverRegistration: React.FC = () => {
                 placeholder="050-0000000"
                 aria-invalid={!!errors.phone}
                 className={`driver-registration-input w-full pr-12 pl-4 py-4 border ${errors.phone ? 'border-red-500' : 'border-slate-200'} rounded-2xl focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 outline-none bg-white text-slate-900 font-bold text-lg tracking-widest`}
-                readOnly={isPhoneSystemSource}
+                readOnly={isPhoneSystemSource || !!authSession || !!verifiedSessionId}
                 dir="ltr"
               />
             </div>
@@ -384,7 +601,7 @@ export const DriverRegistration: React.FC = () => {
             <p role="alert" className="tp-field-error"><AlertCircle size={18} aria-hidden="true" />{serverError}</p>
           )}
 
-          <button type="submit" disabled={isSubmitting} className="tp-cta tp-cta--go">
+          <button type="submit" disabled={isSubmitting || status === 'verifying'} className="tp-cta tp-cta--go">
             {isSubmitting ? <><Loader2 className="animate-spin" size={22} aria-hidden="true" /> שולחים את הבקשה…</> : orderId ? 'הרשמה ושיוך הנסיעה' : 'שליחת בקשת הצטרפות'}
           </button>
         </form>

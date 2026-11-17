@@ -159,15 +159,18 @@ The passenger order form has three existing steps: route (`pickupAddress`, `pick
 ### 4.2 Driver identity, dispatch and ride
 
 ```text
-Driver login / invitation link
-  -> WhatsApp verification (Google login is also wired in DriverLogin)
-  -> GAS issues driver session
+Driver login / new registration / invitation link
+  -> Bridge sends a one-time WhatsApp approval link to the driver's number
+  -> driver opens the link; the app resumes the pending login, registration or ride flow
+  -> GAS claims the verified session and records phone_verified for registrations
+  -> new drivers are active by default, or pending when REQUIRE_DRIVER_APPROVAL is enabled
+  -> GAS issues a driver session when the driver is eligible
   -> driver portal loads driver profile, stats and recent rides
   -> available ride list is loaded through authenticated GAS action
   -> driver accepts a ride or opens an invitation and confirms identity/terms
   -> GAS locks/validates the order claim and writes driver assignment
   -> driver portal and ride screen reflect assignment/status
-  -> driver reports payment / waits for station approval as required
+  -> driver reports payment / waits for station approval when configured
   -> driver marks arrival -> starts trip -> completes
   -> GAS updates order/projections and completion notifications/rating workflow
 ```
