@@ -1,38 +1,35 @@
 import React from 'react';
-import { Clock, AlertCircle, Phone } from 'lucide-react';
+import { Clock, AlertCircle, Phone, ShieldAlert } from 'lucide-react';
 import { DriverStatePanel } from './DriverStatePanel';
 
 interface DriverPendingPageProps {
     driverName?: string;
     driverPhone?: string;
+    status?: 'pending_approval' | 'blocked';
     onLogout: () => void;
 }
 
-/**
- * MISSING-004 FIX: Onboarding screen shown to newly registered drivers
- * whose account status is 'pending_approval'. Prevents confusion by 
- * explaining the review process clearly.
- */
-export const DriverPendingPage: React.FC<DriverPendingPageProps> = ({ driverName, driverPhone, onLogout }) => {
+/** Displays actionable guidance for a pending or blocked driver account. */
+export const DriverPendingPage: React.FC<DriverPendingPageProps> = ({ driverName, driverPhone, status = 'pending_approval', onLogout }) => {
+    const isBlocked = status === 'blocked';
     return (
         <div className="driver-state-page" dir="rtl">
             <DriverStatePanel
-                icon={Clock}
-                title={driverName ? `שלום, ${driverName.split(' ')[0]}` : 'הבקשה התקבלה'}
-                tone="warning"
+                icon={isBlocked ? ShieldAlert : Clock}
+                title={isBlocked ? 'הגישה לחשבון הוגבלה' : driverName ? `שלום, ${driverName.split(' ')[0]}` : 'הבקשה התקבלה'}
+                tone={isBlocked ? 'danger' : 'warning'}
                 className="w-full max-w-lg"
                 description={
-                    <p>
-                        ההצטרפות ממתינה לאישור מנהל. בדרך כלל התהליך אורך <strong>1–24 שעות</strong>;
-                        נשלח הודעת WhatsApp כשהחשבון יאושר.
-                    </p>
+                    isBlocked
+                        ? <p>חשבון הנהג הוגבל על ידי מנהל התחנה. יש לפנות למנהל התחנה לבירור לפני ניסיון התחברות נוסף.</p>
+                        : <p>ההצטרפות ממתינה לאישור מנהל. לאחר האישור אפשר להתחבר מחדש לאזור הנהג.</p>
                 }
             >
-                <div className="driver-state-callout driver-state-callout-warning">
-                    <span className="font-bold">סטטוס: ממתין לאישור</span>
+                <div className={`driver-state-callout ${isBlocked ? 'driver-state-callout-danger' : 'driver-state-callout-warning'}`}>
+                    <span className="font-bold">סטטוס: {isBlocked ? 'חסום' : 'ממתין לאישור'}</span>
                     {driverPhone && <span className="flex items-center gap-2" dir="ltr"><Phone size={15} />{driverPhone}</span>}
                 </div>
-                <div className="driver-state-steps">
+                {!isBlocked && <div className="driver-state-steps">
                     <h3>מה קורה עכשיו?</h3>
                     <ol>
                         {[
@@ -42,11 +39,11 @@ export const DriverPendingPage: React.FC<DriverPendingPageProps> = ({ driverName
                             'לאחר האישור אפשר להתחיל לקבל נסיעות',
                         ].map((step, i) => <li key={step}><span>{i + 1}</span>{step}</li>)}
                     </ol>
-                </div>
-                <div className="driver-state-callout driver-state-callout-info">
+                </div>}
+                {!isBlocked && <div className="driver-state-callout driver-state-callout-info">
                     <AlertCircle size={18} />
-                    אם לא התקבל עדכון תוך 24 שעות, אפשר לפנות למנהל התחנה.
-                </div>
+                    אם הבקשה מתעכבת, אפשר לפנות למנהל התחנה.
+                </div>}
                 <button onClick={onLogout} className="driver-state-secondary-button">התנתק</button>
             </DriverStatePanel>
         </div>

@@ -53,6 +53,7 @@ export const DriverGuard: React.FC<DriverGuardProps> = ({ children, requireStron
             <DriverPendingPage
                 driverName={driver.driverName}
                 driverPhone={driver.phone}
+                status="blocked"
                 onLogout={handleLogout}
             />
         );

@@ -1207,8 +1207,10 @@ export const AdminDashboard: React.FC = () => {
           <div className="mb-20">
             <PendingDriversPanel
               authToken={localStorage.getItem('taxi_auth_token') || localStorage.getItem('taxi_admin_token') || ''}
-              fleetPending={pendingApprovalDrivers}
-              onChanged={handleRefresh}
+              onChanged={async () => {
+                const refreshed = await fetchData(false, false);
+                if (!refreshed) throw new Error('Dashboard refresh failed');
+              }}
               onNotify={setToast}
             />
             <div className="dashboard-panel mt-5">

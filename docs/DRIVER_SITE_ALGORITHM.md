@@ -69,6 +69,8 @@
 
 `registerDriverSelf` מחזיר ב־`data` את `driver_id`, `driver_name`, `phone`, `status`, `approvalRequired`, `telegram_id` ו־`token` (ריק כשהחשבון ממתין). `registerDriverAndAssignOrder` במצב pending מחזיר `registrationPending: true` ו־`rideAssigned: false`; בהצלחה פעילה הוא מוסיף `token`, `registrationPending: false` ו־`rideAssigned: true`. הרשמה חדשה כוללת מפתח אידמפוטנטיות שנשמר לאורך ניסיון ההרשמה הנוכחי.
 
+מסך הניהול מציג בקשות בסטטוסים `pending_approval`, `pending` ו־`unverified`, ומרענן את הרשימה כל 15 שניות כשהמסך גלוי. אישור משנה את סטטוס הנהג ל־`active`, מסנכרן את רשומת הנהג ל־Firebase ומרענן את נתוני הדשבורד. האישור אינו יוצר אסימון נהג או שולח הודעת WhatsApp; הנהג צריך להתחבר מחדש לאחר האישור. חשבון שנחסם מוצג כחשבון מוגבל, ולא כבקשה שממתינה לאישור.
+
 ### 3.3 קבלת הזמנה על ידי נהג שאינו רשום
 
 1. טוענים הצעת נסיעה לפי מזהה הזמנה, מספר טלפון ומפתח הזמנה.

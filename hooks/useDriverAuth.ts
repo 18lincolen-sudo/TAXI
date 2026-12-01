@@ -1,14 +1,14 @@
 import { useState, useEffect } from 'react';
 import { isValidPhone, normalizePhone } from '../utils/phone';
 import { getDriverPortalData } from '../services/driverApi';
-import { Driver } from '../types';
+import { DriverPortalData } from '../types';
 
 interface UseDriverAuthResult {
     isAuthenticated: boolean; // Has Valid Token (Strong Auth)
     isIdentified: boolean;    // Has Phone (Weak Auth)
     driverId: string | null;
     phone: string | null;
-    driver: Driver | null;
+    driver: DriverPortalData['driver'] | null;
     loading: boolean;
     validedOnServer: boolean;
 }
@@ -18,7 +18,7 @@ export const useDriverAuth = (shouldVerifyToken = false): UseDriverAuthResult =>
     const [isIdentified, setIsIdentified] = useState(false);
     const [driverId, setDriverId] = useState<string | null>(null);
     const [phone, setPhone] = useState<string | null>(null);
-    const [driver, setDriver] = useState<Driver | null>(null);
+    const [driver, setDriver] = useState<DriverPortalData['driver'] | null>(null);
     const [loading, setLoading] = useState(true);
     const [validedOnServer, setValidedOnServer] = useState(false);
 

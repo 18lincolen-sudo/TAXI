@@ -19,6 +19,97 @@ test('driver Firebase and location actions pass the POST allowlist and driver-se
   }
 });
 
+test('admin driver approval lists legacy pending statuses and only approves pending drivers', async () => {
+  const source = await read('GS/domain/drivers/DriverAdministration.gs');
+  const rows = [
+    ['driver_id', 'status'],
+    ['42', 'pending_approval'],
+    ['43', ' PENDING '],
+    ['44', 'unverified'],
+    ['45', 'blocked'],
+    ['46', 'active'],
+    ['47', 'pending']
+  ];
+  const sheet = {
+    getDataRange: () => ({ getValues: () => rows }),
+    getRange: (row, column) => ({
+      setValue: value => { rows[row - 1][column - 1] = value; }
+    })
+  };
+  const context = vm.createContext({
+    Schema: { Sheets: { DRIVERS: 'Drivers' } },
+    DriverStatus: { PENDING: 'pending_approval', ACTIVE: 'active', DELETED: 'deleted' },
+    Utils: {
+      getData: () => rows.slice(1).map(([driver_id, status]) => ({ driver_id, status })),
+      getSS: () => ({ getSheetByName: () => sheet }),
+      withLock: (_timeout, callback) => callback(),
+      compareIds: (left, right) => String(left) === String(right),
+      normalizeHeader: value => String(value).toLowerCase(),
+      queueFirebaseRowSync: () => {},
+      clearCache: () => {},
+      syncFirebaseRow: () => {},
+      log: () => {},
+      json: value => value,
+      error: (message, status) => ({ ok: false, error: message, status })
+    }
+  });
+  const members = vm.runInContext(
+    `${source}\n_getDriverAdministrationMembers()`,
+    context
+  );
+  const pending = JSON.parse(JSON.stringify(members.getPending()));
+
+  assert.equal(pending.ok, true);
+  assert.deepEqual(pending.data.items.map(driver => driver.driver_id), ['42', '43', '44', '47']);
+
+  const approved = JSON.parse(JSON.stringify(members.approve('42')));
+  assert.equal(approved.ok, true);
+  assert.equal(rows[1][1], 'active');
+
+  const alreadyApproved = JSON.parse(JSON.stringify(members.approve('46')));
+  assert.equal(alreadyApproved.ok, true);
+  assert.equal(alreadyApproved.alreadyApproved, true);
+
+  const blocked = JSON.parse(JSON.stringify(members.approve('45')));
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.status, 409);
+  assert.equal(rows[4][1], 'blocked');
+
+  const activeRejection = JSON.parse(JSON.stringify(members.reject('46', 'stale request')));
+  assert.equal(activeRejection.ok, false);
+  assert.equal(activeRejection.status, 409);
+  assert.equal(rows[5][1], 'active');
+
+  const rejected = JSON.parse(JSON.stringify(members.reject('47', 'duplicate application')));
+  assert.equal(rejected.ok, true);
+  assert.equal(rows[6][1], 'deleted');
+});
+
+test('new driver registration clears cached fleet data and syncs the saved row', async () => {
+  const source = await read('GS/domain/drivers/DriverRegistration.gs');
+  const append = source.indexOf('if (!Utils.appendRowWithRetry(sheet, row))');
+  const audit = source.indexOf("Utils.log('AUDIT', 'DriverRegistered'", append);
+  assert.notEqual(append, -1);
+  assert.notEqual(audit, -1);
+  const persistedRegistration = source.slice(append, audit);
+
+  assert.match(persistedRegistration, /SpreadsheetApp\.flush\(\)/);
+  assert.match(persistedRegistration, /Utils\.clearCache\('Drivers'\)/);
+  assert.match(persistedRegistration, /Utils\.queueFirebaseRowSync\(sheet, rowIndex\)/);
+  assert.match(persistedRegistration, /Utils\.syncFirebaseRow\(sheet, rowIndex\)/);
+});
+
+test('admin pending driver UI uses camelCase keys returned by the shared API normalizer', async () => {
+  const [panel, api] = await Promise.all([
+    read('components/PendingDriversPanel.tsx'),
+    read('services/api.ts')
+  ]);
+  assert.match(api, /normalizeResponseKeys\(data\)/);
+  assert.match(panel, /driver\.driverId/);
+  assert.match(panel, /driver\.driverName/);
+  assert.doesNotMatch(panel, /driver\.driver_id|driver\.driver_name/);
+});
+
 test('getOrderDetails exposes exact passenger data only after recorded approval', async () => {
   const source = await read('GS/domain/orders/OrderDetailQueries.gs');
   const buildDetails = (paymentCompleted) => {

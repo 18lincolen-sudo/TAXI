@@ -127,14 +127,14 @@ export const clearDriverDebt = (driverId: string) =>
   sendToBackend<any>('clearDriverDebt', { driverId });
 
 // --- Registration & Approval ---
-export const getPendingDrivers = (payload: any = {}) =>
-  sendToBackend<any>('getPendingDrivers', payload);
+export const getPendingDrivers = (payload: any = {}, authToken?: string) =>
+  sendToBackend<any>('getPendingDrivers', payload, authToken ? { token: authToken } : undefined);
 
-export const approveDriver = (payload: { driver_id: string }) =>
-  sendToBackend<any>('approveDriver', payload);
+export const approveDriver = (payload: { driver_id: string }, authToken?: string) =>
+  sendToBackend<any>('approveDriver', payload, authToken ? { token: authToken } : undefined);
 
-export const rejectDriver = (payload: { driver_id: string, reason?: string }) =>
-  sendToBackend<any>('rejectDriver', payload);
+export const rejectDriver = (payload: { driver_id: string, reason?: string }, authToken?: string) =>
+  sendToBackend<any>('rejectDriver', payload, authToken ? { token: authToken } : undefined);
 
 // --- Order Management ---
 export const getOrders = (payload: any = {}) =>
