@@ -27,19 +27,20 @@ import { PASSENGER_ROUTES } from '../config/routes';
 import { getStatusConfig } from '../config/statusConfig';
 import { PassengerI18nProvider, usePassengerI18n } from '../config/passengerI18n';
 import { PassengerLanguageSwitcher } from '../components/PassengerLanguageSwitcher';
+import { PassengerPublicFooter } from '../components/PassengerPublicFooter';
 import { ConfirmationModal } from '../components/ConfirmationModal';
-import { Car, CarFront, User, MapPin, Loader2, AlertCircle, LogOut, Clock, ShieldCheck, MapIcon, ChevronLeft, ArrowLeft, ArrowUpLeft, CircleDollarSign, Route as RouteIcon, Volume2, MessageCircle, RefreshCw, WifiOff, Info } from 'lucide-react';
+import { Car, CarFront, User, MapPin, Loader2, AlertCircle, LogOut, Clock, ShieldCheck, MapIcon, ChevronLeft, ArrowLeft, ArrowUpLeft, CircleDollarSign, Route as RouteIcon, Volume2, MessageCircle, RefreshCw, WifiOff, Info, Pause, Play } from 'lucide-react';
 import { RateRide } from '../pages/RateRide';
 import { TaxiLoadingScreen } from '../components/TaxiLoadingScreen';
 import type { Order } from '../types';
 import { blogArticles } from '../data/blogArticles';
-import { useMasterContent } from '../services/masterContent';
 
 // Lazy-loaded pages
 const CustomerOrder = lazy(() => import('../pages/CustomerOrder').then(m => ({ default: m.CustomerOrder })));
 const OrderStatus = lazy(() => import('../pages/OrderStatus').then(m => ({ default: m.OrderStatus })));
 const PassengerProfile = lazy(() => import('../pages/PassengerProfile').then(m => ({ default: m.PassengerProfile })));
 const PrivacyPolicy = lazy(() => import('../pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
+const TermsOfUse = lazy(() => import('../pages/TermsOfUse').then(m => ({ default: m.TermsOfUse })));
 const SmartUIPreview = lazy(() => import('../pages/SmartUIPreview').then(m => ({ default: m.SmartUIPreview })));
 const CompareTaxis = lazy(() => import('../pages/CompareTaxis').then(m => ({ default: m.CompareTaxis })));
 const FAQ = lazy(() => import('../pages/FAQ').then(m => ({ default: m.FAQ })));
@@ -69,7 +70,7 @@ const PassengerRouteEffects: React.FC = () => {
         || blogArticles.some(article => routePath === `${PASSENGER_ROUTES.blog}/${article.slug}`);
     const isHome = routePath === PASSENGER_ROUTES.home;
     const homeTitle = `${t('הזמנת מונית')} | TAXIPRO`;
-    const homeDescription = 'תכנון והזמנת נסיעה באמצעות TAXIPRO. מזינים נקודת איסוף ויעד, בודקים את פרטי הנסיעה ואת המחיר המחושב לפני שליחת הבקשה.';
+    const homeDescription = 'נסיעות חכמות, יחד ובקלות. מזינים נקודת איסוף ויעד, בודקים אומדן מחיר לפני שליחת הבקשה, ועוקבים אחר הסטטוס ופרטי הנהג כשהם זמינים.';
     const homeUrl = 'https://taxi-pro-il.netlify.app/';
     const brandImageUrl = `${homeUrl}branding/taxipro-og-image.png`;
 
@@ -88,7 +89,9 @@ const PassengerRouteEffects: React.FC = () => {
                     : routePath === PASSENGER_ROUTES.rateRide
                         ? t('דירוג נסיעה')
                         : routePath === PASSENGER_ROUTES.privacyPolicy
-                            ? t('פרטיות נוסעים')
+                            ? t('מדיניות פרטיות')
+                            : routePath === PASSENGER_ROUTES.termsOfUse
+                                ? t('תקנון שימוש באפליקציית TAXIPRO-IL')
                             : routePath === PASSENGER_ROUTES.about
                                 ? t('אודות TAXIPRO')
                                 : routePath === PASSENGER_ROUTES.services
@@ -247,11 +250,11 @@ const PassengerRideDetailsRedirect: React.FC = () => {
 // ==========================================
 // REDESIGNED: Passenger Landing Page (Native Mobile UX)
 // ==========================================
+const WELCOME_CAROUSEL_INTERVAL_MS = 3000;
+
 const PassengerLanding: React.FC = () => {
     const navigate = useNavigate();
-    const { t, direction, language } = usePassengerI18n();
-    const masterContent = useMasterContent('passenger');
-    const translatedContent = (key: string, fallback: string) => masterContent[`${key}.${language}`] ?? fallback;
+    const { t, direction } = usePassengerI18n();
     const location = useLocation();
     const authNotice = (location.state as { authNotice?: AuthNotice } | null)?.authNotice;
     // Read synchronously so a logged-in passenger never sees the login screen flash.
@@ -264,6 +267,9 @@ const PassengerLanding: React.FC = () => {
     const [name, setName] = useState('');
     const [authStep, setAuthStep] = useState<'welcome' | 'phone' | 'whatsapp'>('welcome');
     const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+    const [welcomeSlide, setWelcomeSlide] = useState(0);
+    const [isWelcomeAutoPlayPaused, setIsWelcomeAutoPlayPaused] = useState(false);
+    const welcomeSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
     const [authSession, setAuthSession] = useState<WhatsAppLoginSession | null>(null);
     const pendingRegistrationNameRef = useRef<string | undefined>(undefined);
     const [isStarting, setIsStarting] = useState(false);
@@ -280,6 +286,31 @@ const PassengerLanding: React.FC = () => {
     const welcomeAttemptRef = useRef(false);
     const welcomeFallbackStartedRef = useRef(false);
     const welcomeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+
+    useEffect(() => {
+        if (isLoggedIn || authStep !== 'welcome' || isWelcomeAutoPlayPaused) return;
+        const timer = window.setInterval(() => {
+            setWelcomeSlide(current => current === 0 ? 1 : 0);
+        }, WELCOME_CAROUSEL_INTERVAL_MS);
+        return () => window.clearInterval(timer);
+    }, [authStep, isLoggedIn, isWelcomeAutoPlayPaused, welcomeSlide]);
+
+    const handleWelcomeSwipeStart = (event: React.TouchEvent<HTMLDivElement>) => {
+        const touch = event.touches[0];
+        if (touch) welcomeSwipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+    };
+
+    const handleWelcomeSwipeEnd = (event: React.TouchEvent<HTMLDivElement>) => {
+        const start = welcomeSwipeStartRef.current;
+        const touch = event.changedTouches[0];
+        welcomeSwipeStartRef.current = null;
+        if (!start || !touch) return;
+
+        const deltaX = touch.clientX - start.x;
+        const deltaY = touch.clientY - start.y;
+        if (Math.abs(deltaX) < 50 || Math.abs(deltaX) <= Math.abs(deltaY)) return;
+        setWelcomeSlide(current => current === 0 ? 1 : 0);
+    };
 
     const finishWelcomeGreeting = () => {
         welcomeAttemptRef.current = false;
@@ -606,7 +637,7 @@ const PassengerLanding: React.FC = () => {
                         </div>
                         <div className="flex-1">
                             <h2 className="text-2xl font-black text-slate-900 leading-tight">{t('לאן נוסעים?')}</h2>
-                            <p className="text-slate-800 text-base font-bold">{t('לחצו כאן להזמנת מונית')}</p>
+                            <p className="text-slate-800 text-base font-bold">{t('להזמנת נסיעה עכשיו')}</p>
                         </div>
                         <div className="w-10 h-10 bg-white/30 rounded-full flex items-center justify-center text-slate-900 group-hover:translate-x-[-5px] transition-transform">
                             <ChevronLeft size={24} strokeWidth={3} className={direction === 'ltr' ? 'rotate-180' : ''} />
@@ -682,6 +713,7 @@ const PassengerLanding: React.FC = () => {
                     onConfirm={handleLogout}
                     onCancel={() => setShowLogoutConfirm(false)}
                 />
+                <PassengerPublicFooter />
             </div>
         );
     }
@@ -692,7 +724,23 @@ const PassengerLanding: React.FC = () => {
 
             {authStep === 'welcome' && (
                 <main className="passenger-welcome-shell">
-                    <section className="passenger-welcome-hero">
+                    <div
+                        className="passenger-welcome-carousel"
+                        role="group"
+                        aria-label={t('מידע ושירות לנוסעים')}
+                        onTouchStart={handleWelcomeSwipeStart}
+                        onTouchEnd={handleWelcomeSwipeEnd}
+                        onTouchCancel={() => { welcomeSwipeStartRef.current = null; }}
+                    >
+                        <div
+                            className="passenger-welcome-track"
+                            style={{ transform: welcomeSlide === 0 ? 'translateX(0)' : 'translateX(-50%)' }}
+                        >
+                    <section
+                        className={`passenger-welcome-hero passenger-welcome-slide ${welcomeSlide === 0 ? 'is-active' : ''}`}
+                        aria-hidden={welcomeSlide !== 0}
+                        dir={direction}
+                    >
                         <div className="passenger-welcome-brand">
                             <div className="passenger-brand-mark" aria-hidden="true">
                                 <img src="/branding/taxipro-icon.svg" alt="" className="h-full w-full rounded-[inherit] object-cover" />
@@ -700,9 +748,22 @@ const PassengerLanding: React.FC = () => {
                             <span>TAXIPRO <span className="passenger-brand-separator">/</span> {t('נסיעה בראש שקט')}</span>
                         </div>
                         <div className="passenger-welcome-copy">
-                            <p className="passenger-kicker"><span></span> {translatedContent('home.hero.eyebrow', t('הדרך שלך מתחילה כאן'))}</p>
-                            <h1>{translatedContent('home.hero.title.first', t('מונית בדרך.'))}<br /><span>{translatedContent('home.hero.title.second', t('המחיר ברור.'))}</span></h1>
-                            <p className="passenger-welcome-description">{translatedContent('home.hero.description', t('מזינים איסוף ויעד, בודקים את פרטי הנסיעה וממשיכים להזמנה — בתהליך פשוט וברור.'))}</p>
+                            <p className="passenger-kicker"><span></span> {t('הדרך שלך מתחילה כאן')}</p>
+                            <h1>{t('TAXIPRO — תכנון והזמנת נסיעה')}</h1>
+                            <p className="passenger-welcome-tagline">{t('נסיעות חכמות, יחד ובקלות — בלי ניחושים על המחיר, בלי חוסר ודאות על הנהג.')}</p>
+                            <p className="passenger-welcome-description">{t('מזינים נקודת איסוף ויעד, בודקים את פרטי הנסיעה ואת האומדן למחיר, וממשיכים לשליחת בקשת הזמנה. האומדן והאפשרויות שיוצגו עשויים להשתנות בהתאם למסלול ולפרטי ההזמנה.')}</p>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setAuthMode('register');
+                                    setAuthStep('phone');
+                                    setError('');
+                                }}
+                                className="passenger-primary-button mt-5"
+                            >
+                                {t('להזמנת נסיעה עכשיו')}
+                                <ArrowLeft size={18} aria-hidden="true" />
+                            </button>
                             <audio
                                 ref={welcomeAudioRef}
                                 src="/audio/speech.mp3"
@@ -723,10 +784,11 @@ const PassengerLanding: React.FC = () => {
                             </button>
                             {welcomeSpeechError && <p className="passenger-welcome-speech-error" role="alert">{welcomeSpeechError}</p>}
                             <div className="passenger-benefit-list">
-                                <div><CircleDollarSign size={18} aria-hidden="true" /><span>{t('פרטי מחיר לפני שליחת ההזמנה')}</span></div>
+                                <div><CircleDollarSign size={18} aria-hidden="true" /><span>{t('אומדן מחיר לפני שליחת בקשת הנסיעה')}</span></div>
                                 <div><MapPin size={18} aria-hidden="true" /><span>{t('איסוף ויעד במקום אחד')}</span></div>
-                                <div><ShieldCheck size={18} aria-hidden="true" /><span>{t('מעקב ועדכונים על מצב הנסיעה')}</span></div>
+                                <div><ShieldCheck size={18} aria-hidden="true" /><span>{t('סטטוס ופרטי נהג כשהם זמינים')}</span></div>
                             </div>
+                            <p className="passenger-welcome-description">{t('המחיר המוצג הוא אומדן בלבד. התשלום מתבצע ישירות מול הנהג; האתר אינו גובה תשלום מהנוסע.')}</p>
                         </div>
                         <div className="passenger-route-visual" aria-hidden="true">
                             <div className="passenger-route-heading"><span>{t('המסלול שלך')}</span><span>01 — 02</span></div>
@@ -735,7 +797,11 @@ const PassengerLanding: React.FC = () => {
                             <div className="passenger-route-stop"><i className="passenger-route-dot passenger-route-dot-end"></i><div><small>{t('יעד')}</small><strong>{t('הדרך פתוחה')}</strong></div><Car size={18} /></div>
                         </div>
                     </section>
-
+                    <div
+                        className={`passenger-welcome-slide passenger-welcome-signup-slide ${welcomeSlide === 1 ? 'is-active' : ''}`}
+                        aria-hidden={welcomeSlide !== 1}
+                        dir={direction}
+                    >
                     <section className="passenger-auth-card">
                         <div className="passenger-auth-card-icon"><ArrowUpLeft size={22} aria-hidden="true" /></div>
                         <p className="passenger-auth-card-eyebrow">{t('מתחילים לנסוע')}</p>
@@ -757,8 +823,41 @@ const PassengerLanding: React.FC = () => {
                             <Link to={PASSENGER_ROUTES.about}>{t('אודות')}</Link>
                             <Link to={PASSENGER_ROUTES.services}>{t('שירותים')}</Link>
                             <Link to={PASSENGER_ROUTES.privacyPolicy}>{t('פרטיות')}</Link>
+                            <Link to={PASSENGER_ROUTES.termsOfUse}>{t('תקנון שימוש')}</Link>
                         </nav>
                     </section>
+                        </div>
+                        </div>
+                    </div>
+                    <div className="passenger-welcome-carousel-controls">
+                        <div className="passenger-welcome-slide-buttons" role="group" aria-label={t('בחירת כרטיס')}>
+                            <button
+                                type="button"
+                                onClick={() => setWelcomeSlide(0)}
+                                aria-pressed={welcomeSlide === 0}
+                                className={welcomeSlide === 0 ? 'is-active' : ''}
+                            >
+                                {t('מידע על השירות')}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setWelcomeSlide(1)}
+                                aria-pressed={welcomeSlide === 1}
+                                className={welcomeSlide === 1 ? 'is-active' : ''}
+                            >
+                                {t('יצירת חשבון חדש')}
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setIsWelcomeAutoPlayPaused(paused => !paused)}
+                            className="passenger-welcome-autoplay"
+                            aria-label={t(isWelcomeAutoPlayPaused ? 'המשך החלפה אוטומטית' : 'השהה החלפה אוטומטית')}
+                        >
+                            {isWelcomeAutoPlayPaused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+                            {t(isWelcomeAutoPlayPaused ? 'המשך החלפה אוטומטית' : 'השהה החלפה אוטומטית')}
+                        </button>
+                    </div>
                 </main>
             )}
 
@@ -836,6 +935,7 @@ const PassengerLanding: React.FC = () => {
                     </section>
                 </main>
             )}
+            <PassengerPublicFooter />
         </div>
     );
 };
@@ -862,6 +962,7 @@ const PassengerAppContent: React.FC = () => {
                                 <Route path={PASSENGER_ROUTES.rateRide} element={<RateRide />} />
                                 <Route path={PASSENGER_ROUTES.rideDetails} element={<ProtectedRoute><PassengerRideDetailsRedirect /></ProtectedRoute>} />
                                 <Route path={PASSENGER_ROUTES.privacyPolicy} element={<PrivacyPolicy />} />
+                                <Route path={PASSENGER_ROUTES.termsOfUse} element={<TermsOfUse />} />
                                 <Route path={PASSENGER_ROUTES.about} element={<Suspense fallback={<LoadingSpinner />}><About /></Suspense>} />
                                 <Route path={PASSENGER_ROUTES.services} element={<Suspense fallback={<LoadingSpinner />}><Services /></Suspense>} />
                                 <Route path={PASSENGER_ROUTES.smartPreview} element={import.meta.env.DEV ? <SmartUIPreview /> : <NotFound />} />

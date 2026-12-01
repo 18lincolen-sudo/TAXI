@@ -4129,10 +4129,92 @@ a {
   min-height: 100svh;
   margin-inline: auto;
   padding: clamp(20px, 4vw, 48px);
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.75fr);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+}
+
+.app-shell-passenger .passenger-welcome-carousel {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  direction: ltr;
+  touch-action: pan-y;
+}
+
+.app-shell-passenger .passenger-welcome-track {
+  display: flex;
   align-items: stretch;
-  gap: clamp(18px, 3vw, 32px);
+  width: 200%;
+  direction: ltr;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app-shell-passenger .passenger-welcome-slide {
+  box-sizing: border-box;
+  flex: 0 0 50%;
+  min-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 280ms ease, visibility 0s linear 280ms;
+}
+
+.app-shell-passenger .passenger-welcome-slide.is-active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+.app-shell-passenger .passenger-welcome-signup-slide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: clamp(0px, 5vw, 64px);
+}
+
+.app-shell-passenger .passenger-welcome-carousel-controls,
+.app-shell-passenger .passenger-welcome-slide-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-shell-passenger .passenger-welcome-carousel-controls {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.app-shell-passenger .passenger-welcome-slide-buttons button,
+.app-shell-passenger .passenger-welcome-autoplay {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--passenger-line);
+  border-radius: 12px;
+  padding: 8px 14px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.app-shell-passenger .passenger-welcome-slide-buttons button:hover,
+.app-shell-passenger .passenger-welcome-autoplay:hover {
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+
+.app-shell-passenger .passenger-welcome-slide-buttons button.is-active {
+  border-color: #111827;
+  background: #111827;
+  color: #fff;
 }
 
 .app-shell-passenger .passenger-welcome-hero {
@@ -4221,7 +4303,7 @@ a {
 .app-shell-passenger .passenger-welcome-copy h1 {
   margin: 0;
   color: #fff;
-  font-size: clamp(2.6rem, 6vw, 5rem);
+  font-size: clamp(2rem, 5vw, 4rem);
   line-height: 1.06;
   font-weight: 900;
   letter-spacing: -0.045em;
@@ -4231,9 +4313,17 @@ a {
   color: #f7c447;
 }
 
+.app-shell-passenger .passenger-welcome-tagline {
+  margin-top: 14px;
+  color: #fcd878;
+  font-size: clamp(16px, 1.8vw, 20px);
+  font-weight: 800;
+  line-height: 1.5;
+}
+
 .app-shell-passenger .passenger-welcome-description {
   max-width: 500px;
-  margin-top: 20px;
+  margin-top: 10px;
   color: #d1d5db;
   font-size: clamp(15px, 1.6vw, 18px);
   line-height: 1.75;
@@ -4355,6 +4445,7 @@ a {
 .app-shell-passenger .passenger-auth-card {
   align-self: center;
   width: 100%;
+  max-width: 540px;
   padding: clamp(25px, 3.2vw, 42px);
   border: 1px solid var(--passenger-line);
   border-radius: 28px;
@@ -4586,6 +4677,33 @@ a {
   font-family: "Heebo", sans-serif;
 }
 
+.app-shell-passenger[dir="rtl"] .passenger-language-switcher {
+  position: absolute;
+  left: max(0.75rem, env(safe-area-inset-left));
+  right: auto;
+}
+
+.app-shell-passenger[dir="ltr"] .passenger-language-switcher {
+  position: absolute;
+  left: auto;
+  right: max(0.75rem, env(safe-area-inset-right));
+}
+
+@media (max-width: 639px) {
+  .app-shell-passenger .passenger-language-switcher {
+    gap: 0.375rem;
+    padding-inline: 0.5rem;
+  }
+}
+
+.app-shell-passenger .passenger-smart-preview {
+  padding-top: 9rem;
+}
+
+.app-shell-passenger .passenger-smart-preview > .fixed {
+  top: 4.5rem;
+}
+
 .app-shell-passenger .passenger-map-fallback {
   background:
     radial-gradient(ellipse at 50% 40%, rgba(245, 184, 46, 0.18), transparent 24rem),
@@ -4610,10 +4728,12 @@ a {
 @media (max-width: 760px) {
   .app-shell-passenger .passenger-welcome-shell {
     min-height: 100svh;
-    padding: 14px;
-    grid-template-columns: 1fr;
+    padding: 64px 14px 14px;
     gap: 12px;
-    align-content: center;
+  }
+
+  .app-shell-passenger .passenger-welcome-carousel-controls {
+    justify-content: center;
   }
 
   .app-shell-passenger .passenger-welcome-hero {
@@ -4940,6 +5060,10 @@ a {
 }
 
 @media (max-width: 640px) {
+  .app-shell-passenger .passenger-profile > .sticky > div {
+    padding-top: 3.5rem;
+  }
+
   .app-shell-passenger .passenger-home-order-cta {
     min-height: 124px;
     gap: 14px;
@@ -5001,7 +5125,58 @@ a {
   }
 
   .app-shell-passenger .passenger-profile-tabs {
-    top: 64px;
+    top: 7.25rem;
+  }
+
+  .app-shell-passenger .passenger-tracking-map > a[href="/"] {
+    top: 4rem;
+    left: 0.75rem;
+  }
+}
+
+@media (min-width: 641px) {
+  .app-shell-passenger[dir="rtl"] .passenger-profile > .sticky > div {
+    padding-left: 9rem;
+  }
+
+  .app-shell-passenger[dir="ltr"] .passenger-profile > .sticky > div {
+    padding-right: 9rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .app-shell-passenger .passenger-rating-page {
+    padding: 0.75rem;
+  }
+
+  .app-shell-passenger .passenger-rating-card {
+    padding: 1rem;
+  }
+
+  .app-shell-passenger .passenger-rating-stars {
+    gap: 0.125rem;
+  }
+
+  .app-shell-passenger .passenger-rating-star {
+    flex: 0 0 40px;
+    width: 40px;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  .app-shell-passenger .passenger-rating-star-icon {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-shell-passenger .passenger-smart-preview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-shell-passenger .passenger-smart-preview-grid > * {
+    min-width: 0;
   }
 }
 

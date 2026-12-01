@@ -32,7 +32,7 @@ export const BiddingSlider: React.FC<BiddingSliderProps> = ({
       <div className="flex justify-between items-end mb-5" dir={direction}>
         <div>
           <h3 className="font-semibold text-slate-800 tracking-wide text-base">{t('תמריץ עידוד מיוחד')}</h3>
-          <p className="text-xs text-slate-500 font-medium">{t('הקפיצו את הנסיעה לראש התור')}</p>
+          <p className="text-xs text-slate-500 font-medium">{t('אפשר לבחור תמריץ של 0, 5, 10 או 20 ש״ח לבקשה')}</p>
         </div>
         {showTotal && (
           <div className="text-left" dir="ltr">

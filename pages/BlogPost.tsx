@@ -2,8 +2,10 @@ import React, { useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { SeoMeta } from '../components/SeoMeta';
 import { blogArticles } from '../data/blogArticles';
-import { ArrowLeft, ArrowRight, User, Calendar, Clock, Share2, CornerUpRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, User, Calendar, Clock, Share2, CornerUpRight, CarFront } from 'lucide-react';
 import { usePassengerI18n } from '../config/passengerI18n';
+import { PASSENGER_ROUTES } from '../config/routes';
+import { PassengerPublicFooter } from '../components/PassengerPublicFooter';
 
 const PASSENGER_SITE_URL = 'https://taxi-pro-il.netlify.app';
 
@@ -74,7 +76,7 @@ export const BlogPost: React.FC = () => {
           <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/80 to-transparent"></div>
         </div>
         
-        <div className="relative z-10 max-w-4xl mx-auto px-4 pt-10 pb-16">
+        <div className="relative z-10 max-w-4xl mx-auto px-4 pt-20 sm:pt-10 pb-16">
           <Link 
             to="/blog"
             className="inline-flex items-center gap-2 text-slate-300 hover:text-white bg-slate-800/50 px-4 py-2 rounded-full backdrop-blur-md transition-all mb-8 border border-slate-700/50"
@@ -124,7 +126,7 @@ export const BlogPost: React.FC = () => {
           <div className="mt-16 pt-8 border-t border-slate-100 flex flex-col md:flex-row items-center justify-between gap-6">
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center border border-slate-200">
-                <span className="text-xl">🚕</span>
+                <CarFront className="text-slate-500" size={22} aria-hidden="true" />
               </div>
               <div>
                 <p className="text-sm text-slate-500 font-medium">{t('נכתב על ידי')}</p>
@@ -153,18 +155,19 @@ export const BlogPost: React.FC = () => {
         <div className="mt-8 bg-yellow-400 rounded-[2rem] p-8 flex flex-col md:flex-row items-center justify-between text-slate-900 pb-10 shadow-lg relative overflow-hidden">
           <div className="relative z-10 mb-6 md:mb-0">
             <h3 className="text-2xl font-black mb-2">{t('צריכים נסיעה? אל תתבססו על שמועות.')}</h3>
-            <p className="font-medium opacity-90">{t('האפליקציה תמצא עבורכם נהג קרוב ותציג מחיר שקוף לפני.')}</p>
+            <p className="font-medium opacity-90">{t('באתר אפשר לבדוק את פרטי הנסיעה ואת אומדן המחיר לפני שליחת בקשה.')}</p>
           </div>
           <button 
-            onClick={() => navigate('/')}
+            onClick={() => navigate(PASSENGER_ROUTES.order)}
             className="w-full md:w-auto relative z-10 flex items-center justify-center gap-2 bg-slate-900 text-white px-8 py-4 rounded-xl font-bold shadow-xl hover:bg-black transition-colors"
           >
-            <span>{t('הזמן עכשיו')}</span>
+            <span>{t('להזמנת נסיעה עכשיו')}</span>
             <CornerUpRight className="w-5 h-5" />
           </button>
         </div>
         
       </div>
+      <PassengerPublicFooter />
     </div>
   );
 };

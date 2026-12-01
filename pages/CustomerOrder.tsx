@@ -472,7 +472,7 @@ export const CustomerOrder: React.FC = () => {
             <div className={`passenger-order-card mx-auto bg-white border border-slate-200 shadow-xl rounded-xl overflow-hidden transition-[max-width] duration-200 ${step === 3 ? 'max-w-5xl' : 'max-w-xl'}`}>
                 {/* Header & Progress Bar */}
                 <div className="pt-7 pb-8 px-5 sm:pt-8 sm:pb-8 sm:px-8 text-slate-900 relative">
-                    <Link to="/" className="absolute right-5 top-5 sm:right-6 sm:top-6 text-slate-600 hover:text-slate-900 transition bg-slate-50 p-2.5 rounded-full">
+                    <Link to="/" className="absolute start-5 top-5 sm:start-6 sm:top-6 text-slate-600 hover:text-slate-900 transition bg-slate-50 p-2.5 rounded-full">
                         <ArrowRight size={22} />
                     </Link>
                     <div className="text-center mt-4 mb-7">

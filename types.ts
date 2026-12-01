@@ -109,7 +109,11 @@ export interface Rating {
 }
 
 export interface DriverPortalData {
-  driver: Driver;
+  driver: Pick<
+    Driver,
+    'driverId' | 'driverName' | 'phone' | 'status' | 'serviceArea' |
+    'licenseNumber' | 'taxiPlateNumber' | 'averageRating'
+  >;
   stats: {
     totalRides: number;
     totalEarnings: number;

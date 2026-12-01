@@ -4,29 +4,30 @@ import { SeoMeta } from '../components/SeoMeta';
 import { ArrowLeft, CalendarClock, CircleDollarSign, History, MapPinned } from 'lucide-react';
 import { PASSENGER_ROUTES } from '../config/routes';
 import { usePassengerI18n } from '../config/passengerI18n';
+import { PassengerPublicFooter } from '../components/PassengerPublicFooter';
 
 const services = [
     {
         title: 'הזמנת נסיעה',
-        description: 'מזינים את כתובת האיסוף והיעד, מוסיפים פרטים רלוונטיים וממשיכים בתהליך ההזמנה.',
+        description: 'מזינים כתובות איסוף ויעד, מוסיפים הערות שימושיות לנהג ושולחים בקשת נסיעה דרך האתר.',
         icon: MapPinned,
         label: '01'
     },
     {
         title: 'תכנון מועד',
-        description: 'בוחרים תאריך ושעה לנסיעה ומעדכנים את פרטי הנוסעים והמטען.',
+        description: 'אפשר לציין מועד רצוי, מספר נוסעים וכמות מזוודות כדי לרכז את פרטי הנסיעה בבקשה.',
         icon: CalendarClock,
         label: '02'
     },
     {
         title: 'בדיקת פרטי המחיר',
-        description: 'צופים בפרטי המחיר שמחושבים למסלול לפני שליחת בקשת הנסיעה.',
+        description: 'בודקים אומדן מחיר שחושב לפי פרטי המסלול לפני שליחת הבקשה. האומדן אינו מחיר סופי מובטח.',
         icon: CircleDollarSign,
         label: '03'
     },
     {
         title: 'מעקב והיסטוריה',
-        description: 'עוקבים אחר סטטוס הזמנה פעילה ובודקים את היסטוריית הנסיעות בחשבון.',
+        description: 'במסך המעקב מוצגים הסטטוס ופרטי הנהג כשהם זמינים; בפרופיל אפשר לעיין בהיסטוריית הנסיעות.',
         icon: History,
         label: '04'
     }
@@ -42,15 +43,15 @@ export const Services: React.FC = () => {
             canonicalUrl="https://taxi-pro-il.netlify.app/services"
         />
         <header className="bg-white border-b border-slate-200">
-            <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8 sm:py-12">
+            <div className="max-w-6xl mx-auto px-5 pt-20 pb-8 sm:px-8 sm:py-12">
                 <Link to={PASSENGER_ROUTES.home} className="inline-flex min-h-11 items-center gap-2 text-slate-700 hover:text-slate-950 font-bold text-sm mb-10">
                     <ArrowLeft size={17} aria-hidden="true" />
                     {t('חזרה לעמוד הראשי')}
                 </Link>
                 <p className="text-amber-800 text-sm font-black tracking-widest mb-3">{t('שירותי נוסעים · TAXIPRO')}</p>
-                <h1 className="text-4xl sm:text-5xl font-black text-slate-950 mb-4">{t('הדרך שלך, צעד אחר צעד.')}</h1>
+                <h1 className="text-4xl sm:text-5xl font-black text-slate-950 mb-4">{t('כלי נסיעה, בלי סימני שאלה מיותרים.')}</h1>
                 <p className="text-slate-700 max-w-2xl text-base sm:text-lg leading-relaxed">
-                    {t('כל מה שצריך כדי לתכנן נסיעה, לשלוח הזמנה ולעקוב אחר הפרטים — בממשק אחד.')}
+                    {t('מהזנת המסלול ועד בדיקת עדכוני ההזמנה: אלה הכלים הזמינים לנוסעי TAXIPRO באתר.')}
                 </p>
             </div>
         </header>
@@ -77,10 +78,11 @@ export const Services: React.FC = () => {
                     <p className="text-slate-200">{t('הזינו את פרטי המסלול כדי לראות את השלבים הבאים.')}</p>
                 </div>
                 <Link to={PASSENGER_ROUTES.order} className="inline-flex min-h-12 items-center justify-center gap-2 bg-amber-400 hover:bg-amber-300 text-slate-950 px-6 rounded-xl font-black transition-colors shrink-0">
-                    {t('להזמנת נסיעה')} <ArrowLeft size={17} aria-hidden="true" />
+                    {t('להזמנת נסיעה עכשיו')} <ArrowLeft size={17} aria-hidden="true" />
                 </Link>
             </section>
         </main>
+        <PassengerPublicFooter />
     </div>
     );
 };

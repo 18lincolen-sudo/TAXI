@@ -1,6 +1,6 @@
 # מפרט האלגוריתם של אתר הנוסע
 
-מסמך זה מתאר את אתר הנוסע בלבד: ממשק המשתמש, זרימות העבודה, הנתונים, פעולות השרת, ושילובי התשתית הדרושים כדי לבנות אותו מחדש.
+מסמך זה מתאר את אתר הנוסע מבחינה תכנותית: זרימות, נתיבים, נתונים, פעולות שרת ושילובי תשתית. הוא אינו מפרט עיצוב חזותי.
 
 ## 1. תחום והנחות
 
@@ -35,7 +35,7 @@
 | `/profile` | נדרש session נוסע תקף | פרופיל, היסטוריה, סטטיסטיקה והגדרות. |
 | `/ride/:orderId` | נדרש session, redirect | מפנה ל־`/track-order?orderId=...`. |
 | `/rate-ride` | ציבורי | דירוג נסיעה לפי `orderId` ו־`ratingToken`. |
-| `/privacy-policy`, `/about`, `/services`, `/compare`, `/faq` | ציבורי | דפי מידע ותוכן. |
+| `/privacy-policy`, `/terms-of-use`, `/about`, `/services`, `/compare`, `/faq` | ציבורי | דפי מידע ותוכן. דפי המדיניות והתקנון סטטיים ואינם קוראים ל־backend. |
 | `/blog`, `/blog/:slug` | ציבורי | מגזין ומאמרים מתוך `data/blogArticles.ts`; אין צורך ב־API של תוכן כדי להציגם. |
 | `/smart-preview` | DEV בלבד | תצוגת preview; בסביבת production מוצג Not Found. |
 | כל נתיב אחר | ציבורי | Not Found. |
@@ -102,8 +102,8 @@
 - סדר מציאת כתובת GAS: cache בזיכרון, `localStorage` בשם `taxi_app_script_url`, מפתח legacy `taxi_app_script_url_v3` (שנודד למפתח החדש), ואז כתובת build-time מ־`VITE_WEBAPP_URL` או ברירת המחדל המוגדרת בקוד.
 - אין לכלול במסמך או לשחזור ערך URL. יש להגדיר endpoint תקף דרך סביבת הפריסה.
 - ה־payload מומר ל־snake_case לפני שליחה; תשובת GAS מנורמלת בחזרה ל־camelCase, אלא אם ביקשו במפורש תשובה raw.
-- ברירת המחדל ל־timeout היא 45 שניות. `sendToBackend` מחזיר אובייקט `{ ok, data?, error?, error_code? }`; כשל רשת, timeout, HTTP או JSON לא תקין מומר לתשובת כשל.
-- פעולות idempotent כוללות `createOrder` ו־`cancelOrder`. אם לא סופק מזהה, נוצרת בקשה עם `idempotencyKey`.
+- ברירת המחדל ל־timeout היא 45 שניות. `sendToBackend` מחזיר אובייקט `{ ok, data?, error?, errorCode? }`; בתקלות תקשורת שמיוצרות בצד הלקוח עשוי להופיע `error_code`. מפתחות תשובה מ־GAS מנורמלים ל־camelCase.
+- שכבת ה־API יוצרת `idempotencyKey` לפעולות הכתיבה המוגדרות בה: `createOrder`, `updateOrder`, `acceptRideByPhone`, `acceptByTelegramWebApp`, `completeOrder`, `markPayment`, `markPaymentCompleted`, `cancelOrder`, `registerDriverAndAssignOrder`, `registerDriverSelf` ו־`updateDriverProfile`. עבור הנוסע הפעולות הרלוונטיות ברשימה הן `createOrder` ו־`cancelOrder`.
 - רענון אוטומטי של token ב־`sendToBackend` מיועד ל־admin; אין להסתמך עליו עבור session נוסע.
 
 ### 5.2 פעולות API של נוסע
@@ -113,17 +113,20 @@
 | `verifyPassengerToken` | phone + token נוסע | `{ phone, token }` | בדיקת תוקף session לפני הצגת נתיב מוגן. |
 | `completeWhatsAppLogin` | session WhatsApp שניתן לתביעה | `{ sessionId, role: "passenger", name? }` | GAS תובע את האימות מה־Bridge ומחזיר `phone`, `token`; שם נשלח רק בהרשמה. |
 | `getSystemSettings` | ציבורי | ללא שדות | החזרת הגדרות ציבוריות/allowlisted עבור ממשק הנוסע. אין להעביר סודות או להניח שכל הגדרת admin מוחזרת. |
-| `searchAddress` | ציבורי | `{ q, lat?, lon? }` | חיפוש כתובת; `q` קצר משני תווים מחזיר מערך ריק ללא קואורדינטות, ובקואורדינטות מתבצע reverse geocoding. חיפוש טקסט משתמש ב־GraphHopper, Google Places ואז geocoder מובנה. |
-| `calculatePrice` | ציבורי | כתובת/עיר/קואורדינטות/מועד איסוף | חישוב מרחק, משך, מחיר ואזהרת fallback. |
+| `searchAddress` | ציבורי | `{ q, lat?, lon? }` | חיפוש כתובת; `q` קצר משני תווים מחזיר מערך ריק ללא קואורדינטות, ובקואורדינטות מתבצע reverse geocoding. חיפוש טקסט משתמש ב־GraphHopper, Google Places ואז geocoder מובנה. התשובה היא `{ data: [...], provider? }`; בהתאם לספק, איבר עשוי לכלול `displayName`, `name`, `fullAddress`, קואורדינטות או `placeId`. |
+| `calculatePrice` | ציבורי | `{ pickupAddress, pickupExactAddress?, destinationAddress, destinationExactAddress?, pickupLat?, pickupLng?, destLat?, destLng?, pickupDate?, pickupTime? }` | `data` כולל `price`, `distanceKm`, `duration`, `multiplier`, `pricingSource`, `fallbackWarning`. |
 | `createOrder` | token נוסע; טלפון payload חייב להתאים לטלפון ה־token | פרטי נוסע, מסלול, זמן, מחיר, תשלום וכו׳ | יצירת הזמנה והחזרת `orderId` ו־`notificationState`. |
-| `getOrderStatus` | token נוסע | `{ orderId, phone }` | החזרת סטטוס ונתוני מעקב מצומצמים. פרטי נהג/טלפון נחשפים לפי בעלות ההזמנה. |
-| `cancelOrder` | token נוסע השייך להזמנה | `{ orderId }` | GAS מאפשר לנוסע לעדכן רק סטטוס ביטול להזמנה שלו; מעבר הסטטוס נבדק ב־state machine. |
-| `getPassengerHistory` | token נוסע וטלפון | `{ phone, page, limit }` | היסטוריה, פריטי נסיעה וסטטיסטיקה. הבית מבקש עד 20 פריטים; הפרופיל מבקש עד 50. |
-| `getPassengerProfile` | token נוסע | `{ phone }` | טעינת שם, טלפון, דוא״ל, מספר נסיעות ותאריך הצטרפות. |
-| `updatePassengerProfile` | token נוסע | `{ phone, name, email }` | עדכון פרטי פרופיל. |
-| `loginWithGoogle` | חשבון טלפון שכבר אומת | `{ type: "passenger", idToken, phone }` | קישור/התחברות לחשבון Google מתוך הפרופיל; אינו תחליף לאימות טלפון. |
-| `submitRating` | ללא session נוסע; נדרש `ratingToken` תקף | `{ orderId, ratingToken, rating, comment? }` | דירוג נסיעה. ה־backend מגביל לנסיעה שהושלמה, token חד־פעמי והערה באורך מוגבל. |
-| `getTaxiNews` | ציבורי | ללא שדות | wrapper קיים, אך דפי `/blog` הפעילים משתמשים במאמרים מקומיים ולא תלויים בפעולה זו. |
+| `getOrderStatus` | token נוסע | `{ orderId, phone }` | `data` מצומצם: מזהה, סטטוס, זמנים, כתובות כלליות וקואורדינטות, מיקום נהג אם קיים, מחיר, אמצעי תשלום, מצב תשלום ופרטי נהג מורשים. נתוני קשר ישירים מוגבלים לבעל ההזמנה. |
+| `getOrder` | token נוסע לפי handler | `{ orderId, phone }` | handler הוא alias ל־`getOrderStatus`, אך חסר ב־`publicActions` של `doPost`; לקוח נוסע רגיל משתמש ב־`getOrderStatus`. |
+| `cancelOrder` | token נוסע השייך להזמנה | `{ orderId }` | GAS מאפשר לנוסע לעדכן רק סטטוס ביטול להזמנה שלו; מעבר הסטטוס נבדק ב־state machine. הצלחה מחזירה `{ ok: true }`. |
+| `getPassengerHistory` (`getCustomerOrders` הוא alias) | token נוסע וטלפון תואם | `{ phone, page, limit }` | `{ items, total, completedRides, totalSpent, page, limit, hasMore }`; ברירת מחדל 10 פריטים, תקרה 50. הבית מבקש 20 והפרופיל עד 50. |
+| `getPassengerProfile` | token נוסע וטלפון תואם | `{ phone }` | `{ phone, name, email, totalRides, memberSince }`; אם אין עדיין רשומת לקוח מוחזר פרופיל ריק באותו מבנה. |
+| `updatePassengerProfile` | token נוסע וטלפון תואם | `{ phone, name, email }` | שומר שם ודוא״ל ומחזיר את מבנה הפרופיל המעודכן. |
+| `loginWithGoogle` | token נוסע וטלפון שכבר אומת | `{ type: "passenger", idToken, phone }` | GAS מאמת מול Google, מקשר לפי חשבון/דוא״ל/טלפון, ומחזיר `phone`, `googleId`, `token`, `name`, `email`, `totalRides`, `memberSince`; אינו תחליף לאימות טלפון. |
+| `submitRating` | ללא session נוסע; נדרש `ratingToken` תקף | `{ orderId, ratingToken, rating, comment? }` | דירוג נסיעה. ה־backend מחזיר `{ ok: true }`, ומגביל לנסיעה שהושלמה, token חד־פעמי והערה עד 1000 תווים. |
+| `getTaxiNews` | ללא session רק ב־GET; ה־POST אינו ב־allowlist הציבורי | ללא שדות | `LandingPage.tsx` ו־`BlogPage.tsx` הישנים קוראים ל־wrapper ב־POST, אך אינם מחוברים ל־router הפעיל. `/blog` ו־`/blog/:slug` הפעילים משתמשים במאמרים מקומיים. |
+
+`createOrder` מחזיר `data: { orderId, price, notificationState }`, כאשר מצב ההודעה יכול להיות `sent`, `queued`, `queued_fallback`, `retry_pending` או `queue_failed`. בשידור חוזר עם אותו מפתח עשויים להתווסף `idempotentReplay: true` ו־`notificationState: "already_exists"`. הזמנה שנשמרה אינה מתבטלת עקב כשל בשליחת הודעות.
 
 ה־Bridge הוא API נפרד מ־GAS. פעולות הלקוח הרלוונטיות לכניסה הן:
 
@@ -166,7 +169,7 @@
 
 ### 6.4 שליחת הזמנה ו־backend
 
-ה־UI בונה payload הכולל את פרטי הלקוח, כתובות/הערות, מועד, קואורדינטות, נוסעים, מטען, טיסה, אמצעי תשלום, הצעת המחיר הנוכחית, `tipAmount` ו־`idempotencyKey`. מספר הטלפון מנורמל ונשמר כ־`taxi_passenger_phone`.
+ה־UI בונה payload הכולל `customerName`, `customerPhone`, כתובות/הערות איסוף ויעד, `pickupDate`, `pickupTime`, קואורדינטות, `passengers`, `luggage`, `flightNumber`, `paymentMethod`, `price`, `tipAmount` ו־`idempotencyKey`. `sendToBackend` ממיר את המפתחות ל־snake_case. מספר הטלפון מנורמל ונשמר כ־`taxi_passenger_phone`.
 
 ב־GAS:
 
@@ -192,7 +195,7 @@
 - טעינת פרופיל והיסטוריה מתבצעת מול GAS עם `taxi_passenger_token`.
 - היסטוריה: בקשה ראשונה עד 50 הזמנות, יחד עם `completedRides` ו־`totalSpent`. הבית מבקש 20 פריטים כדי להציג הזמנה פעילה ולחלץ מסלולים אחרונים.
 - פרופיל: `getPassengerProfile` מחזיר שם, טלפון, דוא״ל, סך נסיעות ותאריך הצטרפות. `updatePassengerProfile` שומר שם ודוא״ל.
-- תגיות סטטוס בפרופיל משתמשות במיפוי המשותף `getStatusConfig`, כדי לשמור על תוויות וצבעים אחידים.
+- תוויות סטטוס בפרופיל משתמשות במיפוי המשותף `getStatusConfig` כדי לנרמל סטטוסים לתוויות.
 - Google Identity מוצג כשהפרופיל המקומי אינו קיים. הלקוח שולח credential (`idToken`) יחד עם טלפון מאומת ל־`loginWithGoogle`; GAS מאמת ומחזיר פרופיל/session.
 - כרטיסי נסיעה מפנים דרך `/ride/:orderId`, שמנותב למסך המעקב.
 - לשונית ההתראות קוראת את `taxi_passenger_notifications` מ־localStorage. היא אינה מחוברת כרגע ל־API של פיד התראות.
@@ -204,7 +207,7 @@
 
 ## 10. תוכן ציבורי, SEO ומידע
 
-- דפי אודות, שירותים, השוואה, FAQ ומדיניות פרטיות הם דפי תוכן ציבוריים. יש לשמר קישורים להזמנה ולדפי המידע, וכן את התאמת השפה/כיוון.
+- דפי אודות, שירותים, השוואה, FAQ, `/privacy-policy` ו־`/terms-of-use` הם דפי תוכן ציבוריים. דפי המדיניות והתקנון מוגשים מקומית ואינם קוראים ל־API. יש לשמר קישורים להזמנה ולדפי המידע.
 - `/blog` ו־`/blog/:slug` קוראים את `data/blogArticles.ts` מקומית, מציגים מאמרים/תוכן HTML, ומגדירים metadata ו־schema.org. אין צורך ב־`getTaxiNews` להצגת דפים אלה.
 - `SeoMeta`/Helmet מעדכנים title, description, תמונה ו־schema לפי המסך/המאמר.
 - MASTER מופעל רק לפי `VITE_MASTER_CONTENT_ENABLED=true`; כשהוא כבוי, נכשל או לא מספק מפתח מסוים, מוצג הטקסט המקומי. תוכן MASTER יכול להחליף טקסטים בדף הבית בלבד.
@@ -246,7 +249,8 @@
 1. **MASTER בדף הבית:** השילוב אופציונלי ומוגבל לתוכן תצוגה; דף הבית משתמש בטקסט מקומי כשהשילוב כבוי או כשהבקשה נכשלת.
 2. **OTP:** פונקציות עטיפה קיימות, אך GAS מחזיר `410` עבור OTP של נוסע. אין לבנות סביבן את זרימת הכניסה.
 3. **התראות בפרופיל:** התראות נקראות מ־localStorage בלבד; אין להתייחס אליהן כסנכרון שרת.
-4. **תוכן בלוג:** `getTaxiNews` קיים כ־wrapper אך אינו מקור המאמרים של הנתיבים הפעילים `/blog` ו־`/blog/:slug`.
+4. **תוכן בלוג:** `getTaxiNews` קיים כ־wrapper; שתי קומפוננטות legacy משתמשות בו, אך הן אינן מחוברות ל־router הפעיל. הנתיבים הפעילים `/blog` ו־`/blog/:slug` משתמשים במאמרים מקומיים.
+5. **מפתח הזמנה:** `CustomerOrder` יוצר `idempotencyKey` חדש בכל שליחה. GAS מגן מפני replay של אותו מפתח, אך ניסיון ידני חדש לאחר timeout עלול לשאת מפתח חדש; אין להניח שכל ניסיון חוזר מזוהה כאותה בקשה.
 
 ## 14. מבנה פיתוח ובנייה
 
@@ -268,6 +272,7 @@
 - `pages/OrderStatus.tsx` — חיפוש/מעקב, polling, מפה וביטול.
 - `pages/PassengerProfile.tsx` — פרופיל, היסטוריה, Google ועדכון פרטים.
 - `pages/RateRide.tsx` — דירוג ציבורי.
+- `pages/PrivacyPolicy.tsx`, `pages/TermsOfUse.tsx` — תוכן מדיניות ותנאים ללא חיבור backend.
 - `components/GooglePlacesAutocomplete.tsx`, `components/CityAutocomplete.tsx`, `components/PassengerVoiceButton.tsx`, `components/LiveMap.tsx` — רכיבי כתובות, קול ומפה.
 - `utils/address.ts` — צירוף/בדיקת מספר בניין.
 - GAS: `GS/entrypoints/HttpEntrypoints.gs`, `GS/api/ActionHandlers.*.gs`, `GS/security/AuthWhatsAppLogin.gs`, `GS/domain/orders/OrderCreation.gs`, `GS/domain/orders/OrderUpdates.gs`, `GS/domain/pricing/Pricing.gs`, שירותי לקוח ודירוג.

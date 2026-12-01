@@ -4,6 +4,7 @@ import { blogArticles } from '../data/blogArticles';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Clock, Calendar, User, ChevronLeft, CarFront } from 'lucide-react';
 import { usePassengerI18n } from '../config/passengerI18n';
+import { PassengerPublicFooter } from '../components/PassengerPublicFooter';
 
 const PASSENGER_SITE_URL = 'https://taxi-pro-il.netlify.app';
 
@@ -34,7 +35,7 @@ export const Blog: React.FC = () => {
       />
 
       {/* Hero Section */}
-      <div className="bg-slate-900 text-white pt-10 pb-20 px-4 relative overflow-hidden">
+      <div className="bg-slate-900 text-white pt-20 sm:pt-10 pb-20 px-4 relative overflow-hidden">
         <div className="absolute inset-0 bg-yellow-500/10 blur-3xl opacity-30 rounded-full w-full h-full mix-blend-screen scale-150 transform -translate-y-1/2"></div>
         <div className="max-w-5xl mx-auto relative z-10">
           <button 
@@ -45,11 +46,12 @@ export const Blog: React.FC = () => {
             <span>{t('חזרה לעמוד הראשי')}</span>
           </button>
           
-          <h1 className="text-4xl md:text-5xl font-black mb-6">{t('מגזין המוניות של ישראל 🚕')}</h1>
+          <h1 className="text-4xl md:text-5xl font-black mb-6">{t('מגזין מוניות ישראלי')}</h1>
           <p className="text-slate-300 text-lg md:text-xl max-w-2xl font-light leading-relaxed">
             {t('מאמרים עמוקים, צרכנות, סקירות טכנולוגיות על התוספות, היתרונות והמחסומים בדרך ליצירת התניידות עירונית חלקה (Mobility).')}
           </p>
         </div>
+        <PassengerPublicFooter />
       </div>
 
       {/* Grid of Articles */}

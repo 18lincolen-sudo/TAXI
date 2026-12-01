@@ -4,6 +4,8 @@ import { faqData } from '../data/faqData';
 import { ChevronDown, MessageSquare } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { usePassengerI18n } from '../config/passengerI18n';
+import { PASSENGER_ROUTES } from '../config/routes';
+import { PassengerPublicFooter } from '../components/PassengerPublicFooter';
 
 export const FAQ: React.FC = () => {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
@@ -44,7 +46,7 @@ export const FAQ: React.FC = () => {
           <div className="w-16 h-16 bg-slate-800/80 rounded-2xl flex items-center justify-center mx-auto mb-6 backdrop-blur-sm border border-slate-700">
             <MessageSquare className="w-8 h-8 text-yellow-400" />
           </div>
-          <h1 className="text-4xl md:text-5xl font-black mb-6">{t('איך נוכל לעזור? 🤔')}</h1>
+          <h1 className="text-4xl md:text-5xl font-black mb-6">{t('איך נוכל לעזור?')}</h1>
           <p className="text-slate-300 text-lg md:text-xl font-light">
             {t('תשובות קצרות לשאלות על הזמנה, תשלום, מעקב ופרטי החשבון.')}
           </p>
@@ -97,13 +99,14 @@ export const FAQ: React.FC = () => {
             {t('אפשר לחזור לעמוד הראשי ולהמשיך להזמנה או להתחבר לחשבון הנוסע.')}
           </p>
           <button 
-            onClick={() => navigate('/')}
+            onClick={() => navigate(PASSENGER_ROUTES.order)}
             className="bg-yellow-500 hover:bg-yellow-400 text-slate-900 px-8 py-4 rounded-xl font-bold transition-all hover:scale-105 active:scale-95 shadow-lg shadow-yellow-500/30"
           >
-            {t('פתיחת האפליקציה')}
+            {t('להזמנת נסיעה עכשיו')}
           </button>
         </div>
       </div>
+      <PassengerPublicFooter />
     </div>
   );
 };

@@ -22,7 +22,7 @@ export const SmartUIPreview: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-8 font-sans pb-24" dir="rtl">
+    <div className="passenger-smart-preview min-h-screen bg-slate-950 text-slate-100 p-4 md:p-8 font-sans pb-24" dir="rtl">
       <DynamicIslandAlert alerts={alerts} onDismiss={removeAlert} />
 
       <div className="max-w-4xl mx-auto space-y-12">
@@ -44,7 +44,7 @@ export const SmartUIPreview: React.FC = () => {
           </div>
         </section>
 
-        <div className="grid md:grid-cols-2 gap-8">
+        <div className="passenger-smart-preview-grid grid md:grid-cols-2 gap-8">
           {/* 2. Radar Scanner */}
           <section className="bg-slate-900 rounded-3xl p-6 border border-slate-800 shadow-xl flex flex-col items-center justify-center">
             <h2 className="text-xl font-bold mb-6 text-white w-full text-right">2. רדאר חיפוש נוסע</h2>

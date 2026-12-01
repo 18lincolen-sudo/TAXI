@@ -190,6 +190,19 @@ const IDEMPOTENT_ACTIONS = new Set([
   'updateDriverProfile'
 ]);
 
+const PASSENGER_SESSION_ACTIONS = new Set([
+  'verifyPassengerToken',
+  'createOrder',
+  'getPassengerHistory',
+  'getCustomerOrders',
+  'getPassengerProfile',
+  'updatePassengerProfile',
+  'getOrder',
+  'getOrderStatus',
+  'cancelOrder',
+  'loginWithGoogle'
+]);
+
 export const createRequestId = (action: string): string => {
   const random = typeof crypto !== 'undefined' && crypto.randomUUID
     ? crypto.randomUUID()
@@ -223,10 +236,11 @@ export const sendToBackend = async <T>(
     const isRaw = typeof options === 'boolean' ? options : !!options.raw;
     const providedToken = typeof options === 'object' ? options.token : null;
 
-    // GAS authorizes application session tokens (adm_/drv_/psg_); Firebase ID
-    // tokens belong to Realtime Database and must never replace the GAS token.
-    const token = providedToken || localStorage.getItem('taxi_auth_token') ||
-      localStorage.getItem('taxi_driver_token') || localStorage.getItem('taxi_passenger_token') || '';
+    // Keep application tokens verbatim and prefer the matching passenger
+    // session for passenger actions so unrelated stored sessions cannot shadow it.
+    const passengerToken = localStorage.getItem('taxi_passenger_token') || '';
+    const token = providedToken || (PASSENGER_SESSION_ACTIONS.has(action) ? passengerToken : '') ||
+      localStorage.getItem('taxi_auth_token') || localStorage.getItem('taxi_driver_token') || passengerToken || '';
 
     const url = getApiUrl();
     if (!url) return { ok: false, error: 'כתובת השרת לא הוגדרה.' };

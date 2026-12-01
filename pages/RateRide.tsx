@@ -55,7 +55,7 @@ export const RateRide: React.FC = () => {
 
     if (!orderId) {
         return (
-            <div className="passenger-public-page min-h-screen bg-slate-50 flex items-center justify-center text-center p-6 font-sans" dir={direction}>
+            <div className="passenger-public-page passenger-rating-page min-h-screen bg-slate-50 flex items-center justify-center text-center p-6 font-sans" dir={direction}>
                 <div className="bg-white p-10 rounded-3xl shadow-lg border border-slate-100 max-w-sm w-full">
                     <div className="w-14 h-14 bg-red-100 rounded-2xl flex items-center justify-center mx-auto mb-5">
                         <AlertCircle className="text-red-500" size={28} />
@@ -72,7 +72,7 @@ export const RateRide: React.FC = () => {
 
     if (status === 'success') {
         return (
-            <div className="passenger-public-page min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans" dir={direction}>
+            <div className="passenger-public-page passenger-rating-page min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans" dir={direction}>
                 <div className="max-w-sm w-full text-center">
                     <div className="w-32 h-32 bg-gradient-to-br from-amber-300 to-amber-500 rounded-full flex items-center justify-center mx-auto mb-8 shadow-2xl shadow-amber-200 ring-8 ring-amber-50">
                         <CheckCircle className="text-white drop-shadow-lg" size={52} strokeWidth={2.5} />
@@ -95,7 +95,7 @@ export const RateRide: React.FC = () => {
     const displayRating = hoverRating || rating;
 
     return (
-        <div className="passenger-public-page min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans" dir={direction}>
+        <div className="passenger-public-page passenger-rating-page min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans" dir={direction}>
             <div className="max-w-md w-full">
                 {/* Header */}
                 <div className="text-center mb-8">
@@ -108,10 +108,10 @@ export const RateRide: React.FC = () => {
 
                 <form onSubmit={handleSubmit} className="space-y-6">
                     {/* Star Rating Card */}
-                    <div className="bg-white rounded-3xl p-8 shadow-sm border border-slate-100 text-center">
+                    <div className="passenger-rating-card bg-white rounded-3xl p-8 shadow-sm border border-slate-100 text-center">
                         <p className="text-sm font-black text-slate-600 uppercase tracking-widest mb-6">{t('איך הייתה הנסיעה?')}</p>
                         <div
-                            className="flex justify-center gap-3 mb-5"
+                            className="passenger-rating-stars flex justify-center gap-3 mb-5"
                             onMouseLeave={() => setHoverRating(0)}
                         >
                             {[1, 2, 3, 4, 5].map(star => (
@@ -122,11 +122,11 @@ export const RateRide: React.FC = () => {
                                     onClick={() => setRating(star)}
                                     aria-label={`${t('דירוג')} ${star} ${t('מתוך')} 5`}
                                     aria-pressed={rating === star}
-                                    className="transition-all duration-150 hover:scale-125 active:scale-95"
+                                    className="passenger-rating-star transition-all duration-150 hover:scale-125 active:scale-95"
                                 >
                                     <Star
                                         size={44}
-                                        className={`transition-colors duration-150 ${displayRating >= star
+                                        className={`passenger-rating-star-icon transition-colors duration-150 ${displayRating >= star
                                                 ? 'text-amber-400 drop-shadow-[0_4px_8px_rgba(251,191,36,0.4)]'
                                                 : 'text-slate-200'
                                             }`}

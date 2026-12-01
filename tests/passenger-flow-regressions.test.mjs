@@ -42,6 +42,16 @@ test('tracking uses the authenticated account phone and logout clears shared pas
   assert.match(api, /sessionStorage\.removeItem\(ORDER_DRAFT_KEY\)/);
 });
 
+test('passenger API calls prefer and forward the stored passenger token unchanged', async () => {
+  const api = await read('services/api.ts');
+
+  assert.match(api, /const PASSENGER_SESSION_ACTIONS = new Set\(\[[\s\S]*?'verifyPassengerToken'[\s\S]*?'createOrder'[\s\S]*?'getOrderStatus'/);
+  assert.match(api, /const passengerToken = localStorage\.getItem\('taxi_passenger_token'\) \|\| ''/);
+  assert.match(api, /PASSENGER_SESSION_ACTIONS\.has\(action\) \? passengerToken : ''/);
+  assert.match(api, /authToken:\s*token/);
+  assert.doesNotMatch(api, /(?:token|authToken)\.startsWith\(/);
+});
+
 test('registration name survives WhatsApp return, and MASTER remains optional content only', async () => {
   const [app, docs] = await Promise.all([
     read('apps/PassengerApp.tsx'),

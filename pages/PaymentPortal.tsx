@@ -115,31 +115,31 @@ const paymentInfoRequestRef = useRef<{
             });
             return;
         }
-        // Check if returning from PayPal with success status
-        const urlStatus = searchParams.get('status');
-        if (urlStatus === 'success') {
-            // Mark payment as completed in backend
-            const markPayment = async () => {
-                try {
-                    const res = await driverApi.markPaymentCompleted(orderId!, activePhone);
-                    if (res.ok) {
-                        setStatus('success');
-                    } else {
-                        setStatus('error');
-                        setErrorMessage(res.error || 'שגיאה בסימון התשלום');
-                    }
-                } catch (e) {
-                    setStatus('error');
-                    setErrorMessage('שגיאת תקשורת בסימון התשלום');
-                }
-            };
-            markPayment();
-            return;
-        }
-
         if (!orderId || !activePhone) {
             setStatus('error');
             setErrorMessage('פרטי נסיעה או תשלום חסרים.');
+            return;
+        }
+        // Check if returning from PayPal with success status
+        const urlStatus = searchParams.get('status');
+        if (urlStatus === 'success') {
+            // Report the payment; only the station can approve it.
+            setStatus('submitting');
+            const reportPayment = async () => {
+                try {
+                    const res = await driverApi.markPaymentCompleted(orderId, activePhone);
+                    if (res.ok) {
+                        navigate(`/ride/${encodeURIComponent(orderId)}?phone=${encodeURIComponent(activePhone)}&paymentReported=true`, { replace: true });
+                    } else {
+                        setStatus('error');
+                        setErrorMessage(res.error || 'שגיאה בדיווח על התשלום');
+                    }
+                } catch (e) {
+                    setStatus('error');
+                    setErrorMessage('שגיאת תקשורת בדיווח על התשלום');
+                }
+            };
+            reportPayment();
             return;
         }
 

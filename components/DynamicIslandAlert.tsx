@@ -39,7 +39,7 @@ export const DynamicIslandAlert: React.FC<{
               initial={{ opacity: 0, filter: 'blur(4px)' }}
               animate={{ opacity: 1, filter: 'blur(0px)' }}
               exit={{ opacity: 0, filter: 'blur(4px)' }}
-              className="flex items-center gap-3 px-4 py-3 min-w-[280px] max-w-[400px]"
+              className="flex w-full min-w-0 items-center gap-3 px-4 py-3 max-w-[400px]"
             >
               {activeAlert.type === 'new_order' && <Car className="text-yellow-400 w-6 h-6 flex-shrink-0 animate-bounce" />}
               {activeAlert.type === 'success' && <CheckCircle className="text-green-400 w-6 h-6 flex-shrink-0" />}
