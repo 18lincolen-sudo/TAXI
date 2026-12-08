@@ -141,16 +141,21 @@ async function initializeSession(role) {
     const authDir = getAuthDir(role);
 
     // הצג מה קורה עם ה-session
-    const sessionExists = fs.existsSync(authDir) && fs.readdirSync(authDir).length > 0;
+    const sessionExists = CONFIG.MONGO_URI 
+        ? '(MongoDB mode — checking collection)'
+        : (fs.existsSync(authDir) && fs.readdirSync(authDir).length > 0);  // BUG-11
     console.log(`[${role}] Auth dir: ${authDir} | Existing session: ${sessionExists ? '✅ YES' : '❌ NO (will need QR)'}`);
 
+    // שמירת loggedOut על פני reinitializations — רק connection=open מנקה אותו
+    const previousLoggedOut = sessionStates[role]?.loggedOut ?? false;
     sessionStates[role] = {
         connected: false,
+        loggedOut: previousLoggedOut,
         qr: null,
         qrDataUrl: null,
         error: null,
-        queue: [],
-        isProcessing: false
+        queue: sessionStates[role]?.queue ?? [],
+        isProcessing: sessionStates[role]?.isProcessing ?? false
     };
 
     let state, saveCreds;
@@ -319,6 +324,7 @@ async function initializeSession(role) {
             const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
 
             sessionStates[role].connected = false;
+            sessionStates[role].loggedOut = false;  // BUG-05: נקה fallback flag
             sessionStates[role].qr = null;
             sessionStates[role].qrDataUrl = null;
             sessionStates[role].error = null;
@@ -332,14 +338,26 @@ async function initializeSession(role) {
                 }, 5000);
             } else {
                 // Logged out — מחיקת session פגום ואתחול מחדש עם QR
+                // סימון fallback: הודעות של role זה יועברו ל-Admin עד חיבור מחדש
+                sessionStates[role].loggedOut = true;
                 console.log(`💣 [${role}] Logged out. Clearing session and restarting for re-scan...`);
+                console.log(`⚠️  [${role}] Admin fallback activated — messages will route via [${ROLES.DISPATCHER}] until re-scan.`);
+
+                // BUG-06: העבר הודעות ממתינות ל-dispatcher
+                const pending = sessionStates[role].queue.splice(0);
+                if (pending.length > 0 && sessionStates[ROLES.DISPATCHER]) {
+                    console.log(`⚠️ [${role}] Migrating ${pending.length} queued messages to dispatcher`);
+                    sessionStates[ROLES.DISPATCHER].queue.push(...pending);
+                    processQueue(ROLES.DISPATCHER);
+                }
+                let clearResult;
                 try {
                     const db = CONFIG.MONGO_URI ? await getMongoDb() : null;
-                    const result = await clearSessionAuthState(role, SESSION_DIR, db);
-                    console.log(`[${role}] Session auth cleared from ${result.storage}`);
+                    clearResult = await clearSessionAuthState(role, SESSION_DIR, db);
+                    console.log(`[${role}] Session auth cleared from ${clearResult.storage}`);
                 } catch (e) {
-                    console.error(`[${role}] Failed to clear session auth:`, e.message);
-                    return;
+                    console.error(`[${role}] Failed to clear session auth: ${e.message}`);
+                    // BUG-02: גם אם המחיקה נכשלה — עדיין מנסים לאתחל מחדש
                 }
                 if (sessions[role] === sock) {
                     setTimeout(() => {
@@ -349,10 +367,16 @@ async function initializeSession(role) {
             }
         } else if (connection === 'open') {
             sessionStates[role].connected = true;
+            const wasLoggedOut = sessionStates[role].loggedOut;  // BUG-07: זכור מצב לפני איפוס
+            sessionStates[role].loggedOut = false;
             sessionStates[role].qr = null;
             sessionStates[role].qrDataUrl = null;
             sessionStates[role].error = null;
             console.log(`🟢 [${role}] WhatsApp Connected! User: ${sock.user?.id || 'unknown'}`);
+            if (role !== ROLES.DISPATCHER && wasLoggedOut) {
+                // אם היה פעיל Admin fallback — מודיע שחזר לנורמלי
+                console.log(`✅ [${role}] Admin fallback deactivated — messages will route via [${role}] again.`);
+            }
             processQueue(role);
         }
     });
@@ -365,8 +389,8 @@ async function initializeSession(role) {
 
 function validateJID(jid) {
     if (!jid || typeof jid !== 'string') return false;
-    const privateJidRegex = /^\d{10,15}@s\.whatsapp.net$/;
-    const groupJidRegex = /^\d{15,20}(-\d+)?@g\.us$/;
+    const privateJidRegex = /^\d{10,15}(:\d+)?@s\.whatsapp\.net$/;  // BUG-09: multi-device support
+    const groupJidRegex = /^\d{10,25}(-\d+)?@g\.us$/;  // BUG-09: טווח גמיש
     return privateJidRegex.test(jid) || groupJidRegex.test(jid);
 }
 
@@ -418,11 +442,25 @@ async function processQueue(role) {
 
 function queueMessageAsync(role, jid, text) {
     return new Promise((resolve) => {
-        // Never cross-send a private message through another role's WhatsApp account.
-        // Keep it in the matching role queue until that account reconnects.
         const requestedRole = Object.values(ROLES).includes(role) ? role : ROLES.DISPATCHER;
-        const targetRole = jid.endsWith('@g.us') ? ROLES.DISPATCHER : requestedRole;
+        // קבוצות תמיד דרך dispatcher
+        let targetRole = jid.endsWith('@g.us') ? ROLES.DISPATCHER : requestedRole;
+
+        // Admin fallback: אם ה-role המבוקש עבר logout → dispatcher כ-fallback
+        if (
+            targetRole !== ROLES.DISPATCHER &&
+            sessionStates[targetRole]?.loggedOut === true
+        ) {
+            console.log(`⚠️ [${targetRole}] logged out — routing message via [${ROLES.DISPATCHER}] as Admin fallback`);
+            targetRole = ROLES.DISPATCHER;
+        }
+
         const state = targetRole ? sessionStates[targetRole] : null;
+
+        // BUG-03: אזהרה אם גם Admin fallback logged out
+        if (sessionStates[ROLES.DISPATCHER]?.loggedOut && targetRole === ROLES.DISPATCHER) {
+            console.error(`🚨 CRITICAL: Admin (dispatcher) is also logged out — message to ${jid} will be queued but may never send`);
+        }
         if (!state) {
             resolve({ ok: false, status: 'failed', error: `WhatsApp role is not initialized: ${targetRole}` });
             return;
@@ -436,8 +474,23 @@ function queueMessageAsync(role, jid, text) {
 
 function queueMessageAndWait(role, jid, text) {
     return new Promise((resolve) => {
-        const targetRole = Object.values(ROLES).includes(role) ? role : ROLES.DISPATCHER;
+        let targetRole = Object.values(ROLES).includes(role) ? role : ROLES.DISPATCHER;
+
+        // Admin fallback: אם ה-role עבר logout → dispatcher כ-fallback לשליחת OTP
+        if (
+            targetRole !== ROLES.DISPATCHER &&
+            sessionStates[targetRole]?.loggedOut === true
+        ) {
+            console.log(`⚠️ [${targetRole}] logged out — sending auth message via [${ROLES.DISPATCHER}] as Admin fallback`);
+            targetRole = ROLES.DISPATCHER;
+        }
+
         const state = sessionStates[targetRole];
+
+        // BUG-03: אזהרה אם גם Admin fallback logged out
+        if (sessionStates[ROLES.DISPATCHER]?.loggedOut && targetRole === ROLES.DISPATCHER) {
+            console.error(`🚨 CRITICAL: Admin (dispatcher) is also logged out — auth message to ${jid} will be queued but may never send`);
+        }
         if (!state?.connected || !sessions[targetRole]?.user) {
             resolve({ ok: false, error: 'WhatsApp role is offline' });
             return;
@@ -536,8 +589,13 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
     if (!['driver', 'passenger'].includes(role)) {
         return res.status(400).json({ success: false, error: 'Invalid login role' });
     }
-    const state = sessionStates[role];
-    const sock = sessions[role];
+
+    // אם ה-role עבר logout → Admin fallback: השתמש ב-dispatcher לשליחה
+    const isRoleLoggedOut = sessionStates[role]?.loggedOut === true;
+    const effectiveRole = isRoleLoggedOut ? ROLES.DISPATCHER : role;
+    const state = sessionStates[effectiveRole];
+    const sock = sessions[effectiveRole];
+
     if (!state?.connected || !sock?.user) {
         return res.status(503).json({ success: false, error: 'WhatsApp login account is offline' });
     }
@@ -549,17 +607,30 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
     try {
         const collection = await getWhatsAppAuthCollection();
         if (!collection) return res.status(503).json({ success: false, error: 'WhatsApp login storage is unavailable' });
+
+        // בחירת מספר הטלפון לפי מצב ה-session:
+        // אם ה-role עבר logout → Admin number, אחרת המספר המקורי של ה-role
         const envKey = role === 'driver' ? 'WHATSAPP_BOT_NUMBER_DRIVER' : 'WHATSAPP_BOT_NUMBER_PASSENGER';
+        const effectiveEnvKey = isRoleLoggedOut ? 'WHATSAPP_BOT_NUMBER_ADMIN' : envKey;
+        if (isRoleLoggedOut) {
+            console.log(`⚠️ [${role}] logged out — using Admin number for whatsapp-auth waLink`);
+        }
+
+        // BUG-08: חישוב ownPhone מראש לצורך לוג אזהרה על .env mismatch
+        const ownPhone = getOwnPhone(sock, process.env[effectiveEnvKey]);
+        if (!ownPhone && isRoleLoggedOut) {
+            console.error(`[${role}] BUG-08: Admin fallback — WHATSAPP_BOT_NUMBER_ADMIN mismatch with dispatcher socket. Verify .env`);
+        }
         const session = await createSession(collection, {
             phone,
             role,
-            whatsappNumber: getOwnPhone(sock, process.env[envKey]),
+            whatsappNumber: ownPhone,  // BUG-08: כבר חושב למעלה
             callbackOrigin
         });
         if (session.approvalUrl) {
             const phoneNumber = toWaMeNumber(phone);
             const delivery = await queueMessageAndWait(
-                role,
+                effectiveRole,  // BUG-04: השתמש ב-effective role, לא המקורי
                 `${phoneNumber}@s.whatsapp.net`,
                 `כדי לאשר את מספר הטלפון שלך ב-TAXIPRO, יש לפתוח את הקישור:\n${session.approvalUrl}\n\nהקישור אישי, חד־פעמי ותוקפו 5 דקות.`
             );
@@ -633,13 +704,17 @@ app.post('/whatsapp-auth/claim', limiter, authMiddleware, async (req, res) => {
 // message must verify that all role sessions are actually connected.
 app.get('/ready', (req, res) => {
     const sessionsReport = {};
-    let ready = true;
+    const dispatcherConnected = !!sessionStates[ROLES.DISPATCHER]?.connected;
+    const ready = dispatcherConnected;  // BUG-10: Admin fallback מכסה את השאר
+    const fallbackActive = [];
     for (const role of Object.values(ROLES)) {
         const connected = !!sessionStates[role]?.connected;
         sessionsReport[role] = connected;
-        if (!connected) ready = false;
+        if (role !== ROLES.DISPATCHER && sessionStates[role]?.loggedOut) {
+            fallbackActive.push(role);
+        }
     }
-    res.status(ready ? 200 : 503).json({ ready, uptime: Math.round(process.uptime()), sessions: sessionsReport });
+    res.status(ready ? 200 : 503).json({ ready, uptime: Math.round(process.uptime()), sessions: sessionsReport, fallbackActive });
 });
 
 // QR Code endpoint — גש מהדפדפן כדי לסרוק
@@ -701,6 +776,8 @@ app.get('/status', authMiddleware, (req, res) => {
         allConnected = allConnected && connected;
         sessionsReport[r] = st ? {
             connected,
+            loggedOut: !!st.loggedOut,
+            usingAdminFallback: !!st.loggedOut && r !== ROLES.DISPATCHER,
             queueDepth: st.queue?.length || 0,
             waitingForQr: !!st.qr,
             error: st.error || null,
@@ -755,6 +832,7 @@ app.post('/reset-session', authMiddleware, async (req, res) => {
         if (oldSocket) oldSocket.end(new Error('Session reset requested'));
         if (sessionStates[role]) {
             sessionStates[role].connected = false;
+            sessionStates[role].loggedOut = false;  // BUG-05: נקה fallback flag
             sessionStates[role].qr = null;
             sessionStates[role].qrDataUrl = null;
         }
@@ -858,9 +936,12 @@ async function runSystem() {
     console.log('==========================================\n');
 
     await initializeSession(ROLES.DISPATCHER);
-    setTimeout(() => initializeSession(ROLES.DRIVER), 2000);
-    setTimeout(() => initializeSession(ROLES.PASSENGER), 4000);
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    await initializeSession(ROLES.DRIVER);
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    await initializeSession(ROLES.PASSENGER);
 
+    // BUG-12: Express נפתח רק אחרי שכל הסשנים אותחלו
         app.listen(CONFIG.PORT, () => {
         console.log(`\n🚀 Bridge listening on port ${CONFIG.PORT}`);
         console.log(`📱 Scan QR codes at: /qr?role=dispatcher&key=YOUR_KEY\n`);

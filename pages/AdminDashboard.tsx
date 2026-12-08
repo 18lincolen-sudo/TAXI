@@ -261,7 +261,8 @@ export const AdminDashboard: React.FC = () => {
       if (!systemHealth?.ok || !systemHealth.data) return;
       const roles = systemHealth.data.userData?.roles || systemHealth.data.user_data?.roles || {};
       const roleLabels: Record<string, string> = { dispatcher: 'מערכת', driver: 'נהג', passenger: 'נוסע' };
-      const disconnected = Object.keys(roleLabels).filter(role => roles[role]?.connected !== true);
+      // FE-05: Only alert when connected is explicitly false — not when undefined (startup / missing data)
+      const disconnected = Object.keys(roleLabels).filter(role => roles[role]?.connected === false);
       const state = disconnected.join(',') || 'ready';
       if (disconnected.length && state !== lastWhatsAppAlertState.current) {
         const names = disconnected.map(role => roleLabels[role]).join(', ');

@@ -58,6 +58,12 @@ function stopMonitor() {
   lastRequestAt = 0;
 }
 
+/** FE-15: Call after a successful admin re-login to resume health polling in the same tab. */
+export function resetHealthMonitorBlock(): void {
+  blockedByUnauthorized = false;
+  lastRequestAt = 0;
+}
+
 export function useSystemHealth() {
   const [state, setState] = useState<{ result: HealthResult | null; loading: boolean }>({ result: currentResult, loading: !currentResult });
 
@@ -75,6 +81,8 @@ export function useSystemHealth() {
   return {
     ...state,
     refresh: () => {
+      // FE-15: Also clears blockedByUnauthorized so a re-login in the same tab
+      // resumes health polling without needing a full page reload.
       blockedByUnauthorized = false;
       lastRequestAt = 0;
       void checkHealth(true);

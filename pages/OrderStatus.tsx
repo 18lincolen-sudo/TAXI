@@ -95,12 +95,20 @@ export const OrderStatus: React.FC = () => {
     const [isCancelling, setIsCancelling] = useState(false);
     const trackingPhone = localStorage.getItem('taxi_passenger_phone') || '';
 
+    // FE-08: Track mount state to prevent setState on unmounted component
+    const isMountedRef = React.useRef(true);
+    React.useEffect(() => {
+        isMountedRef.current = true;
+        return () => { isMountedRef.current = false; };
+    }, []);
+
     // Fetch Initial Data
     const fetchStatus = async (id: string, phone = trackingPhone, silent = false) => {
         if (!id) return;
-        if (!silent) setStatus('loading');
+        if (!silent && isMountedRef.current) setStatus('loading');
         try {
             const res = await getOrderStatus(id, phone);
+            if (!isMountedRef.current) return null;
             if (res.ok && res.data) {
                 setData(res.data);
                 setStatus('idle');
@@ -112,6 +120,7 @@ export const OrderStatus: React.FC = () => {
                 }
             }
         } catch (e) {
+            if (!isMountedRef.current) return null;
             if (!silent) {
                 setStatus('error');
                 setErrorMsg(t('שגיאת תקשורת'));

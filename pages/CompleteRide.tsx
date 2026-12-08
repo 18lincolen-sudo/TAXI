@@ -93,7 +93,9 @@ export const CompleteRide: React.FC = () => {
     const { orderId: routeOrderId } = useParams<{ orderId: string }>();
     const navigate = useNavigate();
     const orderId = searchParams.get('orderId') || routeOrderId;
-    const phone = searchParams.get('phone');
+    // FE-16: Sanitize phone from URL — normalize and fall back to stored driver phone
+    const rawPhone = searchParams.get('phone') || localStorage.getItem('driver_phone') || '';
+    const phone = rawPhone ? rawPhone.replace(/[^0-9+]/g, '').slice(0, 15) : '';
 
     const [status, setStatus] = useState<'confirming' | 'submitting' | 'success' | 'payment_required' | 'error' | 'waiting_approval'>('confirming');
     const [submittingFrom, setSubmittingFrom] = useState<'confirming' | 'payment_required'>('confirming');

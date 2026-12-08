@@ -115,6 +115,12 @@ export const CustomerOrder: React.FC = () => {
     const [isCalculating, setIsCalculating] = useState(false);
     const [pricedFingerprint, setPricedFingerprint] = useState('');
     const priceRequestId = useRef(0);
+    // FE-02: Track mount state to prevent setState in async geolocation callback after unmount
+    const isGeoMountedRef = useRef(true);
+    useEffect(() => {
+        isGeoMountedRef.current = true;
+        return () => { isGeoMountedRef.current = false; };
+    }, []);
 
     // [QA FIX] Helper to get current Israel time + offset in minutes
     const getIsraelTimeDefaults = (offsetMinutes = 2) => {
@@ -536,12 +542,14 @@ export const CustomerOrder: React.FC = () => {
                                                     }
                                                     setIsLoading(true);
                                                     navigator.geolocation.getCurrentPosition(async (pos) => {
+                                                        if (!isGeoMountedRef.current) return; // FE-02
                                                         const { latitude, longitude } = pos.coords;
                                                         setValue('pickupLat', latitude);
                                                         setValue('pickupLng', longitude);
 
                                                         try {
                                                             const res = await sendToBackend<any>('searchAddress', { lat: latitude, lon: longitude, q: '' });
+                                                            if (!isGeoMountedRef.current) return; // FE-02
                                                             if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
                                                                 const first = res.data[0];
                                                                 setValue('pickupExactAddress', first.display_name);
@@ -556,9 +564,10 @@ export const CustomerOrder: React.FC = () => {
                                                         } catch (e) {
                                                             console.warn('Reverse geocode failed:', e);
                                                         } finally {
-                                                            setIsLoading(false);
+                                                            if (isGeoMountedRef.current) setIsLoading(false); // FE-02
                                                         }
                                                     }, (err) => {
+                                                        if (!isGeoMountedRef.current) return; // FE-02
                                                         console.error(err);
                                                         setErrorMessage(t('לא הצלחנו לזהות את המיקום שלך. ודא שהרשאות המיקום מאושרות.'));
                                                         setIsLoading(false);

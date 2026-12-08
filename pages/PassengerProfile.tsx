@@ -37,6 +37,9 @@ export const PassengerProfile: React.FC = () => {
     const [error, setError] = useState('');
     const passengerPhone = localStorage.getItem('taxi_passenger_phone') || passenger?.phone || '';
 
+    // FE-14: Dep array is intentionally empty — this callback is passed to a third-party
+    // Google script on mount and must not change identity, as re-registration is not possible.
+    // All values read inside (localStorage, t) are accessed at call-time, not captured.
     const handleGoogleCallback = useCallback(async (response: any) => {
         setIsLoading(true);
         setError('');

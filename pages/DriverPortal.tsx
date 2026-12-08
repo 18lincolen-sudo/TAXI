@@ -271,11 +271,11 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
     if (!data?.driver?.driverId) return;
 
     let watchId: number;
-    let heartbeatTimer: any;
+    const heartbeatTimerRef = { current: undefined as ReturnType<typeof setTimeout> | undefined }; // FE-06
 
     const startHeartbeat = () => {
-      if (heartbeatTimer) clearTimeout(heartbeatTimer);
-      heartbeatTimer = setTimeout(async () => {
+      if (heartbeatTimerRef.current) clearTimeout(heartbeatTimerRef.current);
+      heartbeatTimerRef.current = setTimeout(async () => {
         if (isOnline) {
           await syncStatus(lastLocation.current || undefined);
           startHeartbeat();
@@ -315,7 +315,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
 
       return () => {
         if (watchId) navigator.geolocation.clearWatch(watchId);
-        if (heartbeatTimer) clearTimeout(heartbeatTimer);
+        if (heartbeatTimerRef.current) clearTimeout(heartbeatTimerRef.current);
         document.removeEventListener('visibilitychange', handleVisibility);
       };
     } else {
@@ -329,15 +329,16 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
   // Connection Listener
   useEffect(() => {
     let unsub = () => { };
+    let mounted = true; // FE-20: guard dynamic import race
     import('../services/firebase').then(({ listenToConnectionStatus }) => {
-      unsub = listenToConnectionStatus((connected) => {
+      if (mounted) unsub = listenToConnectionStatus((connected) => {
         setIsConnected(connected);
         if (!connected) {
           setToast({ message: 'חיבור לרשת נותק 🔌', type: 'error' });
         }
       });
     });
-    return () => unsub();
+    return () => { mounted = false; unsub(); }; // FE-20
   }, []);
 
   // Notifications Listener
@@ -345,8 +346,9 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
     if (!data?.driver?.driverId) return;
 
     let unsub = () => { };
+    let mounted = true; // FE-20
     import('../services/firebase').then(({ listenToNotifications }) => {
-      unsub = listenToNotifications(data.driver.driverId, (notifs) => {
+      if (mounted) unsub = listenToNotifications(data.driver.driverId, (notifs) => {
         if (notifs.length > 0) {
           const latest = notifs[0];
           const now = Date.now();
@@ -425,7 +427,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
 
   const handleRequestPhoneOtp = async () => {
     const phone = normalizePhone(String(editForm.phone || ''));
-    if (!isValidPhone(phone) || phone === normalizePhone(driver.phone)) {
+    if (!isValidPhone(phone) || phone === normalizePhone(data?.driver?.phone || '') /* FE-01: use data?.driver safely */) {
       setToast({ message: 'יש להזין מספר טלפון חדש ותקין', type: 'error' });
       return;
     }

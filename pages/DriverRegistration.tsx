@@ -89,6 +89,7 @@ export const DriverRegistration: React.FC = () => {
   const [registrationOutcome, setRegistrationOutcome] = useState<{
     approvalPending: boolean;
     rideAssigned: boolean;
+    paymentBypassed: boolean;
   } | null>(null);
   const [isTermsOpen, setIsTermsOpen] = useState(false);
   const registrationRequestId = useRef<string | null>(null);
@@ -224,7 +225,8 @@ export const DriverRegistration: React.FC = () => {
 
         setRegistrationOutcome({
           approvalPending,
-          rideAssigned: !approvalPending && (resData.rideAssigned === true || !!orderId)
+          rideAssigned: !approvalPending && (resData.rideAssigned === true || !!orderId),
+          paymentBypassed: resData.paymentBypassed === true
         });
         clearPendingWhatsAppLogin('driver');
         clearDriverRegistrationReturn();
@@ -336,6 +338,13 @@ export const DriverRegistration: React.FC = () => {
   const goToPayment = () => {
     if (!orderId) return;
     const driverPhone = localStorage.getItem('driver_phone') || searchParams.get('phone') || '';
+    if (registrationOutcome?.paymentBypassed) {
+      const query = new URLSearchParams();
+      if (driverPhone) query.set('phone', driverPhone);
+      const queryString = query.toString();
+      navigate(`/ride/${encodeURIComponent(orderId)}${queryString ? `?${queryString}` : ''}`, { replace: true });
+      return;
+    }
     const query = new URLSearchParams({ orderId });
     if (driverPhone) query.set('phone', driverPhone);
     navigate(`${DRIVER_ROUTES.payment}?${query.toString()}`, { replace: true });
@@ -394,13 +403,15 @@ export const DriverRegistration: React.FC = () => {
                 ? 'מספר הטלפון אומת, אך הנסיעה לא שויכה. לאחר אישור מנהל התחנה יהיה אפשר להתחבר ולקבל נסיעות.'
                 : 'מספר הטלפון אומת. לאחר אישור מנהל התחנה יהיה אפשר להתחבר לאזור הנהג.'
               : orderId && registrationOutcome?.rideAssigned
-                ? 'פרטי הנהג סונכרנו עם ההזמנה. אפשר להמשיך עכשיו למסך התשלום ולקבל את פרטי הנסיעה.'
+                ? registrationOutcome.paymentBypassed
+                  ? 'פרטי הנהג והנסיעה אושרו. אפשר להמשיך ישירות למסך פרטי הנסיעה.'
+                  : 'פרטי הנהג סונכרנו עם ההזמנה. אפשר להמשיך עכשיו למסך התשלום ולקבל את פרטי הנסיעה.'
                 : 'מספר הטלפון אומת וההרשמה נקלטה. אפשר להיכנס לאזור הנהג.'}</p>
           }
         >
           {orderId && !approvalPending && registrationOutcome?.rideAssigned ? (
             <button type="button" onClick={goToPayment} className="tp-cta tp-cta--pay">
-              המשך לתשלום עמלה
+              {registrationOutcome.paymentBypassed ? 'לפרטי הנסיעה' : 'המשך לתשלום עמלה'}
             </button>
           ) : (
             <button type="button" onClick={leaveToLogin} className="tp-cta">

@@ -57,6 +57,8 @@ export const PaymentPortal: React.FC = () => {
     interface PaymentInfoResponse {
         commission: number;
         paymentCompleted: boolean | string;
+        paymentBypassed?: boolean;
+        paymentExemption?: string;
         status?: string;
         paypalEmail?: string;
         paymentPhone?: string;
@@ -162,6 +164,14 @@ const paymentInfoRequestRef = useRef<{
 
                 if (res.ok && res.data) {
                     setPaymentData(res.data);
+
+                    if (res.data.paymentBypassed) {
+                        const query = new URLSearchParams();
+                        if (activePhone) query.set('phone', activePhone);
+                        const queryString = query.toString();
+                        navigate(`/ride/${encodeURIComponent(orderId)}${queryString ? `?${queryString}` : ''}`, { replace: true });
+                        return;
+                    }
 
                     // Check if already paid (Admin approved)
                     if (res.data.paymentCompleted === true || String(res.data.paymentCompleted).toLowerCase() === 'true') {

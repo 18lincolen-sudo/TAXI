@@ -25,6 +25,9 @@ export const enqueueDriverCommand = async (action: string, payload: Record<strin
 };
 
 export const flushDriverCommands = async () => {
+  // FE-04: Do not flush when there is no active driver session — avoids
+  // spurious 401 → Telegram spam after logout.
+  if (typeof localStorage !== 'undefined' && !localStorage.getItem('taxi_driver_token')) return;
   if (flushInProgress || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
   flushInProgress = true;
   try {

@@ -55,7 +55,8 @@ const createAssignmentHarness = ({ status, driverId, driverName }) => {
       error: (error, code) => ({ ok: false, error, code }),
       json: value => value,
       log: () => {},
-      clearCache: () => {}
+      clearCache: () => {},
+      ensureHeaders: () => {}
     },
     NotificationService: { clearDriverInviteToken: () => {} }
   });

@@ -136,12 +136,14 @@ export const AcceptRide: React.FC = () => {
             const res = await acceptRideByPhone({ orderId: orderId!, phone: normalizedPhone }, journeyToken);
             if (res.ok) localStorage.setItem('driver_phone', normalizedPhone);
             handleResponse(res);
-            if (!res.ok) acceptanceRequestInProgress.current = false;
         } catch (error) {
-            acceptanceRequestInProgress.current = false;
             console.error('[AcceptRide] Error:', error);
             setStatus('error');
             setErrorMessage(`שגיאת תקשורת עם השרת: ${error instanceof Error ? error.message : String(error)}`);
+        } finally {
+            // FE-13: Always reset the in-flight guard so a retry is possible
+            // even if navigation after success somehow does not unmount this page.
+            acceptanceRequestInProgress.current = false;
         }
     };
 
@@ -175,6 +177,17 @@ export const AcceptRide: React.FC = () => {
     };
     const handleResponse = (res: any) => {
         if (res.ok) {
+            const paymentBypassed = res.paymentBypassed === true || res.data?.paymentBypassed === true;
+            if (paymentBypassed) {
+                localStorage.removeItem('taxi_ride_journey_token');
+                localStorage.removeItem('taxi_ride_journey_order');
+                const phone = normalizePhone(phoneNumber);
+                const query = new URLSearchParams();
+                if (phone) query.set('phone', phone);
+                const queryString = query.toString();
+                navigate(`/ride/${encodeURIComponent(orderId || '')}${queryString ? `?${queryString}` : ''}`, { replace: true });
+                return;
+            }
             setStatus('success');
             localStorage.removeItem('taxi_ride_journey_token');
             localStorage.removeItem('taxi_ride_journey_order');

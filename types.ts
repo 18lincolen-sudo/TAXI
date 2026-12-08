@@ -28,6 +28,7 @@ export interface Order {
   managerApproved?: boolean | string;
   paymentReported?: boolean | string;
   paymentStatus?: string;
+  paymentExemption?: 'GLOBAL_PAUSE' | 'FREE_RIDE' | string;
   commission?: number;
   driverProfit?: number;
   passengers?: number | string;
@@ -61,6 +62,8 @@ export interface Driver {
   licenseNumber: string;
   taxiPlateNumber: string;
   totalRides?: number;
+  freeRidesGranted?: number;
+  freeRidesRemaining?: number;
   todayRides?: number;
   consentDate?: string;
   updatedAt?: string;
@@ -324,6 +327,8 @@ export interface SystemSettings {
   BRIDGE_API_KEY?: string;
   GOOGLE_MAPS_API_KEY?: string;
   ENABLE_AUTO_BOT?: string | boolean;
+  PAYMENT_REQUESTS_ENABLED?: string | boolean;
+  FREE_RIDES_PER_NEW_DRIVER?: string | number;
   APP_URL?: string;
   [key: string]: any;
 }

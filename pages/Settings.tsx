@@ -242,6 +242,12 @@ export const Settings: React.FC = () => {
       if (!Object.prototype.hasOwnProperty.call(formattedData, 'REQUIRE_DRIVER_APPROVAL')) {
         formattedData.REQUIRE_DRIVER_APPROVAL = 'FALSE';
       }
+      if (!Object.prototype.hasOwnProperty.call(formattedData, 'PAYMENT_REQUESTS_ENABLED')) {
+        formattedData.PAYMENT_REQUESTS_ENABLED = 'TRUE';
+      }
+      if (!Object.prototype.hasOwnProperty.call(formattedData, 'FREE_RIDES_PER_NEW_DRIVER')) {
+        formattedData.FREE_RIDES_PER_NEW_DRIVER = '10';
+      }
 
       // Auto-fill fallback from .env if missing from backend
       if (!formattedData['WHATSAPP_RENDER_URL'] && import.meta.env.VITE_WHATSAPP_RENDER_URL) {
@@ -418,6 +424,13 @@ export const Settings: React.FC = () => {
   };
 
   const handleSave = async () => {
+    const freeRidesValue = settings.FREE_RIDES_PER_NEW_DRIVER ?? '';
+    const freeRides = Number(freeRidesValue);
+    if (!/^\d+$/.test(freeRidesValue) || !Number.isSafeInteger(freeRides)) {
+      setToast({ message: 'מספר הנסיעות החינמיות חייב להיות מספר שלם שאינו שלילי.', type: 'error' });
+      return;
+    }
+
     setStatus('saving');
     const res = await saveSettings(settings); // Send exactly what matches the Sheet
     if (res.ok) {
@@ -514,6 +527,48 @@ export const Settings: React.FC = () => {
         </header>
 
         <div className="admin-settings-content p-8 space-y-8">
+
+          <section className="rounded-3xl border border-emerald-200 bg-emerald-50/60 p-5 space-y-4">
+            <div>
+              <h2 className="text-lg font-black text-slate-900">תשלומי נהגים ותקופת הפיילוט</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                ההגדרות נאכפות גם בשרת. כשהבקשה כבויה, הנהג עובר ישירות לפרטי הנסיעה; נסיעות בתקופה זו אינן מנוכות ממכסת ההטבה.
+              </p>
+            </div>
+            <div className="rounded-2xl border border-emerald-100 bg-white p-4 space-y-4">
+              <Checkbox
+                checked={String(settings.PAYMENT_REQUESTS_ENABLED ?? 'TRUE').trim().toUpperCase() !== 'FALSE'}
+                onChange={(checked) => setSettings({
+                  ...settings,
+                  PAYMENT_REQUESTS_ENABLED: checked ? 'TRUE' : 'FALSE'
+                })}
+                label="בקשות תשלום פעילות (מופעל כברירת מחדל)"
+                color="emerald"
+                size="md"
+              />
+              <div className="max-w-sm">
+                <label htmlFor="free-rides-per-new-driver" className="mb-2 block text-sm font-bold text-slate-700">
+                  מספר נסיעות חינם לכל נהג חדש
+                </label>
+                <input
+                  id="free-rides-per-new-driver"
+                  type="number"
+                  min="0"
+                  step="1"
+                  inputMode="numeric"
+                  className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm font-bold text-slate-900"
+                  value={settings.FREE_RIDES_PER_NEW_DRIVER ?? '10'}
+                  onChange={(event) => setSettings({
+                    ...settings,
+                    FREE_RIDES_PER_NEW_DRIVER: event.target.value
+                  })}
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  המכסה ניתנת פעם אחת בעת הרשמת נהג חדש; נסיעה נספרת לאחר השלמתה.
+                </p>
+              </div>
+            </div>
+          </section>
 
           <section className="rounded-3xl border border-amber-200 bg-amber-50/60 p-5 space-y-3">
             <div>

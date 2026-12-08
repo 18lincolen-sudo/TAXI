@@ -6,18 +6,7 @@ import { normalizeResponseKeys, toSnakeCaseLite } from '../utils/apiUtils';
    TELEGRAM ALERT THROTTLE
    Prevents spamming when repeated errors occur (e.g. bridge offline)
    ============================================================================ */
-const TG_COOLDOWN_KEY = 'telegram_alert_cooldowns';
 const TELEGRAM_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes per alert type
-
-function loadCooldowns(): Record<string, number> {
-  try {
-    return JSON.parse(localStorage.getItem(TG_COOLDOWN_KEY) || '{}');
-  } catch { return {}; }
-}
-
-function saveCooldowns(map: Record<string, number>) {
-  try { localStorage.setItem(TG_COOLDOWN_KEY, JSON.stringify(map)); } catch {}
-}
 
 /* ============================================================================
    BRIDGE URL CONSTANTS – MUST MATCH .env VARIABLE NAMES
@@ -296,8 +285,10 @@ export const sendToBackend = async <T>(
       const adminToken = localStorage.getItem('taxi_auth_token');
       const canRefreshAdminToken = !providedToken || providedToken === adminToken;
       if (!result.ok && result.error && String(result.error).toLowerCase().includes('unauthorized') && !isRetry && canRefreshAdminToken) {
-        if (_refreshPromise) {
-          const newToken = await _refreshPromise;
+        // FE-03: Capture reference before await — prevents race when concurrent 401s share this promise
+        const existingRefreshPromise = _refreshPromise;
+        if (existingRefreshPromise) {
+          const newToken = await existingRefreshPromise;
           if (newToken) {
             const nextOpts: SendOptions = typeof options === 'object' ? { ...options, token: newToken, isRetry: true } : { token: newToken, isRetry: true, raw: options };
             return sendToBackend<T>(action, payload, nextOpts);
@@ -317,14 +308,16 @@ export const sendToBackend = async <T>(
               return null;
             })();
 
+            const thisRefreshPromise = _refreshPromise;
             try {
-              const newToken = await _refreshPromise;
+              const newToken = await thisRefreshPromise;
               if (newToken) {
                 const nextOpts: SendOptions = typeof options === 'object' ? { ...options, token: newToken, isRetry: true } : { token: newToken, isRetry: true, raw: options };
                 return sendToBackend<T>(action, payload, nextOpts);
               }
             } finally {
-              _refreshPromise = null;
+              // FE-03: Only clear if we are still the initiating caller
+              if (_refreshPromise === thisRefreshPromise) _refreshPromise = null;
             }
           }
         }

@@ -199,8 +199,15 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-export async function waitForWhatsAppLogin(sessionId: string, signal: AbortSignal): Promise<void> {
-  const expiresAt = Date.now() + 5 * 60 * 1000;
+export async function waitForWhatsAppLogin(
+  sessionId: string,
+  signal: AbortSignal,
+  /** FE-11: Use the server's expiry time so the loop honours the server TTL, not just the client clock. */
+  serverExpiresAt?: string
+): Promise<void> {
+  const parsedServer = serverExpiresAt ? Date.parse(serverExpiresAt) : NaN;
+  // FE-11: Add a 5-second buffer so the client stops polling just before the server rejects.
+  const expiresAt = Number.isFinite(parsedServer) ? parsedServer - 5000 : Date.now() + 5 * 60 * 1000;
   let consecutiveFailures = 0;
   while (Date.now() < expiresAt) {
     let status: 'pending' | 'verified' | 'expired' = 'pending';

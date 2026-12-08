@@ -1,4 +1,6 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+// FE-10/FE-15: Import resetHealthMonitorBlock in login pages (not here — slices are sync).
+// See: services/systemHealthMonitor.ts → resetHealthMonitorBlock()
 
 interface AuthState {
     isAdminAuthenticated: boolean;
@@ -47,9 +49,9 @@ const authSlice = createSlice({
             state.adminToken = action.payload.token;
             localStorage.setItem('taxi_auth_token', action.payload.token);
             localStorage.removeItem('taxi_admin_token');
-            if (action.payload.expiresAt) {
-                localStorage.setItem('taxi_auth_expires_at', String(action.payload.expiresAt));
-            }
+            // FE-10: Always persist an expiry (default 8h) so runtime checks have a value to compare.
+            const expiresAt = action.payload.expiresAt ?? Date.now() + 8 * 60 * 60 * 1000;
+            localStorage.setItem('taxi_auth_expires_at', String(expiresAt));
         },
         setScriptUrl: (state, action: PayloadAction<string>) => {
             state.scriptUrl = action.payload;

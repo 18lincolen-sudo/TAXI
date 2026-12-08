@@ -110,9 +110,9 @@ test('admin pending driver UI uses camelCase keys returned by the shared API nor
   assert.doesNotMatch(panel, /driver\.driver_id|driver\.driver_name/);
 });
 
-test('getOrderDetails exposes exact passenger data only after recorded approval', async () => {
+test('getOrderDetails exposes exact passenger data after recorded payment or a payment exemption', async () => {
   const source = await read('GS/domain/orders/OrderDetailQueries.gs');
-  const buildDetails = (paymentCompleted) => {
+  const buildDetails = (paymentCompleted, paymentExemption = '') => {
     const driver = { driver_id: '42', phone: '0501234567', status: 'active' };
     const order = {
       order_id: 'TAXI-42',
@@ -129,7 +129,8 @@ test('getOrderDetails exposes exact passenger data only after recorded approval'
       destination_notes: 'הערת יעד',
       customer_name: 'נוסע לדוגמה',
       customer_phone: '0501234567',
-      payment_completed: paymentCompleted
+      payment_completed: paymentCompleted,
+      payment_exemption: paymentExemption
     };
     const context = vm.createContext({
       Schema: { Sheets: { DRIVERS: 'Drivers' }, Columns: { Orders: [] } },
@@ -172,6 +173,12 @@ test('getOrderDetails exposes exact passenger data only after recorded approval'
   assert.equal(approved.manager_approved, true);
   assert.equal(approved.destination_exact_address, 'כתובת יעד מדויקת');
   assert.equal(approved.customer_phone, '0501234567');
+
+  const freeRide = buildDetails('FALSE', 'FREE_RIDE').data;
+  assert.equal(freeRide.payment_approved, true);
+  assert.equal(freeRide.payment_bypassed, true);
+  assert.equal(freeRide.commission, 0);
+  assert.equal(freeRide.destination_exact_address, 'כתובת יעד מדויקת');
 });
 
 test('driver portal returns only the profile fields it needs, not the full driver record', async () => {

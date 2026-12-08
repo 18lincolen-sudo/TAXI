@@ -41,7 +41,9 @@ export const passengerApi = {
    * Cancel an existing order
    */
   cancelOrder: (orderId: string): Promise<ApiResponse<any>> =>
-    sendToBackend('cancelOrder', { orderId }),
+    // FE-07: Pass token explicitly for consistency; sendToBackend falls back
+    // via PASSENGER_SESSION_ACTIONS but explicit is safer if the Set changes.
+    sendToBackend('cancelOrder', { orderId }, { token: localStorage.getItem('taxi_passenger_token') || '' }),
 
   /**
    * Submit driver rating
