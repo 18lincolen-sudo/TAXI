@@ -12,6 +12,7 @@ const {
     getStatus,
     normalizePhone,
     parseInboundAuthText,
+    resolveWhatsAppJid,
     toWaMeNumber,
     verifyApprovalLink,
     verifyIncomingMessage
@@ -158,4 +159,20 @@ test('rejects expired, malformed, and non-phone WhatsApp identities', async () =
     }), /Invalid login role/);
     await deletePendingSession(collection, session.sessionId);
     assert.equal(collection.documents.length, 0);
+});
+
+test('resolves a registered WhatsApp recipient and rejects unknown numbers', async () => {
+    let queriedNumber = '';
+    const sock = {
+        async onWhatsApp(number) {
+            queriedNumber = number;
+            return [{ exists: true, jid: '972501234567@s.whatsapp.net' }];
+        }
+    };
+
+    assert.equal(await resolveWhatsAppJid(sock, '+972 50-123-4567'), '972501234567@s.whatsapp.net');
+    assert.equal(queriedNumber, '972501234567');
+    assert.equal(await resolveWhatsAppJid({ onWhatsApp: async () => [] }, '0501234567'), '');
+    assert.equal(await resolveWhatsAppJid(sock, 'not-a-phone'), '');
+    await assert.rejects(() => resolveWhatsAppJid({}, '0501234567'), /lookup is unavailable/);
 });

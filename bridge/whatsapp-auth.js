@@ -22,6 +22,20 @@ function toWaMeNumber(value) {
     return /^[1-9]\d{9,14}$/.test(digits) ? digits : '';
 }
 
+async function resolveWhatsAppJid(sock, phone) {
+    const number = toWaMeNumber(phone);
+    if (!number) return '';
+    if (typeof sock?.onWhatsApp !== 'function') {
+        throw new Error('WhatsApp recipient lookup is unavailable');
+    }
+
+    const matches = await sock.onWhatsApp(number);
+    const recipient = Array.isArray(matches)
+        ? matches.find(match => match?.exists === true && typeof match.jid === 'string' && match.jid)
+        : null;
+    return recipient?.jid || '';
+}
+
 function getOwnPhone(sock, configuredNumber) {
     const configured = toWaMeNumber(configuredNumber);
     const ownJid = String(sock?.user?.id || '');
@@ -173,6 +187,7 @@ module.exports = {
     getStatus,
     normalizePhone,
     parseInboundAuthText,
+    resolveWhatsAppJid,
     toWaMeNumber,
     verifyApprovalLink,
     verifyIncomingMessage

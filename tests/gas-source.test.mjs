@@ -535,3 +535,55 @@ test('taxi registry public response excludes internal vehicle fields and approva
   );
   assert.equal(blockedTaxi.error_code, 'VEHICLE_NOT_FOUND');
 });
+
+test('resending an unassigned order broadcasts it, while cancelled orders are rejected', async () => {
+  const source = await fs.readFile(path.join(gasRoot, 'api', 'ActionHandlers.Orders.gs'), 'utf8');
+  const sentBroadcasts = [];
+  const sentAssignments = [];
+  let order = { order_id: 'TAXI-1047', status: 'broadcasted' };
+  const utils = {
+    getDataMap: (sheet) => new Map(sheet === 'Orders'
+      ? [[order.order_id, order]]
+      : [['DRV-1001', { driver_id: 'DRV-1001' }]]),
+    getLiteData: () => [order],
+    compareIds: (left, right) => String(left) === String(right),
+    normalizeStatus: value => String(value || '').trim().toLowerCase(),
+    error: (error, code) => ({ ok: false, error, code }),
+    json: value => value
+  };
+  const handlers = new Function(
+    'Utils',
+    'Schema',
+    'OrderStatus',
+    'OrderService',
+    'NotificationService',
+    `${source}; return _getOrdersActionHandlers();`
+  )(
+    utils,
+    { Sheets: { DRIVERS: 'Drivers' }, Columns: { Orders: [] } },
+    {
+      PENDING: 'pending',
+      BROADCASTED: 'broadcasted',
+      NOTIFICATION_FAILED: 'notification_failed',
+      CANCELLED: 'cancelled',
+      COMPLETED: 'completed'
+    },
+    {
+      resendDetails: (...args) => { sentBroadcasts.push(args); return { ok: true }; }
+    },
+    {
+      sendOrderTakenInGroup: (...args) => { sentAssignments.push(args); return { ok: true }; }
+    }
+  );
+
+  const broadcastResult = handlers.resendOrderDetails({ orderId: 'TAXI-1047' }, { setting: true });
+  assert.equal(broadcastResult.ok, true);
+  assert.equal(sentBroadcasts.length, 1);
+  assert.deepEqual(sentBroadcasts[0], ['TAXI-1047', { setting: true }, true]);
+
+  order = { order_id: 'TAXI-1047', status: 'cancelled' };
+  const cancelledResult = handlers.resendOrderDetails({ orderId: 'TAXI-1047' }, {});
+  assert.equal(cancelledResult.ok, false);
+  assert.equal(sentBroadcasts.length, 1);
+  assert.equal(sentAssignments.length, 0);
+});

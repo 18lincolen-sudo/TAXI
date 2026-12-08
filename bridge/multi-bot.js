@@ -22,7 +22,7 @@ const {
     getOwnPhone,
     getStatus,
     parseInboundAuthText,
-    toWaMeNumber,
+    resolveWhatsAppJid,
     verifyApprovalLink,
     verifyIncomingMessage
 } = require('./whatsapp-auth');
@@ -416,7 +416,10 @@ async function processQueue(role) {
             } catch (err) {
                 const errorMessage = String(err?.message || err).replace(/https?:\/\/\S+/gi, '[url]').slice(0, 200);
                 console.error(`❌ [${role}] Send failed: ${errorMessage}`);
-                if (attempt < CONFIG.RETRY.ATTEMPTS) {
+                const isBadRequest = errorMessage.toLowerCase() === 'bad-request' ||
+                    err?.output?.statusCode === 400 ||
+                    err?.data === 400;
+                if (!isBadRequest && attempt < CONFIG.RETRY.ATTEMPTS) {
                     const delay = CONFIG.RETRY.BASE_DELAY * Math.pow(2, attempt);
                     console.log(`⏳ [${role}] Retrying in ${delay}ms (attempt ${attempt + 1})`);
                     setTimeout(() => {
@@ -605,6 +608,14 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
         return res.status(403).json({ success: false, error: 'Driver verification origin is not allowed' });
     }
     try {
+        let recipientJid = '';
+        if (role === 'driver' && callbackOrigin) {
+            recipientJid = await resolveWhatsAppJid(sock, phone);
+            if (!recipientJid) {
+                return res.status(422).json({ success: false, error: 'Phone number is not registered on WhatsApp' });
+            }
+        }
+
         const collection = await getWhatsAppAuthCollection();
         if (!collection) return res.status(503).json({ success: false, error: 'WhatsApp login storage is unavailable' });
 
@@ -628,11 +639,13 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
             callbackOrigin
         });
         if (session.approvalUrl) {
-            const phoneNumber = toWaMeNumber(phone);
             const delivery = await queueMessageAndWait(
                 effectiveRole,  // BUG-04: השתמש ב-effective role, לא המקורי
-                `${phoneNumber}@s.whatsapp.net`,
-                `כדי לאשר את מספר הטלפון שלך ב-TAXIPRO, יש לפתוח את הקישור:\n${session.approvalUrl}\n\nהקישור אישי, חד־פעמי ותוקפו 5 דקות.`
+                recipientJid,
+                {
+                    text: `כדי לאשר את מספר הטלפון שלך ב-TAXIPRO, יש לפתוח את הקישור:\n${session.approvalUrl}\n\nהקישור אישי, חד־פעמי ותוקפו 5 דקות.`,
+                    linkPreview: null
+                }
             );
             if (!delivery.ok) {
                 await deletePendingSession(collection, session.sessionId);
