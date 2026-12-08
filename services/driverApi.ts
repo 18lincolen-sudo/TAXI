@@ -1,4 +1,4 @@
-import { ApiResponse, AcceptRidePayload, DriverPortalData, DriverRegistrationPayload, Order, Driver, SystemSettings } from '../types';
+import { ApiResponse, AcceptRidePayload, DriverPortalData, DriverRegistrationPayload, DriverRegistrationResponse, Order, Driver, SystemSettings, VehicleLookup } from '../types';
 import { sendToBackend, initializeApiUrl, compareIds } from './api';
 
 export { initializeApiUrl, sendToBackend, compareIds };
@@ -128,9 +128,9 @@ export const driverApi = {
   /**
    * Update driver profile details
    */
-  updateProfile: (updates: Partial<Driver>): Promise<ApiResponse<any>> => {
+  updateProfile: (updates: Partial<Driver>): Promise<ApiResponse<{ vehicle: VehicleLookup }>> => {
     const token = getDriverToken();
-    return sendToBackend('updateDriverProfile', { updates }, { token });
+    return sendToBackend<{ vehicle: VehicleLookup }>('updateDriverProfile', { updates }, { token });
   },
 
   requestPhoneChangeOtp: (phone: string): Promise<ApiResponse<any>> =>
@@ -145,6 +145,22 @@ export const driverApi = {
   getSettings: (): Promise<ApiResponse<SystemSettings>> =>
     sendToBackend('getSystemSettings')
 };
+
+export const lookupVehicle = (plate: string): Promise<ApiResponse<VehicleLookup>> =>
+  sendToBackend<VehicleLookup>('lookupVehicle', { plate }, { timeoutMs: 20000 });
+
+export const registerDriverSelf = (payload: Record<string, unknown>): Promise<ApiResponse<DriverRegistrationResponse>> =>
+  sendToBackend<DriverRegistrationResponse>('registerDriverSelf', payload);
+
+export const registerDriverAndAssignOrder = (
+  payload: Record<string, unknown>,
+  journeyToken?: string
+): Promise<ApiResponse<DriverRegistrationResponse>> =>
+  sendToBackend<DriverRegistrationResponse>(
+    'registerDriverAndAssignOrder',
+    payload,
+    journeyToken ? { token: journeyToken } : undefined
+  );
 
 // Re-export for backward compatibility if needed during migration
 export const registerDriver = driverApi.register;

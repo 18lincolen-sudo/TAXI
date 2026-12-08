@@ -1,11 +1,12 @@
 
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { updateDriverLocation, getDriver, clearDriverDebt } from '../services/adminApi';
+import { updateDriverLocation, getDriver, clearDriverDebt, adminRecheckVehicle, updateDriverStatus } from '../services/adminApi';
 import { Driver } from '../types';
-import { MapPin, Navigation, User, Phone, Shield, ArrowRight, Loader2 } from 'lucide-react';
+import { MapPin, Navigation, User, Phone, Shield, ArrowRight, Loader2, Car, RefreshCw, Ban, Unlock } from 'lucide-react';
 import { Toast } from '../components/Toast';
 import { ConfirmationModal } from '../components/ConfirmationModal';
+import { formatVehicleDate, hasVehicleFlag, vehicleStatusLabel } from '../utils/vehicle';
 
 export const DriverDetails: React.FC = () => {
   const { driverId } = useParams<{ driverId: string }>();
@@ -17,6 +18,8 @@ export const DriverDetails: React.FC = () => {
   // Toast + Confirm state
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [isRecheckingVehicle, setIsRecheckingVehicle] = useState(false);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
   useEffect(() => {
     if (driverId) fetchDriver(driverId);
@@ -89,6 +92,57 @@ export const DriverDetails: React.FC = () => {
     }
   };
 
+  const handleRecheckVehicle = async () => {
+    if (!driverId) return;
+    setIsRecheckingVehicle(true);
+    try {
+      const res = await adminRecheckVehicle(driverId);
+      if (res.ok && res.data?.vehicle) {
+        const vehicle = res.data.vehicle;
+        setDriver(current => current ? {
+          ...current,
+          vehicleCheckStatus: vehicle.status,
+          vehicleStatus: vehicle.status,
+          vehicleManufacturer: vehicle.manufacturer,
+          vehicleModel: vehicle.model,
+          vehicleYear: vehicle.year,
+          vehicleType: vehicle.vehicleType,
+          vehicleSeats: vehicle.seats,
+          vehicleTestExpiry: vehicle.testExpiry,
+          vehicleCancelled: vehicle.status === 'cancelled',
+          vehicleCancelledDate: vehicle.cancelledDate,
+          vehicleCheckedAt: vehicle.checkedAt
+        } : current);
+        setToast({ message: 'בדיקת הרכב עודכנה', type: 'success' });
+      } else {
+        setToast({ message: res.error || 'בדיקת הרכב נכשלה', type: 'error' });
+      }
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : 'שגיאת תקשורת בבדיקת הרכב', type: 'error' });
+    } finally {
+      setIsRecheckingVehicle(false);
+    }
+  };
+
+  const handleDriverStatus = async () => {
+    if (!driver || !window.confirm(`האם ${driver.status === 'blocked' ? 'לשחרר' : 'לחסום'} את הנהג ${driver.driverName}?`)) return;
+    const nextStatus = driver.status === 'blocked' ? 'active' : 'blocked';
+    setIsUpdatingStatus(true);
+    try {
+      const res = await updateDriverStatus(driver.driverId, nextStatus);
+      if (res.ok) {
+        setDriver({ ...driver, status: nextStatus });
+        setToast({ message: nextStatus === 'blocked' ? 'הנהג נחסם' : 'הנהג שוחרר', type: 'success' });
+      } else {
+        setToast({ message: res.error || 'עדכון סטטוס הנהג נכשל', type: 'error' });
+      }
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : 'שגיאת תקשורת בעדכון הסטטוס', type: 'error' });
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="admin-driver-details-page min-h-screen flex items-center justify-center">
@@ -158,6 +212,52 @@ export const DriverDetails: React.FC = () => {
             <MapPin className="text-blue-500" size={20} />
             <span>{driver.serviceArea}</span>
           </div>
+
+          {driver.status === 'active' && (
+            (hasVehicleFlag(driver.vehicleFlags, 'vehicle_cancelled') ||
+              hasVehicleFlag(driver.vehicleFlags, 'vehicle_not_taxi')) && (
+              <p role="alert" className="rounded-xl border-2 border-red-300 bg-red-50 p-3 text-sm font-black text-red-900">
+                הרכב מבוטל / לא מונית — בדוק את הרכב והחלט אם לחסום את הנהג.
+              </p>
+            )
+          )}
+
+          <section className="rounded-xl border border-slate-200 bg-slate-50 p-4" aria-labelledby="admin-driver-vehicle-title">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 id="admin-driver-vehicle-title" className="flex items-center gap-2 font-black text-slate-900"><Car size={18} /> הרכב</h2>
+              <button type="button" onClick={() => { void handleRecheckVehicle(); }} disabled={isRecheckingVehicle} className="admin-button-secondary inline-flex min-h-11 items-center gap-2 px-3 text-sm disabled:opacity-50">
+                {isRecheckingVehicle ? <Loader2 className="animate-spin" size={16} /> : <RefreshCw size={16} />}
+                בדוק מחדש
+              </button>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+              <dt className="text-slate-500">לוחית</dt><dd className="font-bold text-slate-900">{driver.taxiPlateNumber || '—'}</dd>
+              <dt className="text-slate-500">סוג רכב</dt><dd className="font-bold text-slate-900">{driver.vehicleType || '—'}</dd>
+              <dt className="text-slate-500">יצרן</dt><dd className="font-bold text-slate-900">{driver.vehicleManufacturer || '—'}</dd>
+              <dt className="text-slate-500">דגם</dt><dd className="font-bold text-slate-900">{driver.vehicleModel || '—'}</dd>
+              <dt className="text-slate-500">שנה</dt><dd className="font-bold text-slate-900">{driver.vehicleYear || '—'}</dd>
+              <dt className="text-slate-500">מספר מקומות</dt><dd className="font-bold text-slate-900">{driver.vehicleSeats ?? '—'}</dd>
+              <dt className="text-slate-500">תוקף טסט</dt><dd className="font-bold text-slate-900">{formatVehicleDate(driver.vehicleTestExpiry)}</dd>
+              <dt className="text-slate-500">מצב ביטול</dt><dd className="font-bold text-slate-900">{driver.vehicleCancelled === true || String(driver.vehicleCancelled || '').toLowerCase() === 'true' ? 'מבוטל' : 'לא מבוטל'}</dd>
+              {driver.vehicleCancelledDate && <><dt className="text-slate-500">תאריך ביטול</dt><dd className="font-bold text-slate-900">{formatVehicleDate(driver.vehicleCancelledDate)}</dd></>}
+              <dt className="text-slate-500">בדיקה אחרונה</dt><dd className="font-bold text-slate-900">{driver.vehicleCheckedAt || '—'}</dd>
+              <dt className="text-slate-500">סטטוס בדיקה</dt><dd className={`font-bold ${
+                driver.vehicleCheckStatus === 'verified' ? 'text-emerald-700'
+                  : ['expired_test'].includes(String(driver.vehicleCheckStatus || '')) ? 'text-amber-800'
+                    : ['cancelled', 'not_taxi', 'not_found'].includes(String(driver.vehicleCheckStatus || '')) ? 'text-red-700'
+                      : 'text-slate-700'
+              }`}>{vehicleStatusLabel(driver.vehicleCheckStatus)}</dd>
+            </dl>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {driver.approvalSource === 'auto_vehicle' && <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">אושר אוטומטית</span>}
+              {driver.approvalSource === 'manual_admin' && <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-800">אושר ידנית</span>}
+              {driver.vehicleFlags?.includes('duplicate_plate') && <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-800">לוחית כפולה</span>}
+            </div>
+          </section>
+          <button type="button" onClick={() => { void handleDriverStatus(); }} disabled={isUpdatingStatus} className={`inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 font-bold text-white disabled:opacity-50 ${driver.status === 'blocked' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700'}`}>
+            {isUpdatingStatus ? <Loader2 size={18} className="animate-spin" /> : driver.status === 'blocked' ? <Unlock size={18} /> : <Ban size={18} />}
+            {driver.status === 'blocked' ? 'שחרר נהג' : 'חסום נהג'}
+          </button>
 
           <hr className="border-gray-100 my-4" />
 

@@ -4,7 +4,8 @@ import {
   Driver,
   LoginPayload,
   DashboardStats,
-  SystemSettings
+  SystemSettings,
+  AdminVehicleLookup
 } from '../types';
 import { normalizeResponseKeys as toCamelCase, toSnakeCaseLite as toSnakeCase } from '../utils/apiUtils';
 import { sendToBackend, DEFAULT_WEBAPP_URL, compareIds, initializeApiUrl, getBridgeStatus as getBridgeStatusFromApi } from './api';
@@ -92,6 +93,9 @@ export const getDrivers = (payload: any = {}) =>
 
 export const getDriver = (id: string) =>
   sendToBackend<any>('getDriver', { driverId: id });
+
+export const adminRecheckVehicle = (driverId: string): Promise<ApiResponse<{ vehicle: AdminVehicleLookup }>> =>
+  sendToBackend<{ vehicle: AdminVehicleLookup }>('adminRecheckVehicle', { driverId });
 
 export const updateDriverStatus = (driverId: string, status: string) =>
   sendToBackend<any>('updateDriverStatus', { driverId, status });

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, Link, useNavigate, useLocation } from 'react-router-dom';
-import { sendToBackend } from '../services/driverApi';
+import { registerDriverAndAssignOrder, registerDriverSelf } from '../services/driverApi';
 import { User, Phone, MapPin, CheckCircle, AlertCircle, Send, ChevronDown, Loader2, Zap, ArrowRight, Check } from 'lucide-react';
 import { ISRAEL_DISTRICTS } from '../locations';
 import { normalizePhone, isValidPhone } from '../utils/phone';
@@ -12,6 +12,9 @@ import { DRIVER_ROUTES } from '../config/routes';
 import { DriverStatePanel } from '../components/DriverStatePanel';
 import { DriverTermsDialog } from '../components/accept-ride/DriverTermsDialog';
 import { rememberDriverTerms } from '../components/accept-ride/driverFlow';
+import { useVehicleLookup } from '../hooks/useVehicleLookup';
+import { formatVehicleDate, normalizeVehiclePlate, TEST_EXPIRY_LABEL, vehicleStatusLabel } from '../utils/vehicle';
+import { VehicleLookup } from '../types';
 import {
   clearPendingWhatsAppLogin,
   loadPendingWhatsAppLogin,
@@ -39,7 +42,7 @@ const driverSchema = z.object({
   }),
   serviceArea: z.string().min(1, 'חובה לבחור אזור שירות'),
   licenseNumber: z.string().min(5, 'מספר רישיון לא תקין'),
-  taxiPlateNumber: z.string().min(6, 'מספר כובע/לוחית לא תקין'),
+  taxiPlateNumber: z.string().regex(/^\d{7,8}$/, 'יש להזין לוחית רישוי בת 7–8 ספרות'),
   telegramId: z.string().optional(),
   telegramUsername: z.string().optional(),
   orderId: z.string().optional(),
@@ -50,21 +53,24 @@ const driverSchema = z.object({
 
 type DriverForm = z.infer<typeof driverSchema>;
 
-const saveDriverRegistrationDraft = (draft: DriverForm) => {
+const saveDriverRegistrationDraft = (draft: DriverForm, vehicle?: VehicleLookup) => {
   try {
-    sessionStorage.setItem(DRIVER_REGISTRATION_DRAFT_KEY, JSON.stringify(draft));
+    sessionStorage.setItem(DRIVER_REGISTRATION_DRAFT_KEY, JSON.stringify({ form: draft, vehicle }));
   } catch {
     // The form remains usable when session storage is unavailable.
   }
 };
 
-const loadDriverRegistrationDraft = (): DriverForm | null => {
+const loadDriverRegistrationDraft = (): { form: DriverForm; vehicle?: VehicleLookup } | null => {
   try {
     const raw = sessionStorage.getItem(DRIVER_REGISTRATION_DRAFT_KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    const result = driverSchema.safeParse(parsed);
-    return result.success ? result.data : null;
+    const saved = parsed && typeof parsed === 'object' && 'form' in parsed
+      ? parsed as { form: unknown; vehicle?: VehicleLookup }
+      : { form: parsed };
+    const result = driverSchema.safeParse(saved.form);
+    return result.success ? { form: result.data, vehicle: saved.vehicle } : null;
   } catch {
     return null;
   }
@@ -84,12 +90,14 @@ export const DriverRegistration: React.FC = () => {
   const location = useLocation();
   const [status, setStatus] = useState<'idle' | 'success' | 'checking' | 'verifying' | 'submitting'>('idle');
   const [serverError, setServerError] = useState('');
+  const [plateError, setPlateError] = useState('');
   const [authSession, setAuthSession] = useState<WhatsAppLoginSession | null>(null);
   const [verifiedSessionId, setVerifiedSessionId] = useState('');
   const [registrationOutcome, setRegistrationOutcome] = useState<{
     approvalPending: boolean;
     rideAssigned: boolean;
     paymentBypassed: boolean;
+    autoApproved: boolean;
   } | null>(null);
   const [isTermsOpen, setIsTermsOpen] = useState(false);
   const registrationRequestId = useRef<string | null>(null);
@@ -100,7 +108,7 @@ export const DriverRegistration: React.FC = () => {
   const [isPhoneSystemSource, setIsPhoneSystemSource] = useState(false);
   const [isTelegramSystemSource, setIsTelegramSystemSource] = useState(false);
 
-  const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting } } = useForm<DriverForm>({
+  const { register, handleSubmit, setValue, watch, getValues, formState: { errors, isSubmitting } } = useForm<DriverForm>({
     resolver: zodResolver(driverSchema),
     defaultValues: {
       driverName: searchParams.get('name') ? decodeURIComponent(searchParams.get('name')!) : '',
@@ -117,6 +125,8 @@ export const DriverRegistration: React.FC = () => {
 
   const watchedPhone = watch('phone');
   const watchedTelegramId = watch('telegramId');
+  const watchedPlate = watch('taxiPlateNumber');
+  const vehicleLookup = useVehicleLookup(watchedPlate || '');
   const orderId = searchParams.get('orderId');
 
   useEffect(() => {
@@ -129,17 +139,24 @@ export const DriverRegistration: React.FC = () => {
       return;
     }
     const draft = loadDriverRegistrationDraft();
-    if (draft && normalizePhone(draft.phone) === pending.phone) {
-      (Object.keys(draft) as Array<keyof DriverForm>).forEach((key) => {
-        setValue(key, draft[key], { shouldValidate: false });
+    if (draft && normalizePhone(draft.form.phone) === pending.phone) {
+      (Object.keys(draft.form) as Array<keyof DriverForm>).forEach((key) => {
+        setValue(key, draft.form[key], { shouldValidate: false });
       });
-      registrationPayload.current = draft;
+      registrationPayload.current = draft.form;
+      vehicleLookup.restore(draft.vehicle);
     } else {
       setValue('phone', pending.phone, { shouldValidate: false });
     }
     setAuthSession(pending.session);
     setStatus('verifying');
-  }, [searchParams, setValue]);
+  }, [searchParams, setValue, vehicleLookup.restore]);
+
+  useEffect(() => {
+    if (vehicleLookup.state.vehicle) {
+      saveDriverRegistrationDraft(getValues(), vehicleLookup.state.vehicle);
+    }
+  }, [vehicleLookup.state, getValues]);
 
   // Effect to determine source of data (System vs Manual)
   useEffect(() => {
@@ -181,7 +198,6 @@ export const DriverRegistration: React.FC = () => {
     setServerError('');
     const normalized = normalizePhone(data.phone);
     try {
-      const action = data.orderId ? 'registerDriverAndAssignOrder' : 'registerDriverSelf';
       if (!registrationRequestId.current) {
         const random = typeof crypto !== 'undefined' && crypto.randomUUID
           ? crypto.randomUUID()
@@ -190,43 +206,51 @@ export const DriverRegistration: React.FC = () => {
       }
 
       // Ensure normalized phone is sent
-      const payload = {
+      const payload: Record<string, unknown> = {
         ...data,
         phone: normalized,
+        taxiPlateNumber: normalizeVehiclePlate(data.taxiPlateNumber),
         inviteToken: searchParams.get('inviteToken') || '',
         whatsappSessionId: sessionId,
         idempotencyKey: registrationRequestId.current
       };
       const journeyToken = localStorage.getItem('taxi_ride_journey_token') || '';
-      const res = await sendToBackend(action, payload, journeyToken
-        ? { token: journeyToken }
-        : undefined);
+      const res = data.orderId
+        ? await registerDriverAndAssignOrder(payload, journeyToken)
+        : await registerDriverSelf(payload);
 
-      if (res.ok) {
+      if (res.ok && res.data) {
         // Save normalized phone to ensure consistency
         localStorage.setItem('driver_phone', normalized);
         // The terms were accepted in this form; do not ask again on each ride.
         rememberDriverTerms(normalized);
-        const resData = (res as any).data || {};
+        const resData = res.data;
+        const responseStatus = String(resData.status || '').trim().toLowerCase();
+        const registrationToken = resData.token || '';
         const approvalPending = resData.registrationPending === true ||
-          String(resData.status || '').trim().toLowerCase() === 'pending_approval';
-        if (!approvalPending && !resData.token) {
+          ['pending_approval', 'pending', 'unverified'].includes(responseStatus);
+        if (approvalPending && registrationToken) {
+          throw new Error('תשובת ההרשמה אינה תקינה. נהג ממתין לא יכול לקבל אסימון כניסה.');
+        }
+        if (!approvalPending && (!registrationToken || responseStatus !== 'active')) {
           throw new Error('תשובת ההרשמה אינה תקינה. יש לנסות שוב או לפנות למנהל התחנה.');
         }
         if (approvalPending) {
           localStorage.removeItem('taxi_driver_token');
           localStorage.removeItem('taxi_driver_id');
         } else {
-          localStorage.setItem('taxi_driver_token', resData.token);
-          if (resData.driver_id) localStorage.setItem('taxi_driver_id', resData.driver_id);
+          localStorage.setItem('taxi_driver_token', registrationToken);
+          const driverId = resData.driver_id || resData.driverId;
+          if (driverId) localStorage.setItem('taxi_driver_id', driverId);
           localStorage.removeItem('taxi_ride_journey_token');
           localStorage.removeItem('taxi_ride_journey_order');
         }
 
         setRegistrationOutcome({
           approvalPending,
-          rideAssigned: !approvalPending && (resData.rideAssigned === true || !!orderId),
-          paymentBypassed: resData.paymentBypassed === true
+          rideAssigned: !approvalPending && resData.rideAssigned === true,
+          paymentBypassed: resData.paymentBypassed === true,
+          autoApproved: resData.autoApproved === true
         });
         clearPendingWhatsAppLogin('driver');
         clearDriverRegistrationReturn();
@@ -236,7 +260,14 @@ export const DriverRegistration: React.FC = () => {
         registrationPayload.current = null;
         setStatus('success');
       } else {
-        setServerError(res.error || 'שגיאה בהרשמה');
+        const errorCode = res.error_code || res.errorCode;
+        if (errorCode === 'VEHICLE_NOT_FOUND') {
+          setPlateError('הרכב אינו רשום כמונית פעילה במאגר משרד התחבורה.');
+        } else if (errorCode === 'VEHICLE_TEST_EXPIRED') {
+          setPlateError('תוקף הטסט פג. הבקשה תועבר לאישור התחנה.');
+        } else {
+          setServerError(res.error || 'שגיאה בהרשמה');
+        }
         clearPendingWhatsAppLogin('driver');
         clearDriverRegistrationReturn();
         setAuthSession(null);
@@ -258,7 +289,10 @@ export const DriverRegistration: React.FC = () => {
     setServerError('');
     const normalizedData = { ...data, phone: normalizePhone(data.phone) };
     registrationPayload.current = normalizedData;
-    saveDriverRegistrationDraft(normalizedData);
+    saveDriverRegistrationDraft({
+      ...normalizedData,
+      taxiPlateNumber: normalizeVehiclePlate(normalizedData.taxiPlateNumber)
+    }, vehicleLookup.state.vehicle);
 
     if (verifiedSessionId) {
       await submitDriverRegistration(normalizedData, verifiedSessionId);
@@ -350,6 +384,15 @@ export const DriverRegistration: React.FC = () => {
     navigate(`${DRIVER_ROUTES.payment}?${query.toString()}`, { replace: true });
   };
 
+  useEffect(() => {
+    if (status !== 'success' || registrationOutcome?.approvalPending) return;
+    const timer = window.setTimeout(() => {
+      if (orderId && registrationOutcome?.rideAssigned) goToPayment();
+      else navigate(DRIVER_ROUTES.portal, { replace: true });
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, [status, registrationOutcome, orderId, navigate]);
+
   const cancelVerification = () => {
     clearPendingWhatsAppLogin('driver');
     clearDriverRegistrationReturn();
@@ -394,7 +437,9 @@ export const DriverRegistration: React.FC = () => {
           icon={CheckCircle}
           title={approvalPending
             ? 'ההרשמה ממתינה לאישור מנהל התחנה'
-            : orderId ? 'הנסיעה שויכה בהצלחה' : 'ההרשמה נקלטה'}
+            : registrationOutcome?.autoApproved
+              ? 'ברוך הבא, הרכב אומת והחשבון הופעל'
+              : orderId ? 'הנסיעה שויכה בהצלחה' : 'ההרשמה נקלטה'}
           tone={approvalPending ? 'warning' : 'success'}
           className="max-w-md"
           description={
@@ -406,7 +451,9 @@ export const DriverRegistration: React.FC = () => {
                 ? registrationOutcome.paymentBypassed
                   ? 'פרטי הנהג והנסיעה אושרו. אפשר להמשיך ישירות למסך פרטי הנסיעה.'
                   : 'פרטי הנהג סונכרנו עם ההזמנה. אפשר להמשיך עכשיו למסך התשלום ולקבל את פרטי הנסיעה.'
-                : 'מספר הטלפון אומת וההרשמה נקלטה. אפשר להיכנס לאזור הנהג.'}</p>
+                : registrationOutcome?.autoApproved
+                  ? 'הרכב אומת והחשבון הופעל. מעבירים אותך לפורטל הנהג.'
+                  : 'מספר הטלפון אומת וההרשמה נקלטה. מעבירים אותך לפורטל הנהג.'}</p>
           }
         >
           {orderId && !approvalPending && registrationOutcome?.rideAssigned ? (
@@ -414,8 +461,8 @@ export const DriverRegistration: React.FC = () => {
               {registrationOutcome.paymentBypassed ? 'לפרטי הנסיעה' : 'המשך לתשלום עמלה'}
             </button>
           ) : (
-            <button type="button" onClick={leaveToLogin} className="tp-cta">
-              מעבר למסך הכניסה
+            <button type="button" onClick={() => navigate(DRIVER_ROUTES.portal, { replace: true })} className="tp-cta">
+              מעבר לפורטל הנהג
             </button>
           )}
         </DriverStatePanel>
@@ -555,11 +602,66 @@ export const DriverRegistration: React.FC = () => {
                 id="taxiPlateNumber"
                 {...register('taxiPlateNumber')}
                 type="text"
+                inputMode="numeric"
+                dir="ltr"
+                value={watchedPlate || ''}
+                onChange={(event) => {
+                  setValue('taxiPlateNumber', normalizeVehiclePlate(event.target.value), { shouldValidate: true });
+                  setPlateError('');
+                }}
+                onBlur={() => { void vehicleLookup.check(watchedPlate || ''); }}
                 aria-invalid={!!errors.taxiPlateNumber}
                 className={`driver-registration-input w-full p-4 border ${errors.taxiPlateNumber ? 'border-red-500' : 'border-slate-200'} rounded-2xl focus:ring-4 focus:ring-blue-500/15 focus:border-blue-500 outline-none bg-white text-slate-900 font-bold text-lg transition-all`}
-                placeholder="00-000-00"
+                placeholder="12345678"
               />
               {errors.taxiPlateNumber && <p role="alert" className="tp-field-error">{errors.taxiPlateNumber.message}</p>}
+              {plateError && <p role="alert" className="tp-field-error">{plateError}</p>}
+              {vehicleLookup.state.status === 'loading' && (
+                <p className="flex items-center gap-2 text-sm text-slate-600" role="status">
+                  <Loader2 className="animate-spin" size={16} /> בודק מול מאגר משרד התחבורה…
+                </p>
+              )}
+              {vehicleLookup.state.vehicle?.status === 'verified' && (
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+                  <p className="flex items-center gap-2 font-black"><CheckCircle size={18} /> אומת כמונית פעילה</p>
+                  <p className="mt-2">{vehicleLookup.state.vehicle.manufacturer || '—'} · {vehicleLookup.state.vehicle.model || '—'} · {vehicleLookup.state.vehicle.year || '—'}</p>
+                  <p>מספר מקומות: {vehicleLookup.state.vehicle.seats ?? '—'}</p>
+                  <p>{TEST_EXPIRY_LABEL}: {formatVehicleDate(vehicleLookup.state.vehicle.testExpiry)}</p>
+                  <p className="mt-2 font-bold">הרכב אומת. החשבון יופעל אוטומטית עם השלמת ההרשמה</p>
+                </div>
+              )}
+              {vehicleLookup.state.vehicle?.status === 'expired_test' && (
+                <p className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-bold text-amber-900" role="status">
+                  {TEST_EXPIRY_LABEL} פג ב-{formatVehicleDate(vehicleLookup.state.vehicle.testExpiry)}. הבקשה תועבר לאישור התחנה
+                </p>
+              )}
+              {vehicleLookup.state.vehicle?.status === 'cancelled' && (
+                <p className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900" role="status">
+                  הרכב רשום כמבוטל במאגר. הבקשה תיבדק ידנית על ידי התחנה
+                </p>
+              )}
+              {['not_taxi', 'not_found', 'invalid_plate'].includes(vehicleLookup.state.vehicle?.status || '') && (
+                <p className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="status">
+                  המספר אינו רשום כמונית במאגר משרד התחבורה. ניתן להמשיך, והבקשה תיבדק ידנית
+                </p>
+              )}
+              {(vehicleLookup.state.status === 'unavailable' || vehicleLookup.state.status === 'rate_limited'
+                || ['unavailable', 'unavailable_expiry'].includes(vehicleLookup.state.vehicle?.status || '')) && (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700" role="status">
+                  <p>לא ניתן לאמת כעת. ניתן להמשיך, והבקשה תיבדק ידנית</p>
+                  <button type="button" onClick={() => { void vehicleLookup.check(watchedPlate || ''); }} className="mt-2 font-bold text-blue-700 underline">
+                    בדוק שוב
+                  </button>
+                </div>
+              )}
+              {vehicleLookup.state.vehicle && ![
+                'verified', 'expired_test', 'cancelled', 'not_taxi', 'not_found',
+                'invalid_plate', 'unavailable', 'unavailable_expiry', 'skipped'
+              ].includes(vehicleLookup.state.vehicle.status) && (
+                <p className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700" role="status">
+                  {vehicleStatusLabel(vehicleLookup.state.vehicle.status)}. הבקשה תיבדק ידנית על ידי התחנה
+                </p>
+              )}
             </div>
           </div>
 

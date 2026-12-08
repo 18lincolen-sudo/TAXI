@@ -112,7 +112,7 @@
 |---|---|---|---|
 | `verifyPassengerToken` | phone + token נוסע | `{ phone, token }` | בדיקת תוקף session לפני הצגת נתיב מוגן. |
 | `completeWhatsAppLogin` | session WhatsApp שניתן לתביעה | `{ sessionId, role: "passenger", name? }` | GAS תובע את האימות מה־Bridge ומחזיר `phone`, `token`; שם נשלח רק בהרשמה. |
-| `getSystemSettings` | ציבורי | ללא שדות | החזרת הגדרות ציבוריות/allowlisted עבור ממשק הנוסע. אין להעביר סודות או להניח שכל הגדרת admin מוחזרת. |
+| `getSystemSettings` | ציבורי | ללא שדות | החזרת הגדרות ציבוריות/allowlisted עבור ממשק הנוסע. אין להעביר סודות או להניח שכל הגדרת admin מוחזרת; בקרות הפיילוט `PAYMENT_REQUESTS_ENABLED` ו־`FREE_RIDES_PER_NEW_DRIVER` אינן מוחזרות לנוסע. |
 | `searchAddress` | ציבורי | `{ q, lat?, lon? }` | חיפוש כתובת; `q` קצר משני תווים מחזיר מערך ריק ללא קואורדינטות, ובקואורדינטות מתבצע reverse geocoding. חיפוש טקסט משתמש ב־GraphHopper, Google Places ואז geocoder מובנה. התשובה היא `{ data: [...], provider? }`; בהתאם לספק, איבר עשוי לכלול `displayName`, `name`, `fullAddress`, קואורדינטות או `placeId`. |
 | `calculatePrice` | ציבורי | `{ pickupAddress, pickupExactAddress?, destinationAddress, destinationExactAddress?, pickupLat?, pickupLng?, destLat?, destLng?, pickupDate?, pickupTime? }` | `data` כולל `price`, `distanceKm`, `duration`, `multiplier`, `pricingSource`, `fallbackWarning`. |
 | `createOrder` | token נוסע; טלפון payload חייב להתאים לטלפון ה־token | פרטי נוסע, מסלול, זמן, מחיר, תשלום וכו׳ | יצירת הזמנה והחזרת `orderId` ו־`notificationState`. |
@@ -241,6 +241,10 @@
 - `BRIDGE_API_KEY` — סוד server-side בין GAS ל־Bridge; לא לחשוף בדפדפן או במסמך.
 
 בצד השרת, GAS הוא שער ההרשאות והשירותים. Google Sheets משמש מקור נתונים להזמנות/לקוחות לפי שירותי הדומיין; Firebase משמש אינטגרציה פנימית/מיקום נהג לפי תצורת השרת. הממשק אינו צריך Firebase client SDK כדי לבצע פעולות נוסע.
+
+### בקרות תשלום הנהגים אינן חלק מזרימת הנוסע
+
+המתג הגלובלי `PAYMENT_REQUESTS_ENABLED` ומכסת `FREE_RIDES_PER_NEW_DRIVER` חלים על בקשות עמלה של נהגים בלבד. הם אינם משנים את מחיר הנסיעה, את אמצעי התשלום שבחר הנוסע או את יצירת ההזמנה. נקודת הקצה הציבורית `getSystemSettings` מחזירה allowlist ואינה כוללת את שני המפתחות האלה; החלטת הפטור נעשית ב־GAS בזרימת שיוך/תשלום הנהג.
 
 ## 13. פערים והתנהגויות קיימות שיש לשמר או לקבל עליהן החלטה
 

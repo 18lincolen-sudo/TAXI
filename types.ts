@@ -90,6 +90,53 @@ export interface Driver {
   carModel?: string;
   carColor?: string;
   sessionSecret?: string;
+  vehicleCheckStatus?: VehicleLookup['status'];
+  vehicleStatus?: VehicleLookup['status'];
+  vehicleManufacturer?: string;
+  vehicleModel?: string;
+  vehicleYear?: number | null;
+  vehicleType?: string;
+  vehicleSeats?: number | null;
+  vehicleTestExpiry?: string;
+  vehicleCheckedAt?: string;
+  vehicleCancelled?: boolean | string;
+  vehicleCancelledDate?: string;
+  vehicleColor?: string;
+  vehicleFlags?: string[] | string;
+  approvalSource?: 'auto_vehicle' | 'manual_admin' | 'manual_add' | string;
+}
+
+export interface VehicleLookup {
+  status: 'verified' | 'expired_test' | 'not_found' | 'not_taxi' | 'cancelled' | 'unavailable' | 'unavailable_expiry' | 'invalid_plate' | 'skipped';
+  plate: string;
+  vehicleType?: string;
+  manufacturer?: string;
+  model?: string;
+  year?: number | null;
+  testExpiry?: string;
+  testExpired?: boolean;
+  seats?: number | null;
+  checkedAt?: string;
+}
+
+export interface AdminVehicleLookup extends VehicleLookup {
+  cancelled?: boolean;
+  cancelledDate?: string;
+}
+
+export interface DriverRegistrationResponse {
+  driver_id?: string;
+  driverId?: string;
+  driver_name?: string;
+  phone?: string;
+  status?: string;
+  approvalRequired?: boolean;
+  registrationPending?: boolean;
+  rideAssigned?: boolean;
+  paymentBypassed?: boolean;
+  autoApproved?: boolean;
+  vehicle?: VehicleLookup;
+  token?: string;
 }
 
 export interface GoogleProfile {
@@ -115,7 +162,10 @@ export interface DriverPortalData {
   driver: Pick<
     Driver,
     'driverId' | 'driverName' | 'phone' | 'status' | 'serviceArea' |
-    'licenseNumber' | 'taxiPlateNumber' | 'averageRating'
+    'licenseNumber' | 'taxiPlateNumber' | 'averageRating' |
+    'vehicleCheckStatus' | 'vehicleStatus' | 'vehicleManufacturer' | 'vehicleModel' | 'vehicleYear' |
+    'vehicleType' | 'vehicleSeats' | 'vehicleTestExpiry' | 'vehicleCheckedAt' |
+    'vehicleCancelled' | 'vehicleCancelledDate' | 'vehicleFlags'
   >;
   stats: {
     totalRides: number;
@@ -176,6 +226,7 @@ export interface ApiResponse<T> {
   data?: T;
   error?: string;
   error_code?: string;
+  errorCode?: string;
   message?: string;
   takenBy?: string;
   platform?: string;
@@ -329,6 +380,10 @@ export interface SystemSettings {
   ENABLE_AUTO_BOT?: string | boolean;
   PAYMENT_REQUESTS_ENABLED?: string | boolean;
   FREE_RIDES_PER_NEW_DRIVER?: string | number;
+  VEHICLE_CHECK_MODE?: 'off' | 'warn' | 'block' | string;
+  VEHICLE_AUTO_APPROVE?: 'TRUE' | 'FALSE' | string | boolean;
+  VEHICLE_BLOCK_EXPIRED_TEST?: 'TRUE' | 'FALSE' | string | boolean;
+  VEHICLE_TEST_WARN_DAYS?: string | number;
   APP_URL?: string;
   [key: string]: any;
 }

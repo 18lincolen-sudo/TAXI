@@ -248,6 +248,18 @@ export const Settings: React.FC = () => {
       if (!Object.prototype.hasOwnProperty.call(formattedData, 'FREE_RIDES_PER_NEW_DRIVER')) {
         formattedData.FREE_RIDES_PER_NEW_DRIVER = '10';
       }
+      if (!Object.prototype.hasOwnProperty.call(formattedData, 'VEHICLE_CHECK_MODE')) {
+        formattedData.VEHICLE_CHECK_MODE = 'warn';
+      }
+      if (!Object.prototype.hasOwnProperty.call(formattedData, 'VEHICLE_AUTO_APPROVE')) {
+        formattedData.VEHICLE_AUTO_APPROVE = 'TRUE';
+      }
+      if (!Object.prototype.hasOwnProperty.call(formattedData, 'VEHICLE_BLOCK_EXPIRED_TEST')) {
+        formattedData.VEHICLE_BLOCK_EXPIRED_TEST = 'FALSE';
+      }
+      if (!Object.prototype.hasOwnProperty.call(formattedData, 'VEHICLE_TEST_WARN_DAYS')) {
+        formattedData.VEHICLE_TEST_WARN_DAYS = '30';
+      }
 
       // Auto-fill fallback from .env if missing from backend
       if (!formattedData['WHATSAPP_RENDER_URL'] && import.meta.env.VITE_WHATSAPP_RENDER_URL) {
@@ -430,6 +442,12 @@ export const Settings: React.FC = () => {
       setToast({ message: 'מספר הנסיעות החינמיות חייב להיות מספר שלם שאינו שלילי.', type: 'error' });
       return;
     }
+    const vehicleWarnDaysValue = settings.VEHICLE_TEST_WARN_DAYS ?? '';
+    const vehicleWarnDays = Number(vehicleWarnDaysValue);
+    if (!/^\d+$/.test(vehicleWarnDaysValue) || !Number.isInteger(vehicleWarnDays) || vehicleWarnDays < 1 || vehicleWarnDays > 365) {
+      setToast({ message: 'מספר ימי האזהרה לטסט חייב להיות מספר שלם בין 1 ל-365.', type: 'error' });
+      return;
+    }
 
     setStatus('saving');
     const res = await saveSettings(settings); // Send exactly what matches the Sheet
@@ -497,24 +515,48 @@ export const Settings: React.FC = () => {
               רענן
             </button>
             <button type="button" onClick={async () => {
-              if (confirm('הפעולה תשלים גיליונות, כותרות והגדרות חסרים בלי למחוק נתונים קיימים. היא לא תשנה טריגרים. להמשיך?')) {
-                setStatus('saving');
-                const res = await sendToBackend<any>('setupSystem', {});
-                setStatus('idle');
+              if (!confirm('ההתקנה תיצור גיבוי של הגיליון, תשלים ותאמת סכמות, תתקין ותבדוק טריגרים, תגבה את הקרנות Firebase לגיליונות גיבוי, ואז תריץ סנכרון מלא. הסנכרון מחליף את הקרנת active_orders ב-Firebase ומעדכן את הנהגים. להמשיך?')) return;
+              setStatus('saving');
+              try {
+                const res = await sendToBackend<any>('setupSystem', {}, { timeoutMs: 300000 });
                 if (res.ok) {
-                  const warnings = res.data?.warnings || [];
+                  const completedSteps = (res.data?.steps || []).filter((step: any) => step.ok).map((step: any) => step.name);
+                  const initStep = (res.data?.steps || []).find((step: any) => step.name === 'systemInit');
+                  const warnings = initStep?.data?.warnings || [];
                   setToast({
-                    message: warnings.length
-                      ? `הגיליונות וההגדרות נבדקו; נדרשת השלמת תצורה: ${warnings[0]}`
-                      : 'הגיליונות והגדרות המערכת נבדקו. התקנה/הסרה של טריגרים נעשית בנפרד.',
+                    message: [
+                      `ההתקנה הושלמה. שלבים שאומתו: ${completedSteps.join(', ') || 'לא התקבל פירוט שלבים'}`,
+                      warnings.length ? `אזהרות תצורה: ${warnings.join('; ')}` : ''
+                    ].filter(Boolean).join(' | '),
                     type: warnings.length ? 'info' : 'success'
                   });
-                  fetchSettings();
+                  await fetchSettings();
                 } else {
-                  setToast({ message: 'שגיאה בהתקנה: ' + res.error, type: 'error' });
+                  const steps = res.data?.steps || [];
+                  const failedStep = steps.find((step: any) => !step.ok);
+                  const nestedFailure = failedStep?.data?.steps?.find((step: any) => !step.ok);
+                  const downstreamFailures = failedStep?.data?.failures;
+                  const detail = nestedFailure
+                    ? `${failedStep.name}/${nestedFailure.name}: ${nestedFailure.error || 'נכשל'}`
+                    : downstreamFailures?.length
+                      ? `${failedStep.name}: ${downstreamFailures.map((failure: any) => `${failure.step}: ${failure.error}`).join('; ')}`
+                      : failedStep?.data?.missing?.length || failedStep?.data?.duplicates?.length || failedStep?.data?.invalid?.length
+                        ? `${failedStep.name}: ${[
+                          failedStep.data.missing?.length ? `חסרים: ${failedStep.data.missing.join(', ')}` : '',
+                          failedStep.data.duplicates?.length ? `כפולים: ${failedStep.data.duplicates.join(', ')}` : '',
+                          failedStep.data.invalid?.length ? `לא תקינים: ${failedStep.data.invalid.map((trigger: any) => trigger.handler).join(', ')}` : ''
+                        ].filter(Boolean).join('; ')}`
+                    : failedStep
+                      ? `${failedStep.name}: ${failedStep.error || 'נכשל'}`
+                      : res.error || 'בדוק את דוח השלבים';
+                  setToast({ message: `ההתקנה נעצרה: ${detail}`, type: 'error' });
                 }
+              } catch (error) {
+                setToast({ message: error instanceof Error ? error.message : 'שגיאה בהרצת התקנת המערכת', type: 'error' });
+              } finally {
+                setStatus('idle');
               }
-            }} className="admin-action-setup admin-button-secondary inline-flex min-h-11 items-center gap-2">
+            }} disabled={status === 'saving'} className="admin-action-setup admin-button-secondary inline-flex min-h-11 items-center gap-2">
               <Zap size={20} />
               התקן
             </button>
@@ -589,6 +631,68 @@ export const Settings: React.FC = () => {
                 color="amber"
                 size="md"
               />
+            </div>
+          </section>
+
+          <section className="rounded-3xl border border-blue-200 bg-blue-50/60 p-5 space-y-4">
+            <div>
+              <h2 className="text-lg font-black text-slate-900">אימות רכב ואישור אוטומטי</h2>
+              <p className="mt-1 text-sm text-slate-600">השרת בודק את הרכב ומחליט אם לאשר נהג או להעביר את הבקשה לבדיקה ידנית.</p>
+            </div>
+            <fieldset className="rounded-2xl border border-blue-100 bg-white p-4 space-y-3">
+              <legend className="px-1 text-sm font-bold text-slate-700">מצב בדיקת רכב</legend>
+              {([
+                ['off', 'כבוי', 'לא מתבצעת בדיקת רכב במהלך ההרשמה.'],
+                ['warn', 'אזהרה בלבד', 'הבדיקה מציגה מידע למנהל ואינה חוסמת הרשמה.'],
+                ['block', 'חסימה', 'השרת יכול לחסום רישום לפי תוצאת הבדיקה וההגדרות.']
+              ] as const).map(([value, label, description]) => (
+                <label key={value} className="flex items-start gap-3 rounded-xl border border-slate-100 p-3">
+                  <input
+                    type="radio"
+                    name="vehicle-check-mode"
+                    value={value}
+                    checked={(settings.VEHICLE_CHECK_MODE || 'warn') === value}
+                    onChange={() => setSettings({ ...settings, VEHICLE_CHECK_MODE: value })}
+                    className="mt-1"
+                  />
+                  <span><span className="block font-bold text-slate-900">{label}</span><span className="text-sm text-slate-600">{description}</span></span>
+                </label>
+              ))}
+            </fieldset>
+            <div className="rounded-2xl border border-blue-100 bg-white p-4 space-y-4">
+              <div>
+                <Checkbox
+                  checked={String(settings.VEHICLE_AUTO_APPROVE ?? 'TRUE').trim().toUpperCase() === 'TRUE'}
+                  onChange={checked => setSettings({ ...settings, VEHICLE_AUTO_APPROVE: checked ? 'TRUE' : 'FALSE' })}
+                  label="אשר אוטומטית נהג שהרכב שלו נמצא במאגר והטסט בתוקף"
+                  color="emerald"
+                  size="md"
+                  disabled={(settings.VEHICLE_CHECK_MODE || 'warn') === 'off'}
+                />
+                <p className="mr-8 mt-1 text-xs text-slate-500">הרכב נמצא במאגר מוניות פעילות והתוקף בתוקף. המאגר אינו מוכיח שהנהג הוא בעל הרכב</p>
+              </div>
+              <Checkbox
+                checked={String(settings.VEHICLE_BLOCK_EXPIRED_TEST ?? 'FALSE').trim().toUpperCase() === 'TRUE'}
+                onChange={checked => setSettings({ ...settings, VEHICLE_BLOCK_EXPIRED_TEST: checked ? 'TRUE' : 'FALSE' })}
+                label="חסום רכב עם טסט שפג"
+                color="amber"
+                size="md"
+                disabled={(settings.VEHICLE_CHECK_MODE || 'warn') !== 'block'}
+              />
+              <div className="max-w-sm">
+                <label htmlFor="vehicle-test-warn-days" className="mb-2 block text-sm font-bold text-slate-700">ימים להצגת אזהרה לפני פקיעת הטסט</label>
+                <input
+                  id="vehicle-test-warn-days"
+                  type="number"
+                  min="1"
+                  max="365"
+                  step="1"
+                  inputMode="numeric"
+                  value={settings.VEHICLE_TEST_WARN_DAYS ?? '30'}
+                  onChange={event => setSettings({ ...settings, VEHICLE_TEST_WARN_DAYS: event.target.value })}
+                  className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm font-bold text-slate-900"
+                />
+              </div>
             </div>
           </section>
 

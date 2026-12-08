@@ -4,6 +4,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { sendToBackend } from '../services/adminApi';
 import { UserPlus, ArrowRight, User, Phone, MapPin, FileText, Car, CheckCircle, AlertCircle, Loader2, Send, ChevronDown } from 'lucide-react';
 import { ISRAEL_DISTRICTS } from '../locations';
+import { useVehicleLookup } from '../hooks/useVehicleLookup';
+import { formatVehicleDate, normalizeVehiclePlate, TEST_EXPIRY_LABEL } from '../utils/vehicle';
 
 export const ManualDriverAdd: React.FC = () => {
   const navigate = useNavigate();
@@ -22,6 +24,7 @@ export const ManualDriverAdd: React.FC = () => {
     taxiPlateNumber: '',
     telegramId: telegramIdFromUrl
   });
+  const vehicleLookup = useVehicleLookup(formData.taxiPlateNumber);
 
   useEffect(() => {
     if (telegramIdFromUrl && formData.telegramId !== telegramIdFromUrl) {
@@ -46,7 +49,10 @@ export const ManualDriverAdd: React.FC = () => {
     
     try {
       // Use registerDriver for admin manual add (activates immediately)
-      const res = await sendToBackend('registerDriver', formData);
+      const res = await sendToBackend('registerDriver', {
+        ...formData,
+        taxiPlateNumber: normalizeVehiclePlate(formData.taxiPlateNumber)
+      });
       if (res.ok) {
         setStatus('success');
       } else {
@@ -196,11 +202,37 @@ export const ManualDriverAdd: React.FC = () => {
                             <input 
                                 required 
                                 type="text" 
+                                inputMode="numeric"
+                                dir="ltr"
+                                maxLength={8}
                                 className="w-full pr-10 pl-3 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white text-black transition"
                                 value={formData.taxiPlateNumber}
-                                onChange={e => setFormData({...formData, taxiPlateNumber: e.target.value})}
+                                onChange={e => setFormData({...formData, taxiPlateNumber: normalizeVehiclePlate(e.target.value)})}
+                                onBlur={() => { void vehicleLookup.check(formData.taxiPlateNumber); }}
                             />
                         </div>
+                        {vehicleLookup.state.status === 'loading' && <p className="mt-2 text-sm text-slate-600">בודק מול מאגר משרד התחבורה…</p>}
+                        {vehicleLookup.state.vehicle && (
+                          <p className={`mt-2 rounded-lg border p-3 text-sm ${vehicleLookup.state.vehicle.status === 'verified' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : vehicleLookup.state.vehicle.status === 'expired_test' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-50 text-slate-700'}`}>
+                            {vehicleLookup.state.vehicle.status === 'verified'
+                              ? `אומת כמונית פעילה: ${vehicleLookup.state.vehicle.manufacturer || '—'} ${vehicleLookup.state.vehicle.model || ''}, ${vehicleLookup.state.vehicle.year || '—'} · ${TEST_EXPIRY_LABEL} ${formatVehicleDate(vehicleLookup.state.vehicle.testExpiry)} · ${vehicleLookup.state.vehicle.seats ?? '—'} מקומות`
+                              : vehicleLookup.state.vehicle.status === 'expired_test'
+                                ? `${TEST_EXPIRY_LABEL} פג ב-${formatVehicleDate(vehicleLookup.state.vehicle.testExpiry)}. ניתן להמשיך בהרשמה.`
+                                : vehicleLookup.state.vehicle.status === 'cancelled'
+                                  ? 'הרכב רשום כמבוטל במאגר. ניתן להמשיך בהרשמה.'
+                                  : ['not_taxi', 'not_found', 'invalid_plate'].includes(vehicleLookup.state.vehicle.status)
+                                    ? 'המספר אינו רשום כמונית במאגר משרד התחבורה. ניתן להמשיך בהרשמה.'
+                                    : vehicleLookup.state.vehicle.status === 'unavailable' || vehicleLookup.state.vehicle.status === 'unavailable_expiry'
+                                      ? 'לא ניתן לאמת את הרכב כרגע. ניתן להמשיך בהרשמה.'
+                                      : 'הרכב לא אומת. ניתן להמשיך בהרשמה ובדיקת התחנה.'}
+                          </p>
+                        )}
+                        {(vehicleLookup.state.status === 'unavailable' || vehicleLookup.state.status === 'rate_limited') && (
+                          <div className="mt-2 text-sm text-slate-600">
+                            לא ניתן לאמת כעת.
+                            <button type="button" onClick={() => { void vehicleLookup.check(); }} className="mr-2 font-bold text-blue-700 underline">בדוק שוב</button>
+                          </div>
+                        )}
                     </div>
                 </div>
 

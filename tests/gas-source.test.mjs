@@ -30,7 +30,9 @@ const addedOperationalActions = [
   'getFirebaseSyncQueueStatus',
   'retryFirebaseSyncQueue',
   'getPilotMetrics',
-  'getBusinessHealthReport'
+  'getBusinessHealthReport',
+  'lookupVehicle',
+  'adminRecheckVehicle'
 ];
 
 test('GS retains all API action names and every source file parses', async () => {
@@ -54,8 +56,8 @@ test('GS retains all API action names and every source file parses', async () =>
   const documentedActions = [...documentedInventory.matchAll(/`([^`]+)`/g)]
     .map((match) => match[1]);
 
-  assert.equal(migratedActionNames.length, 131);
-  assert.equal(new Set(migratedActionNames).size, 131);
+  assert.equal(migratedActionNames.length, 133);
+  assert.equal(new Set(migratedActionNames).size, 133);
   for (const name of addedOperationalActions) assert.ok(migratedActionNames.includes(name), `${name} must be available`);
   assert.deepEqual([...registeredActionNames].sort(), [...migratedActionNames].sort());
   assert.deepEqual([...documentedActions].sort(), [...migratedActionNames].sort());
@@ -77,7 +79,7 @@ test('GS modules load together with the complete set of runtime facades', async 
     `NotificationQueue, NotificationService, OrderService, SettingsService, WhatsAppService, Utils })`
   );
 
-  assert.equal(Object.keys(runtime.ActionHandlers).length, 131);
+  assert.equal(Object.keys(runtime.ActionHandlers).length, 133);
   assert.equal(typeof runtime.AuthService.loginWithFirebaseToken, 'function');
   assert.equal(typeof runtime.NotificationService.handleTelegramMessage, 'function');
   assert.equal(typeof runtime.NotificationService.sendAdminAlert, 'function');
@@ -100,7 +102,7 @@ test('managed trigger removal preserves unrelated project triggers and reports s
       getProjectTriggers: () => triggers,
       deleteTrigger: (trigger) => triggers.splice(triggers.indexOf(trigger), 1)
     },
-    Utils: { log: () => {} }
+    Utils: { log: () => {}, getSS: () => ({ getId: () => 'spreadsheet-id' }) }
   });
   const service = vm.runInContext(`${triggerSource}\nTriggersService`, context);
 
@@ -114,13 +116,196 @@ test('managed trigger removal preserves unrelated project triggers and reports s
   assert.equal(status.configuredCount, 0);
 });
 
-test('system setup does not reinstall triggers and reports Stats initialization failure', async () => {
+test('managed trigger status validates every handler event type and source', async () => {
+  const triggerSource = await fs.readFile(path.join(gasRoot, 'operations', 'Triggers.gs'), 'utf8');
+  const triggers = [];
+  const context = vm.createContext({
+    ScriptApp: { getProjectTriggers: () => triggers },
+    Utils: { getSS: () => ({ getId: () => 'spreadsheet-id' }) }
+  });
+  const service = vm.runInContext(`${triggerSource}\nTriggersService`, context);
+  service.EXPECTED_HANDLERS.forEach(handler => {
+    const isEdit = handler === 'onEditInstallable';
+    triggers.push({
+      getHandlerFunction: () => handler,
+      getEventType: () => isEdit ? 'ON_EDIT' : 'CLOCK',
+      getTriggerSource: () => isEdit ? 'SPREADSHEETS' : 'CLOCK',
+      getTriggerSourceId: () => isEdit ? 'spreadsheet-id' : '',
+      getUniqueId: () => handler
+    });
+  });
+
+  assert.equal(service.getStatus().ok, true);
+  triggers.find(trigger => trigger.getHandlerFunction() === 'checkPaymentTimeouts').getEventType = () => 'ON_EDIT';
+  const status = service.getStatus();
+  assert.equal(status.ok, false);
+  assert.deepEqual(status.invalid.map(trigger => trigger.handler), ['checkPaymentTimeouts']);
+});
+
+test('system setup orchestrates backup, schema, trigger verification, and Firebase sync in order', async () => {
   const setupSource = await fs.readFile(path.join(gasRoot, 'operations', 'SpreadsheetOperations.gs'), 'utf8');
-  assert.doesNotMatch(setupSource, /TriggersService\.setupAutomation\(\)/);
   assert.match(setupSource, /statsResult\.ok/);
   assert.match(setupSource, /Could not initialize \$\{sheetName\} headers/);
   assert.match(setupSource, /Settings defaults were not persisted/);
-  assert.match(setupSource, /System trigger installation is a separate operation/);
+  assert.match(setupSource, /NotificationQueue\.HEADERS/);
+  assert.ok(setupSource.indexOf('backupSystem()') < setupSource.indexOf('_initializeSystemSchema()'));
+  assert.ok(setupSource.indexOf('_initializeSystemSchema()') < setupSource.indexOf('TriggersService.setupAutomation()'));
+  assert.ok(setupSource.indexOf('TriggersService.getStatus()') < setupSource.indexOf('forceSync()'));
+
+  const events = [];
+  const leaseProperties = new Map();
+  const context = vm.createContext({
+    Utils: {
+      getSS: () => ({ getId: () => 'spreadsheet-id' }),
+      log: () => {},
+      json: result => result
+    },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({ getId: () => 'spreadsheet-id' }),
+      getUi: () => { throw new Error('No UI in web app context'); }
+    },
+    Utilities: { sleep: milliseconds => events.push(`sleep:${milliseconds}`), getUuid: () => 'setup-token' },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => leaseProperties.get(key) || null,
+        setProperty: (key, value) => leaseProperties.set(key, value),
+        deleteProperty: key => leaseProperties.delete(key)
+      })
+    },
+    backupSystem: () => { events.push('backup'); return { ok: true, fileId: 'backup-id' }; },
+    TriggersService: {
+      setupAutomation: () => { events.push('installTriggers'); return { ok: true }; },
+      getStatus: () => { events.push('verifyTriggers'); return { ok: true, missing: [], duplicates: [], invalid: [] }; }
+    },
+    backupFirebaseDataSnapshot_: () => { events.push('firebaseBackup'); return { ok: true, data: {} }; },
+    forceSync: () => { events.push('firebaseSync'); return { ok: true, data: {} }; }
+  });
+  vm.runInContext(setupSource, context);
+  context._initializeSystemSchema = () => {
+    events.push('init');
+    return { ok: true, data: { steps: [{ name: 'headers', ok: true }] } };
+  };
+
+  const result = context.setupSystem();
+  assert.equal(result.ok, true);
+  assert.deepEqual(events.filter(event => !event.startsWith('sleep:')), [
+    'backup', 'init', 'installTriggers', 'verifyTriggers', 'firebaseBackup', 'firebaseSync'
+  ]);
+  assert.ok(result.data.steps.every(step => step.ok));
+});
+
+test('system setup stops before trigger changes and Firebase sync when Init fails', async () => {
+  const setupSource = await fs.readFile(path.join(gasRoot, 'operations', 'SpreadsheetOperations.gs'), 'utf8');
+  const events = [];
+  const leaseProperties = new Map();
+  const context = vm.createContext({
+    Utils: {
+      getSS: () => ({ getId: () => 'spreadsheet-id' }),
+      log: () => {},
+      json: result => result
+    },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({ getId: () => 'spreadsheet-id' }),
+      getUi: () => { throw new Error('No UI in web app context'); }
+    },
+    Utilities: { sleep: () => {}, getUuid: () => 'setup-token' },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => leaseProperties.get(key) || null,
+        setProperty: (key, value) => leaseProperties.set(key, value),
+        deleteProperty: key => leaseProperties.delete(key)
+      })
+    },
+    backupSystem: () => { events.push('backup'); return { ok: true }; },
+    TriggersService: {
+      setupAutomation: () => { events.push('installTriggers'); return { ok: true }; },
+      getStatus: () => ({ ok: true })
+    },
+    forceSync: () => { events.push('firebaseSync'); return { ok: true }; }
+  });
+  vm.runInContext(setupSource, context);
+  context._initializeSystemSchema = () => ({
+    ok: false,
+    error: 'schema failure',
+    data: { steps: [{ name: 'headers', ok: false }] }
+  });
+
+  const result = context.setupSystem();
+  assert.equal(result.ok, false);
+  assert.deepEqual(events, ['backup']);
+});
+
+test('system setup does not run Firebase sync when its pre-sync snapshot fails', async () => {
+  const setupSource = await fs.readFile(path.join(gasRoot, 'operations', 'SpreadsheetOperations.gs'), 'utf8');
+  const events = [];
+  const leaseProperties = new Map();
+  const context = vm.createContext({
+    Utils: {
+      getSS: () => ({ getId: () => 'spreadsheet-id' }),
+      log: () => {},
+      json: result => result
+    },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => ({ getId: () => 'spreadsheet-id' }),
+      getUi: () => { throw new Error('No UI in web app context'); }
+    },
+    Utilities: { sleep: () => {}, getUuid: () => 'setup-token' },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: key => leaseProperties.get(key) || null,
+        setProperty: (key, value) => leaseProperties.set(key, value),
+        deleteProperty: key => leaseProperties.delete(key)
+      })
+    },
+    backupSystem: () => ({ ok: true }),
+    TriggersService: {
+      setupAutomation: () => { events.push('installTriggers'); return { ok: true }; },
+      getStatus: () => ({ ok: true })
+    },
+    backupFirebaseDataSnapshot_: () => { events.push('firebaseBackup'); return { ok: false, error: 'read failed' }; },
+    forceSync: () => { events.push('firebaseSync'); return { ok: true }; }
+  });
+  vm.runInContext(setupSource, context);
+  context._initializeSystemSchema = () => ({
+    ok: true,
+    data: { steps: [{ name: 'headers', ok: true }] }
+  });
+
+  const result = context.setupSystem();
+  assert.equal(result.ok, false);
+  assert.deepEqual(events, ['installTriggers', 'firebaseBackup']);
+});
+
+test('spreadsheet backup reports success only after Drive confirms a separate copy', async () => {
+  const maintenanceSource = await fs.readFile(path.join(gasRoot, 'operations', 'MaintenanceOperations.gs'), 'utf8');
+  const sourceFile = {
+    getId: () => 'source-id',
+    getParents: () => ({ hasNext: () => true, next: () => ({}) }),
+    makeCopy: () => ({ getId: () => 'backup-id' })
+  };
+  const context = vm.createContext({
+    Utils: {
+      getSS: () => ({ getId: () => 'source-id', getName: () => 'Taxi' }),
+      log: () => {}
+    },
+    DriveApp: { getFileById: () => sourceFile },
+    Utilities: { formatDate: () => '2026-12-08_12-00-00' }
+  });
+  const success = vm.runInContext(`${maintenanceSource}\nbackupSystem()`, context);
+  assert.equal(success.ok, true);
+  assert.equal(success.fileId, 'backup-id');
+
+  sourceFile.makeCopy = () => { throw new Error('Drive unavailable'); };
+  const failureContext = vm.createContext({
+    Utils: context.Utils,
+    DriveApp: { getFileById: () => sourceFile },
+    Utilities: { formatDate: () => '2026-12-08_12-00-00' }
+  });
+  const failure = vm.runInContext(`${maintenanceSource}\nbackupSystem()`, failureContext);
+  assert.equal(failure.ok, false);
 });
 
 test('Firebase sync queue status reports actionable pending and failed counts', async () => {
@@ -243,4 +428,110 @@ test('address lookup reverse geocodes coordinates when the text query is empty',
   const emptyResult = service.searchAddress({ q: '', lat: null, lon: null }, {});
   assert.deepEqual(JSON.parse(JSON.stringify(emptyResult.data)), []);
   assert.equal(calls.length, 1);
+});
+
+test('taxi registry classification prioritizes non-taxi and cancellation before expiry', async () => {
+  const source = await fs.readFile(path.join(gasRoot, 'domain', 'drivers', 'VehicleLookup.gs'), 'utf8');
+  const context = vm.createContext({
+    Utils: { now: () => '2026-01-01 12:00:00' },
+    Utilities: { formatDate: () => '2026-01-01' },
+    DriverStatus: { ACTIVE: 'active', PENDING: 'pending_approval', DELETED: 'deleted' },
+    isDriverApprovalRequired: () => false
+  });
+  const service = vm.runInContext(`${source}\nVehicleLookupService`, context);
+  const baseRecord = {
+    sug_rechev_nm: ' מונית ',
+    shnat_yitzur: 2023,
+    tozeret_nm: 'קיה ד. קוריאה',
+    kinuy_mishari: 'NIRO PLUS',
+    bitul_cd: 0,
+    bitul_nm: 'לא מבוטל',
+    bitul_dt: '',
+    tokef_dt: '2027-10-15',
+    mispar_mekomot: 3,
+    mishkal_kolel: 1930
+  };
+
+  assert.equal(service.classifyRecord(baseRecord, '4012326').status, 'verified');
+  assert.equal(service.classifyRecord({
+    ...baseRecord,
+    sug_rechev_nm: 'רכב פרטי',
+    tokef_dt: '2020-01-01'
+  }, '4012326').status, 'not_taxi');
+  assert.equal(service.classifyRecord({
+    ...baseRecord,
+    bitul_cd: 1,
+    bitul_nm: 'מבוטל',
+    bitul_dt: '2024-01-01',
+    tokef_dt: '2020-01-01'
+  }, '4012326').status, 'cancelled');
+  assert.equal(service.classifyRecord({ ...baseRecord, tokef_dt: '2020-01-01' }, '4012326').status, 'expired_test');
+  assert.equal(service.classifyRecord({ ...baseRecord, tokef_dt: 'not-a-date' }, '4012326').status, 'unavailable_expiry');
+});
+
+test('taxi registry public response excludes internal vehicle fields and approval requires verified', async () => {
+  const source = await fs.readFile(path.join(gasRoot, 'domain', 'drivers', 'VehicleLookup.gs'), 'utf8');
+  const context = vm.createContext({
+    Utils: { now: () => '2026-01-01 12:00:00' },
+    Utilities: { formatDate: () => '2026-01-01' },
+    DriverStatus: { ACTIVE: 'active', PENDING: 'pending_approval', DELETED: 'deleted' },
+    isDriverApprovalRequired: () => false
+  });
+  const service = vm.runInContext(`${source}\nVehicleLookupService`, context);
+  const publicVehicle = service.toPublic({
+    status: 'cancelled',
+    plate: '4012326',
+    vehicleType: 'מונית',
+    seats: 3,
+    grossWeight: 1930,
+    cancelledDate: '2024-01-01',
+    color: 'לבן',
+    source: 'data.gov.il/taxi'
+  });
+  assert.deepEqual(Object.keys(publicVehicle).sort(), [
+    'checkedAt', 'manufacturer', 'model', 'plate', 'seats', 'status',
+    'testExpired', 'testExpiry', 'vehicleType', 'year'
+  ].sort());
+  assert.equal(service.CACHE_PREFIX, 'veh2_');
+
+  const verified = service.registrationPolicy(
+    { status: 'verified' },
+    { VEHICLE_CHECK_MODE: 'warn', VEHICLE_AUTO_APPROVE: 'TRUE' },
+    false,
+    false
+  );
+  assert.equal(verified.autoApproved, true);
+  assert.equal(verified.status, 'active');
+  const unavailable = service.registrationPolicy(
+    { status: 'unavailable' },
+    { VEHICLE_CHECK_MODE: 'block', VEHICLE_AUTO_APPROVE: 'TRUE' },
+    false,
+    false
+  );
+  assert.equal(unavailable.ok, true);
+  assert.equal(unavailable.autoApproved, false);
+  assert.equal(unavailable.status, 'pending_approval');
+  const disabledCheck = service.registrationPolicy(
+    { status: 'skipped' },
+    { VEHICLE_CHECK_MODE: 'off', VEHICLE_AUTO_APPROVE: 'TRUE' },
+    false,
+    false
+  );
+  assert.equal(disabledCheck.autoApproved, false);
+  assert.equal(disabledCheck.status, 'pending_approval');
+  const duplicatePlate = service.registrationPolicy(
+    { status: 'verified' },
+    { VEHICLE_CHECK_MODE: 'warn', VEHICLE_AUTO_APPROVE: 'TRUE' },
+    false,
+    true
+  );
+  assert.equal(duplicatePlate.autoApproved, false);
+  assert.equal(duplicatePlate.status, 'pending_approval');
+  const blockedTaxi = service.registrationPolicy(
+    { status: 'not_taxi' },
+    { VEHICLE_CHECK_MODE: 'block' },
+    false,
+    false
+  );
+  assert.equal(blockedTaxi.error_code, 'VEHICLE_NOT_FOUND');
 });

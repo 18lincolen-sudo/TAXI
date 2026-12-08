@@ -6,6 +6,7 @@ import { updateDriverStatus, clearDriverDebt } from '../services/adminApi';
 import { useNavigate } from 'react-router-dom';
 import { ConfirmationModal } from './ConfirmationModal';
 import { normalizePhone } from '../utils/phone';
+import { formatVehicleDate, hasVehicleFlag, TEST_EXPIRY_LABEL, vehicleStatusLabel } from '../utils/vehicle';
 
 interface ConfirmationState {
   mode: 'toggle' | 'approve' | 'debt';
@@ -27,7 +28,7 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
     const [driversState, setDriversState] = React.useState<Driver[]>(drivers);
     const [confirmation, setConfirmation] = React.useState<ConfirmationState>({ mode: 'toggle', driver: null });
     const [search, setSearch] = React.useState('');
-    const [driverFilter, setDriverFilter] = React.useState<'all' | 'approval' | 'active' | 'blocked' | 'attention'>('all');
+    const [driverFilter, setDriverFilter] = React.useState<'all' | 'approval' | 'active' | 'blocked' | 'attention' | 'auto_approved'>('all');
 
     const needsAttention = (driver: Driver) => {
         const documentDates = [driver.insuranceExpiry, driver.licenseExpiry, driver.carDocExpiry].filter(Boolean);
@@ -37,6 +38,16 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
         });
         return hasExpiringDocument || (driver.debt ?? 0) > 0;
     };
+    const vehicleStatusStyle = (status?: string) => status === 'verified'
+        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+        : status === 'expired_test'
+            ? 'border-amber-200 bg-amber-50 text-amber-900'
+            : ['not_found', 'not_taxi', 'cancelled', 'invalid_plate'].includes(status || '')
+                ? 'border-red-200 bg-red-50 text-red-800'
+                : 'border-slate-200 bg-slate-100 text-slate-700';
+    const hasTaxiRegistryWarning = (driver: Driver) =>
+        hasVehicleFlag(driver.vehicleFlags, 'vehicle_cancelled') ||
+        hasVehicleFlag(driver.vehicleFlags, 'vehicle_not_taxi');
 
     const visibleDrivers = React.useMemo(() => {
         const query = search.trim().toLocaleLowerCase('he');
@@ -47,7 +58,8 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
         return driversState
             .filter(driver => {
                 if (driverFilter === 'approval' && !['pending_approval', 'pending', 'unverified'].includes(driver.status)) return false;
-                if (driverFilter !== 'all' && driverFilter !== 'attention' && driverFilter !== driver.status
+                if (driverFilter === 'auto_approved' && driver.approvalSource !== 'auto_vehicle') return false;
+                if (!['all', 'attention', 'auto_approved', 'approval'].includes(driverFilter) && driverFilter !== driver.status
                     && !(driverFilter === 'active' && driver.status === 'active')
                     && !(driverFilter === 'blocked' && driver.status === 'blocked')) return false;
                 if (driverFilter === 'attention' && !needsAttention(driver)) return false;
@@ -79,6 +91,7 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
                     <option value="active">מאושרים</option>
                     <option value="blocked">חסומים</option>
                     <option value="attention">חוב או מסמך לטיפול</option>
+                    <option value="auto_approved">אושרו אוטומטית</option>
                 </select>
             </label>
             <p className="text-xs text-slate-600 sm:col-span-2" aria-live="polite">
@@ -198,6 +211,7 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
                                 <th className="px-6 py-6 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em]">שם הנהג</th>
                                 <th className="px-6 py-6 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em]">טלפון</th>
                                 <th className="px-6 py-6 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em]">סטטוס</th>
+                                <th className="px-6 py-6 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em]">רכב / אישור</th>
                                 <th className="px-6 py-6 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em]">היום</th>
                                 <th className="px-6 py-6 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em]">סה"כ</th>
                                 <th className="px-6 py-6 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em]">הכנסה נטו</th>
@@ -238,6 +252,16 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
                                             }`}></span>
                                             {d.status === 'active' ? 'מאושר' : d.status === 'blocked' ? 'חסום' : 'בהמתנה'}
                                         </span>
+                                    </td>
+                                    <td className="px-6 py-4">
+                                        {d.vehicleCheckStatus && (
+                                            <span className={`inline-flex rounded-lg border px-2 py-1 text-xs font-bold ${vehicleStatusStyle(d.vehicleCheckStatus)}`}>
+                                                {vehicleStatusLabel(d.vehicleCheckStatus)}
+                                            </span>
+                                        )}
+                                        {d.approvalSource === 'auto_vehicle' && <span className="mr-1 rounded-lg bg-blue-50 px-2 py-1 text-xs font-bold text-blue-800">אושר אוטומטית</span>}
+                                        {hasTaxiRegistryWarning(d) && <span className="mr-1 rounded-lg bg-red-100 px-2 py-1 text-xs font-black text-red-800">רכב מבוטל / לא מונית</span>}
+                                        {d.vehicleTestExpiry && <p className="mt-1 text-xs text-slate-600">{TEST_EXPIRY_LABEL} {formatVehicleDate(d.vehicleTestExpiry)}</p>}
                                     </td>
                                     <td className="px-6 py-4 text-slate-800 font-bold text-sm">{d.todayRides || 0}</td>
                                     <td className="px-6 py-4 text-slate-800 font-bold text-sm">{d.totalRides || 0}</td>
@@ -332,6 +356,9 @@ export const DriversTable: React.FC<DriversTableProps> = ({ drivers, onDownloadR
                                         </span>
                                     </div>
                                     {needsAttention(d) && <span className="mt-1 block text-xs font-bold text-amber-800">חוב או מסמך לבדיקה</span>}
+                                    {d.vehicleCheckStatus && <span className={`mt-1 inline-flex rounded-lg border px-2 py-1 text-xs font-bold ${vehicleStatusStyle(d.vehicleCheckStatus)}`}>{vehicleStatusLabel(d.vehicleCheckStatus)}</span>}
+                                    {d.approvalSource === 'auto_vehicle' && <span className="mr-1 mt-1 inline-flex rounded-lg bg-blue-50 px-2 py-1 text-xs font-bold text-blue-800">אושר אוטומטית</span>}
+                                    {hasTaxiRegistryWarning(d) && <span className="mr-1 mt-1 inline-flex rounded-lg bg-red-100 px-2 py-1 text-xs font-black text-red-800">רכב מבוטל / לא מונית</span>}
                                 </div>
                             </div>
                             <button

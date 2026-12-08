@@ -51,6 +51,7 @@ import { PendingDriversPanel } from '../components/PendingDriversPanel';
 import { Toast } from '../components/Toast';
 import { ConfirmationModal } from '../components/ConfirmationModal';
 import { getStatusConfig } from '../config/statusConfig';
+import { daysUntilVehicleTest, hasVehicleFlag } from '../utils/vehicle';
 
 // Modals and heavy Map remain lazy to reduce initial chunk size
 const AdminAnalytics = React.lazy(() => import('./AdminAnalytics').then(m => ({ default: m.AdminAnalytics })));
@@ -1220,6 +1221,19 @@ export const AdminDashboard: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-4">
                   <div className="text-sm font-bold text-slate-500">
                     {drivers.length} נהגים · {drivers.filter(driver => driver.isOnline).length} מחוברים כעת
+                  </div>
+                  <div className="text-xs font-bold text-amber-800">
+                    טסט שפג / יפוג בקרוב: {drivers.filter(driver => {
+                      const days = daysUntilVehicleTest(driver.vehicleTestExpiry);
+                      return driver.status === 'active' && days !== null && days <= 30;
+                    }).length}
+                  </div>
+                  <div className="text-xs font-bold text-red-800">
+                    רכב מבוטל / לא מונית: {drivers.filter(driver => driver.status === 'active' && (
+                      ['cancelled', 'not_taxi'].includes(String(driver.vehicleCheckStatus || '')) ||
+                      hasVehicleFlag(driver.vehicleFlags, 'vehicle_cancelled') ||
+                      hasVehicleFlag(driver.vehicleFlags, 'vehicle_not_taxi')
+                    )).length}
                   </div>
                   <Link
                     to="/manual-add-driver"

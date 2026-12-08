@@ -182,6 +182,7 @@ test('new driver registration requires WhatsApp proof and follows the station ap
     'AuthService',
     'DriverService',
     'DriverStatus',
+    'VehicleLookupService',
     'isDriverApprovalRequired',
     `${source}; return _getDriversActionHandlers();`
   )(
@@ -198,6 +199,22 @@ test('new driver registration requires WhatsApp proof and follows the station ap
       }
     },
     { ACTIVE: 'active', PENDING: 'pending_approval' },
+    {
+      normalizePlate: plate => String(plate || '').replace(/\D/g, ''),
+      emptyResult: (status, plate) => ({ status, plate }),
+      lookup: plate => ({ status: 'verified', plate }),
+      isDuplicatePlate: () => false,
+      registrationPolicy: (vehicle, settings, isAdmin, duplicatePlate) => {
+        const approvalRequired = settings.REQUIRE_DRIVER_APPROVAL === true;
+        return {
+          ok: true,
+          status: approvalRequired ? 'pending_approval' : 'active',
+          autoApproved: !approvalRequired,
+          approvalSource: approvalRequired ? '' : 'auto_vehicle',
+          flags: duplicatePlate ? ['duplicate_plate'] : []
+        };
+      }
+    },
     (settings) => settings.REQUIRE_DRIVER_APPROVAL === true
   );
 

@@ -50,24 +50,32 @@
 - מספר טלפון תקין.
 - אזור שירות.
 - מספר רישיון נהיגה, לפחות חמישה תווים.
-- מספר מונית/לוחית, לפחות שישה תווים.
+- מספר מונית/לוחית, 7–8 ספרות בלבד.
 - אישור תקנון הנהגים ומדיניות הפרטיות.
 
 מזהה Telegram ושם משתמש הם שדות רשות. פרטים שהגיעו מקישור מערכתי מוצגים כמקור מהימן ואינם ניתנים לשינוי באותו מסך. פרטי טופס זמניים נשמרים במהלך אימות כדי לא לאבד את ההרשמה אם הדפדפן עובר ל־WhatsApp.
+
+בדיקת רכב מתבצעת דרך `lookupVehicle` בשרת בלבד, לאחר 600 מילישניות ללא הקלדה או בעת יציאה מהשדה. מספר הלוחית מנורמל לספרות בלבד (עד 8); תשובות ישנות אינן מחליפות תשובה חדשה. מצב בדיקה אינו חוסם שליחה. תוצאת הבדיקה נשמרת בטיוטה לתצוגה בלבד ואינה נשלחת בבקשת ההרשמה. המקור הוא מאגר כלי הרכב הציבוריים הפעילים של data.gov.il, resource `cf29862d-ca25-4691-84f6-1be60dcb4a1e`; המאגר מיועד לזיהוי מוניות פעילות ולא למאגר כלי רכב כללי.
+
+מתחת לשדה מוצג מצב הבדיקה: `verified` מציג „אומת כמונית פעילה”, יצרן, דגם מסחרי, שנת ייצור, מספר מקומות ותאריך תוקף; `expired_test` מציג אזהרה; `cancelled` מציג שהרכב רשום כמבוטל; `not_taxi`, `not_found` ו־`invalid_plate` מציגים שהמספר אינו רשום כמונית ושהתחנה תבדוק ידנית. `unavailable`, `unavailable_expiry` ו־`RATE_LIMITED` מציגים הודעה וכפתור „בדוק שוב”. מצב לא מוכר מהשרת מוצג כלא מאומת לבדיקה ידנית. גם במצב שגיאה ניתן להמשיך בהרשמה; רק תשובת פעולת ההרשמה קובעת אם החשבון יאושר.
+
+`tokef_dt` מציין את תאריך פקיעת הטסט. כל עוד התאריך לא חלף, תוצאת המאגר מאשרת שהרכב כשיר לנסיעה. בהתאם לכך, `expired_test` מציין שהטסט פג; ממשק הנהג מציג את התאריך באמצעות התווית `TEST_EXPIRY_LABEL`, שערך ברירת המחדל שלה הוא „תוקף הטסט”.
 
 זרימת הרשמה:
 
 1. בדיקת שדות והסכמה.
 2. אם מספר הטלפון לא אומת עדיין, שליחת קישור אימות ל־WhatsApp והמתנה לאישור.
-3. שליחת בקשת הרשמה עם מספר מנורמל, מזהה אימות, פרטי הנהג, מפתח למניעת כפילות, ואם ההרשמה נובעת מהזמנה – מזהה הזמנה ומפתח הזמנה.
+3. שליחת בקשת הרשמה עם מספר טלפון מנורמל, לוחית מנורמלת, מזהה אימות, פרטי הנהג ומפתח למניעת כפילות; תוצאת בדיקת הרכב אינה נשלחת. אם ההרשמה נובעת מהזמנה נשלחים גם מזהה הזמנה ומפתח הזמנה.
 4. הרשמה עצמאית מפעילה `registerDriverSelf`; הרשמה מתוך הזמנה מפעילה `registerDriverAndAssignOrder`.
 5. תשובת השרת קובעת את התוצאה:
    - **ממתינה לאישור תחנה** – אין אסימון נהג ואין כניסה לפורטל. אם צורפה הזמנה, היא עדיין לא משויכת.
-   - **פעילה** – מתקבל אסימון; אם צורפה הזמנה, השרת קובע אם להמשיך לתשלום או לעבור ישירות לפרטי הנסיעה.
+   - **פעילה** – נדרשים `status: "active"` ואסימון מלא. רק כאשר תשובת ההרשמה כוללת `autoApproved: true` מציגים שהרכב אומת והחשבון הופעל; אין להסיק אישור מתוצאת `lookupVehicle`. ללא הזמנה עוברים לפורטל. עם הזמנה, `rideAssigned: true` מוביל לתשלום או לפרטי הנסיעה לפי `paymentBypassed`.
    - **כשל או תשובה חסרה** – מציגים שגיאה ולא מציגים הצלחה.
 6. לאחר הצלחה, שומרים את המספר המאומת, זוכרים את הסכמת התנאים ומנקים טיוטה/בקשת אימות זמנית.
 
-`registerDriverSelf` מחזיר ב־`data` את `driver_id`, `driver_name`, `phone`, `status`, `approvalRequired`, `telegram_id` ו־`token` (ריק כשהחשבון ממתין). `registerDriverAndAssignOrder` במצב pending מחזיר `registrationPending: true` ו־`rideAssigned: false`; בהצלחה פעילה הוא מוסיף `token`, `registrationPending: false` ו־`rideAssigned: true`, ובמידת הצורך גם `paymentBypassed` ו־`paymentExemption`. הרשמה חדשה כוללת מפתח אידמפוטנטיות שנשמר לאורך ניסיון ההרשמה הנוכחי ומעניקה את מכסת הנסיעות החינמיות שהוגדרה באותו רגע.
+`VehicleLookup` הציבורי כולל `status` (`verified`, `expired_test`, `not_found`, `not_taxi`, `cancelled`, `unavailable`, `unavailable_expiry`, `invalid_plate` או `skipped`), `plate`, `vehicleType`, `manufacturer`, `model`, `year`, `testExpiry`, `testExpired`, `seats` ו־`checkedAt`. `lastTestDate` ו־`ownershipType` אינם מוחזרים. `grossWeight`, `cancelledDate`, `color` ו־`source` נשארים מידע פנימי ואינם נכללים ב־lookup הציבורי. `lookupVehicle` אינו משתמש במפתח אידמפוטנטיות, פג לאחר 20 שניות ומחזיר `{ ok: true, data: VehicleLookup }` או שגיאת `RATE_LIMITED`.
+
+`registerDriverSelf` ו־`registerDriverAndAssignOrder` מחזירים ב־`data` גם `vehicle: VehicleLookup` ו־`autoApproved`. רק `verified` עשוי לאפשר אישור רכב אוטומטי, וגם זאת רק כשהגדרות השרת מאפשרות, אין כפילות לוחית ואין דרישת אישור תחנה. `expired_test`, `not_taxi`, `cancelled`, `not_found`, `invalid_plate` ותוצאה לא זמינה נשארים בהמתנה במצב `warn`; מצב `block` מחזיר `VEHICLE_NOT_FOUND` עבור רכב שאינו מונית פעילה ו־`VEHICLE_TEST_EXPIRED` לפי מדיניות התוקף. כאשר הנהג ממתין, האסימון ריק ו־`approvalRequired: true`; בהרשמה מהזמנה גם `registrationPending: true` ו־`rideAssigned: false`. באישור אוטומטי מוחזרים `status: "active"`, `approvalRequired: false`, `autoApproved: true` ואסימון מלא; בהרשמה מהזמנה מוחזר גם `rideAssigned: true` ו־`paymentBypassed` לפי החלטת השרת. `VEHICLE_NOT_FOUND` ו־`VEHICLE_TEST_EXPIRED` מוצגים כשגיאות בשדה הלוחית ולא כהצלחה, והטיוטה נשמרת.
 
 מסך הניהול מציג בקשות בסטטוסים `pending_approval`, `pending` ו־`unverified`, ומרענן את הרשימה כל 15 שניות כשהמסך גלוי. אישור משנה את סטטוס הנהג ל־`active`, מסנכרן את רשומת הנהג ל־Firebase ומרענן את נתוני הדשבורד. האישור אינו יוצר אסימון נהג או שולח הודעת WhatsApp; הנהג צריך להתחבר מחדש לאחר האישור. חשבון שנחסם מוצג כחשבון מוגבל, ולא כבקשה שממתינה לאישור.
 
@@ -90,7 +98,7 @@
 5. אם האסימון חסר/פג תוקף או שהנתונים אינם ניתנים לטעינה, מנקים את מצב הכניסה וחוזרים למסך כניסה.
 6. עד להשלמת הטעינה מציגים שלד טעינה, ולא מידע חלקי שנראה סופי.
 
-תשובת `getDriverPortalData` מכילה `data.driver`, `data.stats`, `data.recentRides` ו־`data.pagination`. `stats` כולל `totalRides`, `totalEarnings`, `grossRevenue`, `totalCommission` ו־`completionRate`. כברירת מחדל מוחזרים 20 פריטים; השרת מגביל `limit` ל־100 ומזהה הנהג נגזר מה־token, לא מה־payload. `data.driver` הוא DTO מצומצם עם מזהה, שם, טלפון, אזור שירות, רישיון, מספר מונית, דירוג וסטטוס בלבד; שדות אימות כגון `session_secret` אינם מוחזרים.
+תשובת `getDriverPortalData` מכילה `data.driver`, `data.stats`, `data.recentRides` ו־`data.pagination`. `stats` כולל `totalRides`, `totalEarnings`, `grossRevenue`, `totalCommission` ו־`completionRate`. כברירת מחדל מוחזרים 20 פריטים; השרת מגביל `limit` ל־100 ומזהה הנהג נגזר מה־token, לא מה־payload. `data.driver` הוא DTO מצומצם עם מזהה, שם, טלפון, אזור שירות, רישיון, מספר מונית, דירוג, סטטוס ופרטי רכב `vehicleStatus`, `vehicleType`, `vehicleSeats`, `vehicleManufacturer`, `vehicleModel`, `vehicleYear`, `vehicleTestExpiry`, `vehicleCheckedAt` ו־`vehicleFlags`; שדות אימות כגון `session_secret`, טסט אחרון וסוג בעלות אינם מוחזרים.
 
 ### 4.2 אזור הבית
 
@@ -123,7 +131,7 @@
 
 ### 4.5 פרופיל ותמיכה
 
-הפרופיל כולל שם, טלפון, מספר מונית/לוחית ודירוג. ניתן לערוך שם, אזור שירות, רישיון ולוחית. שינוי טלפון מחייב שליחת קוד למספר החדש ואימותו; רק לאחר תשובת אימות תקינה מתעדכנים המספר והאסימון.
+הפרופיל כולל שם, טלפון, דירוג וכרטיס „הרכב שלי” עם סוג רכב, יצרן, דגם, שנה, לוחית, מספר מקומות, תוקף וסטטוס אימות מתוך `data.driver`. מוצגת אזהרה כאשר התוקף פג או יפוג בתוך פחות מ־30 יום, וכן באנר כאשר הסטטוס `cancelled` או `not_taxi`. לא מוצגים סוג בעלות או טסט אחרון. ניתן לערוך שם, אזור שירות, רישיון ולוחית; עריכת לוחית מפעילה אותה בדיקה חיה כמו בהרשמה, אך אינה מחליפה בדיקת שרת. `updateDriverProfile` מחזיר `data.vehicle`, והכרטיס מתעדכן מתשובה זו בלבד. שינוי טלפון מחייב שליחת קוד למספר החדש ואימותו; רק לאחר תשובת אימות תקינה מתעדכנים המספר והאסימון.
 
 הפרופיל מציג גם תקציר מצטבר, היסטוריה ותמיכה. התנתקות מנקה אסימון ומזהה נהג, מסיימת את הקשר המאומת בערוץ העדכונים ומעבירה למסך כניסה.
 
@@ -230,10 +238,11 @@
 
 ### 8.0 בקרות פיילוט במערכת הניהול
 
-- `PAYMENT_REQUESTS_ENABLED` הוא מתג גלובלי, מופעל כברירת מחדל. כשהוא כבוי, נסיעה חדשה מאושרת להמשך ללא מסך בקשת תשלום; הנהג עובר לפרטי הנסיעה ולכפתור „הגעתי”. נסיעה שכבר הוקצתה תטופל גם היא כפטור כשהנהג פותח את מסך התשלום.
-- השהיה גלובלית נשמרת כ־`GLOBAL_PAUSE`; היא אינה מסמנת `payment_completed` כתשלום אמיתי ואינה מנכה נסיעות ממכסת הנהג.
-- `FREE_RIDES_PER_NEW_DRIVER` קובע כמה נסיעות חינם יקבל כל נהג חדש בנפרד (ברירת מחדל 10). המכסה נשמרת בעת ההרשמה ואינה משתנה עבור נהגים קיימים בעקבות שינוי ההגדרה.
-- נסיעה חינמית מסומנת `FREE_RIDE`; היא שומרת הקצאה כל עוד הנסיעה פעילה, מנוכה מהמכסה רק לאחר השלמה, וביטול משחרר את ההקצאה. עמלת נסיעה חינמית היא אפס.
+- `PAYMENT_REQUESTS_ENABLED` הוא מתג יחיד לבקשות העמלה של הנהג, מופעל כברירת מחדל; אין מתג נפרד לדיווח ידני ואין תזמון אוטומטי לתחילת/סיום חודש. השינוי נכנס לתוקף לאחר שמירתו במערכת הניהול.
+- כשהמתג כבוי, השרת מחיל על שיוך חדש את הפטור `GLOBAL_PAUSE`, מדלג על מסך התשלום ומאפשר מעבר לפרטי הנסיעה ולכפתור „הגעתי”. עבור נסיעה שכבר הוקצתה ולא דווח עליה תשלום, פתיחת מסך התשלום מחילה את הפטור על ההזמנה ומסנכרנת את מצב ההזמנה ל־Firebase.
+- `GLOBAL_PAUSE` אינו מסמן `payment_completed` כתשלום אמיתי, אינו מנכה נסיעות ממכסת הנהג, ואינו מאפס את חישוב העמלה הקיים; הוא עוצר את בקשת/דיווח התשלום בתקופת ההשהיה. הפטור שנרשם להזמנה נשאר גם אם המתג הגלובלי מופעל שוב בהמשך.
+- `FREE_RIDES_PER_NEW_DRIVER` קובע כמה נסיעות חינם יקבל כל נהג חדש בנפרד (ברירת מחדל 10, ואפשר להגדיר 0). המכסה ניתנת בעת יצירת הנהג ואינה משתנה עבור נהגים קיימים בעקבות שינוי ההגדרה.
+- נסיעה חינמית מסומנת `FREE_RIDE`; הקצאה פעילה שומרת מקום במכסה כדי למנוע שימוש כפול, השלמה מנכה נסיעה אחת, וביטול משחרר את ההקצאה. עמלת נסיעה חינמית היא אפס.
 - גם השהיה גלובלית וגם נסיעה חינמית הן פטורים, לא הוכחת תשלום. השרת הוא שמחליט על הפטור; דיווח תשלום ידני אינו יכול לדרוס פטור.
 
 ### 8.1 מסך תשלום
@@ -295,10 +304,11 @@
 | `POST /whatsapp-auth/confirm` | `{ sessionId, token }` | `{ success: true }` בקישור תקין; הקישור חד־פעמי ותוקפו מוגבל. |
 | GAS → `POST /whatsapp-auth/claim` | `{ sessionId }` עם הרשאת Bridge server-side | GAS מקבל `phone` ו־`role` רק לאחר claim מוצלח; הדפדפן אינו קורא ל־claim. |
 | `completeWhatsAppLogin` | `{ sessionId, role: "driver" }` | מסמן טלפון מאומת ומחזיר ב־`data` פרטי נהג ו־`token`; נהג חסום/ממתין אינו מקבל session פעיל. |
-| `registerDriverSelf` | פרטי נהג, `whatsappSessionId`, `idempotencyKey` | `data` כולל מזהה, שם, טלפון, סטטוס, `approvalRequired`, Telegram ID ו־token; token ריק כשנדרש אישור תחנה. |
+| `registerDriverSelf` | פרטי נהג כולל לוחית מנורמלת, `whatsappSessionId`, `idempotencyKey`; ללא תוצאת lookup | `data` כולל מזהה, שם, טלפון, סטטוס, `approvalRequired`, Telegram ID, `vehicle`, `autoApproved` ו־token; ממתין: token ריק; אוטומטי: `status: "active"`, `approvalRequired: false`, `autoApproved: true` ו־token מלא. |
 | `confirmDriverForOffer` | `{ orderId, phone, inviteToken }` | `data: { journeyToken, phone, driverStatus, registered }`; ה־token מקושר להזמנה/טלפון ונשמר ב־GAS ל־15 דקות. |
 | `getOfferDetails` | `{ orderId, phone?, inviteToken? }` | `data` כולל מזהה, מחיר, כתובות כלליות, קואורדינטות, נוסעים, מטען ואמצעי תשלום. כתובות מדויקות מוחזרות רק ל־admin/נהג מאומת/מפתח הזמנה תקף. |
-| `registerDriverAndAssignOrder` | פרטי נהג, `orderId`, `inviteToken`, `whatsappSessionId`, `idempotencyKey`; token מסע ב־`authToken` | Pending: `registrationPending: true`, `rideAssigned: false`, ללא token. Active: `registrationPending: false`, `rideAssigned: true`, `token` ופרטי הקצאה. |
+| `registerDriverAndAssignOrder` | פרטי נהג כולל לוחית מנורמלת, `orderId`, `inviteToken`, `whatsappSessionId`, `idempotencyKey`; token מסע ב־`authToken`; ללא תוצאת lookup | Pending: `registrationPending: true`, `rideAssigned: false`, ללא token. Active: `registrationPending: false`, `rideAssigned: true`, `token`, `vehicle`, `autoApproved` ופרטי הקצאה; `paymentBypassed` קובע את מסלול ההמשך. |
+| `lookupVehicle` | `{ plate }`; timeout של 20 שניות, ללא `idempotencyKey` | פעולה ציבורית דרך GAS; מחזירה `{ ok: true, data: VehicleLookup }` או `{ ok: false, error_code: "RATE_LIMITED" }`. המקור הוא מאגר המוניות הפעילות; אין קריאה ישירה ל־data.gov.il מהדפדפן, ואין להעביר תוצאת בדיקה בהרשמה. |
 | `requestOTP` | `{ phone, type: "driver_phone_change" }`, token נהג | שולח קוד ל־WhatsApp; מוגבל במספר בקשות. סוגים אחרים נדחים כזרימת כניסה. |
 | `verifyOTP` | `{ phone, otp, type: "driver_phone_change" }`, token נהג | בודק OTP חד־פעמי/תוקף ומחזיר `{ data: { phone, token } }` עם token חדש. |
 
@@ -306,12 +316,12 @@
 
 | פעולה | בקשה | תשובה/התנהגות |
 |---|---|---|
-| `getDriverPortalData` | `{ page?, limit? }` | `data: { driver, stats, recentRides, pagination }`; page ברירת מחדל 1, limit ברירת מחדל 20 ותקרה 100. |
+| `getDriverPortalData` | `{ page?, limit? }` | `data: { driver, stats, recentRides, pagination }`; DTO הנהג כולל `vehicleStatus`, `vehicleType`, `vehicleSeats`, `vehicleManufacturer`, `vehicleModel`, `vehicleYear`, `vehicleTestExpiry`, `vehicleCheckedAt`, `vehicleFlags`; page ברירת מחדל 1, limit ברירת מחדל 20 ותקרה 100. |
 | `getAvailableRides` | `{}` | `data.items`: עד 100 הזמנות ללא נהג ב־`pending`/`broadcasted`, רק לנהג פעיל. פריט כולל מזהה, סטטוס, כתובות, זמן, קואורדינטות, מחיר ונתוני נוסעים/מטען/תשלום. |
 | `getFirebaseToken` | `{}` | session נהג או admin; מחזיר Firebase custom token עם claim תפקיד. `doPost` מבצע אימות session לפני ה־handler. |
-| `updateDriverStatus` | `{ driverId, status, location? }` | מעביר ל־`updateStatus`; נהג רשאי `online`, `offline`, `busy` בלבד. בפרונט נשלחים גם קואורדינטות כשקיימות. |
+| `updateDriverStatus` | `{ driverId, status, location? }` | מעביר ל־`updateStatus`; נהג רשאי `online`, `offline`, `busy` בלבד. בפרונט נשלחים גם קואורדינטות כשקיימות. ניסיון לעבור ל־online עם טסט שפג עשוי להחזיר `VEHICLE_TEST_EXPIRED`; הפורטל משאיר את הנהג offline. |
 | `updateDriverLocation` | `{ driverId, lat, lng }` | alias לעדכון מיקום; הפעולה מותרת ב־`publicActions` ונבדקת מול session הנהג ומזהה הנהג. הפורטל הפעיל עדיין מעדכן מיקום כחלק מ־`updateDriverStatus`. |
-| `updateDriverProfile` | `{ updates }` | מאפשר שדות profile allowlisted בלבד (שם, אזור שירות, רישיון, לוחית ופרטי רכב/תוקף מסמכים). הצלחה מחזירה `{ ok: true }`; שינוי טלפון מופרד ל־OTP. |
+| `updateDriverProfile` | `{ updates }` | מאפשר שדות profile allowlisted בלבד (שם, אזור שירות, רישיון, לוחית ותוקף מסמכים). שינוי לוחית מבצע lookup בצד השרת; הצלחה מחזירה `{ ok: true, data: { vehicle: VehicleLookup } }`. במצב חסימה מוחזרים `VEHICLE_NOT_FOUND` או `VEHICLE_TEST_EXPIRED` בהתאם לתוצאה; שינוי טלפון מופרד ל־OTP. |
 | `getDriverDailyReport` | `{ date? }` | `data: { date, driverId, ordersCount, totalRevenue, totalCommission, driverEarnings, currency, orders[] }`. |
 | `generateMonthlyReport` | `{ driverId, month, year }` | token נהג קובע את `driverId` בפועל; `data` מחזיר `pdfBase64` ו־`fileName`. |
 | `getSystemSettings` | `{}` | מחזיר רק הגדרות ציבוריות המותרות ללקוח; לא מקור למפתחות סודיים. |
@@ -370,6 +380,11 @@ Firebase Realtime Database משמש שכבת קריאה חיה, וה־GAS/Google
 |---|---|
 | אין אסימון או אסימון לא תקף | מעבר לכניסה; שמירת יעד חזרה אם הגיעו מקישור מוגן |
 | הנהג ממתין לאישור תחנה | הצגת מצב ממתין; לא להעניק גישה לפורטל/תור |
+| `not_found` / `not_taxi` / `invalid_plate` | להציג שהמספר אינו רשום כמונית פעילה ולאפשר המשך לבדיקה ידנית, אלא אם השרת מחזיר `VEHICLE_NOT_FOUND` במצב חסימה. |
+| `cancelled` | להציג שהרכב רשום כמבוטל; במצב `warn` הבקשה תמתין לאישור התחנה ובמצב `block` השרת דוחה אותה כ־`VEHICLE_NOT_FOUND`. |
+| `unavailable` / `unavailable_expiry` / `RATE_LIMITED` | לאפשר להמשיך, להציע בדיקה חוזרת, ולא להציג הצלחה. |
+| `expired_test` | להציג אזהרת תאריך; ההרשמה ממתינה לאישור או נחסמת לפי הגדרות השרת. `tokef_dt` הוא תאריך פקיעת הטסט, וכשהוא בתוקף המאגר מאשר שהרכב כשיר לנסיעה. |
+| לוחית כפולה או רישום כפול | להסתמך על תשובת השרת; רישום כפול עשוי להוחזר כממתין ולא כאישור אוטומטי. |
 | מספר לא תקין | לעצור לפני בקשת כניסה/הרשמה ולהציג הסבר |
 | בקשת WhatsApp פגה | ניקוי הבקשה הזמנית והצעת התחלה מחדש |
 | פרטי הצעה לא נטענו | להציג ניסיון חוזר; לא להמציא כתובת/מחיר |
@@ -391,7 +406,7 @@ Firebase Realtime Database משמש שכבת קריאה חיה, וה־GAS/Google
 | `driver_phone` | `localStorage` | מספר לנוחות/מילוי טפסים; אינו הוכחת זהות. |
 | `taxi_ride_journey_token`, `taxi_ride_journey_order` | `localStorage` | הקשר זמני להזמנה מתוך קישור; נבדק מול ההזמנה ונמחק אחרי קבלה/הרשמה מוצלחת. |
 | `taxi_pending_whatsapp_login_driver` | `sessionStorage` | session ממתין, מספר, שם ומטרת כניסה/הרשמה. |
-| `taxi_driver_registration_draft`, `taxi_driver_registration_return` | `sessionStorage` | טיוטת טופס ונתיב חזרה במהלך אימות WhatsApp. |
+| `taxi_driver_registration_draft`, `taxi_driver_registration_return` | `sessionStorage` | טיוטת טופס, כולל תוצאת `VehicleLookup` לתצוגה בלבד, ונתיב חזרה במהלך אימות WhatsApp. תוצאת הבדיקה לעולם אינה נשלחת כתחליף לבדיקת השרת. |
 | `driver_command_outbox_v1` | IndexedDB cache | פקודות offline מה־helper; חל רק על הקוד שמשתמש ב־`sendDriverCommand`. |
 
 נתונים שנמצאים ב־URL או באחסון מקומי, לרבות מספר טלפון, `orderId` ו־`inviteToken`, אינם session קבוע. השרת בודק token, בעלות, תפקיד, סטטוס והזמנה בכל פעולה.

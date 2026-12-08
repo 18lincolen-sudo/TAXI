@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { CheckCircle, XCircle, User, Phone, Car, RefreshCw, AlertCircle, Clock } from 'lucide-react';
 import { getPendingDrivers, approveDriver, rejectDriver } from '../services/adminApi';
+import { formatVehicleDate, hasVehicleFlag, vehicleStatusLabel } from '../utils/vehicle';
 
 interface PendingDriver {
     driverId: string;
@@ -8,6 +9,13 @@ interface PendingDriver {
     phone: string;
     carModel?: string;
     taxiPlateNumber?: string;
+    vehicleCheckStatus?: 'verified' | 'expired_test' | 'not_found' | 'not_taxi' | 'cancelled' | 'unavailable' | 'unavailable_expiry' | 'invalid_plate' | 'skipped';
+    vehicleType?: string;
+    vehicleManufacturer?: string;
+    vehicleModel?: string;
+    vehicleYear?: number | null;
+    vehicleTestExpiry?: string;
+    vehicleFlags?: string[] | string;
     createdAt?: string;
 }
 
@@ -29,6 +37,13 @@ export const PendingDriversPanel: React.FC<PendingDriversPanelProps> = ({ authTo
     const [error, setError] = useState('');
     const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
     const fetchInFlight = useRef(false);
+    const exceptionCount = drivers.filter(driver => driver.vehicleCheckStatus !== 'verified').length;
+    const vehicleStatusStyle = (status?: PendingDriver['vehicleCheckStatus']) => {
+        if (status === 'verified') return 'border-emerald-200 bg-emerald-50 text-emerald-800';
+        if (status === 'expired_test') return 'border-amber-200 bg-amber-50 text-amber-900';
+        if (['not_found', 'not_taxi', 'cancelled', 'invalid_plate'].includes(status || '')) return 'border-red-200 bg-red-50 text-red-800';
+        return 'border-slate-200 bg-slate-100 text-slate-700';
+    };
 
     const getCurrentAuthToken = () =>
         localStorage.getItem('taxi_auth_token') || localStorage.getItem('taxi_admin_token') || authToken;
@@ -155,6 +170,7 @@ export const PendingDriversPanel: React.FC<PendingDriversPanelProps> = ({ authTo
             <div className="bg-amber-500 text-white px-5 py-4 flex items-center gap-3">
                 <Clock size={20} />
                 <h3 className="font-black text-lg">נהגים ממתינים לאישור</h3>
+                <span className="text-xs font-bold text-white/90">חריגים: {exceptionCount}</span>
                 <span className="mr-auto bg-white/20 text-white text-sm font-black px-2.5 py-0.5 rounded-full">
                     {drivers.length}
                 </span>
@@ -194,6 +210,18 @@ export const PendingDriversPanel: React.FC<PendingDriversPanelProps> = ({ authTo
                                         <Car size={12} /> {driver.carModel || 'מונית'}
                                         {driver.taxiPlateNumber ? ` (${driver.taxiPlateNumber})` : ''}
                                     </span>
+                                )}
+                                <span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${vehicleStatusStyle(driver.vehicleCheckStatus)}`}>
+                                    {vehicleStatusLabel(driver.vehicleCheckStatus)}
+                                </span>
+                                {(driver.vehicleType || driver.vehicleManufacturer || driver.vehicleModel || driver.vehicleYear || driver.vehicleTestExpiry) && (
+                                    <span className="text-sm text-slate-600">
+                                        {[driver.vehicleType, driver.vehicleManufacturer, driver.vehicleModel, driver.vehicleYear].filter(Boolean).join(' ')}
+                                        {driver.vehicleTestExpiry ? ` · טסט עד ${formatVehicleDate(driver.vehicleTestExpiry)}` : ''}
+                                    </span>
+                                )}
+                                {hasVehicleFlag(driver.vehicleFlags, 'duplicate_plate') && (
+                                    <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-bold text-red-800">לוחית כפולה</span>
                                 )}
                                 {driver.createdAt && (
                                     <span className="text-xs text-slate-400">

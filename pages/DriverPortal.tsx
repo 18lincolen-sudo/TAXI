@@ -10,6 +10,8 @@ import { DriverMap } from '../components/DriverMap';
 import { Skeleton } from '../components/Skeleton';
 import { LogOut, User, DollarSign, List, Check, Shield, BarChart, Edit3, Loader2, Star, AlertCircle, Bell, Clock, TrendingUp, FileText, MapPin, Calendar, Download, Send, Settings, Headset, Menu, Home, ChevronLeft, Briefcase, UserCircle, Car, Zap, Phone, History } from 'lucide-react';
 import { isValidPhone, normalizePhone } from '../utils/phone';
+import { daysUntilVehicleTest, formatVehicleDate, normalizeVehiclePlate, TEST_EXPIRY_LABEL, vehicleStatusLabel } from '../utils/vehicle';
+import { useVehicleLookup } from '../hooks/useVehicleLookup';
 import { listenToAvailableRides, listenToDriverOrders } from '../services/firebase';
 import { isDbReady, isFirebaseSessionAuthenticated } from '../firebase-config';
 
@@ -85,6 +87,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [phoneOtpSent, setPhoneOtpSent] = useState(false);
   const [phoneOtp, setPhoneOtp] = useState('');
+  const vehicleLookup = useVehicleLookup(String(editForm.taxiPlateNumber || ''));
 
   const navigate = useNavigate();
 
@@ -254,7 +257,16 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
         isOnline ? 'online' : 'offline',
         finalLoc
       );
-      if (!statusResponse.ok) throw new Error(statusResponse.error || 'Driver status update failed');
+      if (!statusResponse.ok) {
+        const errorCode = statusResponse.error_code || statusResponse.errorCode;
+        if (errorCode === 'VEHICLE_TEST_EXPIRED' && isOnline) {
+          setIsOnline(false);
+          setApiStatus('offline');
+          setToast({ message: 'תוקף הטסט פג. לא ניתן לעבור למצב מקוון', type: 'error' });
+          return;
+        }
+        throw new Error(statusResponse.error || 'Driver status update failed');
+      }
       lastSyncTime.current = Date.now();
       setLastLocSync(Date.now());
       setApiStatus('online');
@@ -385,20 +397,33 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
         driverName: editForm.driverName,
         serviceArea: editForm.serviceArea,
         licenseNumber: editForm.licenseNumber,
-        taxiPlateNumber: editForm.taxiPlateNumber
+        taxiPlateNumber: normalizeVehiclePlate(String(editForm.taxiPlateNumber || ''))
       };
 
       const res = await updateDriverProfile(payload);
 
-      if (res.ok) {
+      if (res.ok && res.data) {
+        const vehicle = res.data.vehicle;
         setToast({ message: 'הפרופיל עודכן בהצלחה!', type: 'success' });
         setIsEditing(false);
-        if (data) {
-          setData({
-            ...data,
-            driver: { ...data.driver, ...editForm }
-          });
-        }
+        setData(current => current ? {
+          ...current,
+          driver: {
+            ...current.driver,
+            ...editForm,
+            taxiPlateNumber: payload.taxiPlateNumber,
+            vehicleCheckStatus: vehicle.status,
+            vehicleStatus: vehicle.status,
+            vehicleManufacturer: vehicle.manufacturer,
+            vehicleModel: vehicle.model,
+            vehicleYear: vehicle.year,
+            vehicleType: vehicle.vehicleType,
+            vehicleSeats: vehicle.seats,
+            vehicleTestExpiry: vehicle.testExpiry,
+            vehicleCheckedAt: vehicle.checkedAt,
+            vehicleCancelled: vehicle.status === 'cancelled'
+          }
+        } : current);
       } else {
         setToast({ message: 'שגיאה בעדכון: ' + res.error, type: 'error' });
       }
@@ -868,7 +893,38 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                 <div className="space-y-4">
                   <EditField label="שם מלא" value={editForm.driverName} onChange={v => setEditForm({ ...editForm, driverName: v })} />
                   <EditField label="אזור שירות" value={editForm.serviceArea} onChange={v => setEditForm({ ...editForm, serviceArea: v })} />
-                  <EditField label="מספר מונית / כובע" value={editForm.taxiPlateNumber} onChange={v => setEditForm({ ...editForm, taxiPlateNumber: v })} />
+                  <label className="block text-xs font-semibold text-slate-700 mr-1">מספר מונית / לוחית
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      dir="ltr"
+                      value={String(editForm.taxiPlateNumber || '')}
+                      onChange={event => setEditForm({ ...editForm, taxiPlateNumber: normalizeVehiclePlate(event.target.value) })}
+                      onBlur={() => { void vehicleLookup.check(String(editForm.taxiPlateNumber || '')); }}
+                      className="mt-1 w-full rounded-xl border border-slate-300 p-3"
+                    />
+                  </label>
+                  {vehicleLookup.state.status === 'loading' && <p className="text-sm text-slate-600">בודק מול מאגר משרד התחבורה…</p>}
+                  {vehicleLookup.state.vehicle && (
+                    <p className={`rounded-xl border p-3 text-sm ${vehicleLookup.state.vehicle.status === 'verified' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : vehicleLookup.state.vehicle.status === 'expired_test' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-50 text-slate-700'}`}>
+                      {vehicleLookup.state.vehicle.status === 'verified'
+                        ? `אומת כמונית פעילה: ${vehicleLookup.state.vehicle.manufacturer || '—'} ${vehicleLookup.state.vehicle.model || ''}, ${vehicleLookup.state.vehicle.year || '—'} · ${vehicleLookup.state.vehicle.seats ?? '—'} מקומות · ${TEST_EXPIRY_LABEL} ${formatVehicleDate(vehicleLookup.state.vehicle.testExpiry)}`
+                        : vehicleLookup.state.vehicle.status === 'expired_test'
+                          ? `${TEST_EXPIRY_LABEL} פג ב-${formatVehicleDate(vehicleLookup.state.vehicle.testExpiry)}`
+                          : vehicleLookup.state.vehicle.status === 'cancelled'
+                            ? 'הרכב רשום כמבוטל במאגר. התחנה תבדוק את הבקשה.'
+                            : ['not_taxi', 'not_found', 'invalid_plate'].includes(vehicleLookup.state.vehicle.status)
+                              ? 'המספר אינו רשום כמונית במאגר משרד התחבורה. התחנה תבדוק את הבקשה.'
+                              : 'לא ניתן לאמת את הרכב כרגע. ניתן לשמור והתחנה תבדוק את הבקשה.'}
+                    </p>
+                  )}
+                  {(vehicleLookup.state.status === 'unavailable' || vehicleLookup.state.status === 'rate_limited'
+                    || ['unavailable', 'unavailable_expiry'].includes(vehicleLookup.state.vehicle?.status || '')) && (
+                    <div className="text-sm text-slate-600">
+                      לא ניתן לאמת כעת.
+                      <button type="button" onClick={() => { void vehicleLookup.check(); }} className="mr-2 font-bold text-blue-700 underline">בדוק שוב</button>
+                    </div>
+                  )}
                   <EditField label="מספר רישיון נהיגה" value={editForm.licenseNumber} onChange={v => setEditForm({ ...editForm, licenseNumber: v })} />
                   <label className="block text-sm font-semibold text-slate-700">טלפון (עדכן דורש אימות)
                     <input value={String(editForm.phone || '')} onChange={e => { setEditForm({ ...editForm, phone: e.target.value }); setPhoneOtpSent(false); }} type="tel" dir="ltr" className="mt-1 w-full rounded-xl border border-slate-300 p-3" />
@@ -885,7 +941,30 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                 <div className="space-y-1">
                   <InfoRow label="שם נהג" value={driver.driverName} />
                   <InfoRow label="טלפון" value={driver.phone} />
-                  <InfoRow label="מספר מונית" value={driver.taxiPlateNumber} />
+                  {['cancelled', 'not_taxi'].includes(String(driver.vehicleCheckStatus || driver.vehicleStatus || '')) && (
+                    <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-800">
+                      הרכב אינו רשום כמונית פעילה במאגר. פנה לתחנה
+                    </p>
+                  )}
+                  <section className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4" aria-labelledby="driver-vehicle-title">
+                    <h3 id="driver-vehicle-title" className="mb-2 flex items-center gap-2 font-black text-slate-900"><Car size={18} /> הרכב שלי</h3>
+                    <InfoRow label="לוחית" value={driver.taxiPlateNumber} />
+                    <InfoRow label="סוג רכב" value={driver.vehicleType} />
+                    <InfoRow label="יצרן" value={driver.vehicleManufacturer} />
+                    <InfoRow label="דגם" value={driver.vehicleModel} />
+                    <InfoRow label="שנה" value={driver.vehicleYear ?? undefined} />
+                    <InfoRow label="מספר מקומות" value={driver.vehicleSeats ?? undefined} />
+                    <InfoRow label={TEST_EXPIRY_LABEL} value={formatVehicleDate(driver.vehicleTestExpiry)} />
+                    <InfoRow label="סטטוס אימות" value={vehicleStatusLabel(driver.vehicleStatus || driver.vehicleCheckStatus)} />
+                  </section>
+                  {(() => {
+                    const daysLeft = daysUntilVehicleTest(driver.vehicleTestExpiry);
+                    return daysLeft !== null && daysLeft < 30 ? (
+                      <p role="status" className={`mt-3 rounded-xl border p-3 text-sm font-bold ${daysLeft < 0 ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+                        {daysLeft < 0 ? `${TEST_EXPIRY_LABEL} פג.` : `${TEST_EXPIRY_LABEL} יפוג בעוד ${daysLeft} ימים.`}
+                      </p>
+                    ) : null;
+                  })()}
                   <div className="flex justify-between items-center p-4 bg-amber-50 rounded-xl mt-6 border border-amber-200/80 shadow-xs">
                     <div className="flex items-center gap-2.5 text-amber-800">
                       <Star size={20} fill="currentColor" className="text-amber-500" />
