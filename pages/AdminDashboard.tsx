@@ -16,6 +16,7 @@ import {
 } from '../store/slices/driversReducer';
 import { setStatsData, setStatsLoading } from '../store/slices/statsSlice';
 import { setSettingsData } from '../store/slices/settingsSlice';
+import { arePaymentRequestsEnabled } from '../utils/paymentSettings';
 import {
   Plus, RefreshCw, CheckCircle, Clock, AlertTriangle,
   DollarSign, Calendar, XCircle, Zap, UserX, UserPlus, ShieldCheck, Clipboard as ClipboardIcon, Car, MapPin, ChevronDown,
@@ -211,9 +212,29 @@ export const AdminDashboard: React.FC = () => {
   const stats = useSelector((state: any) => state.stats.data as DashboardStats);
   const drivers = useSelector((state: any) => state.drivers.activeDrivers as Driver[]);
   const settings = useSelector((state: any) => state.settings.data as SystemSettings);
+  const [paymentRequestsEnabledFromServer, setPaymentRequestsEnabledFromServer] = useState<boolean | null>(null);
+  const paymentRequestsEnabled = paymentRequestsEnabledFromServer ?? false;
   const isLoading = useSelector((state: any) => (
     state.orders.isLoading || state.drivers.isLoading || state.stats.isLoading
   ));
+
+  useEffect(() => {
+    let active = true;
+    getSystemSettings({ force: true }).then(response => {
+      if (!active) return;
+      if (response.ok && response.data) {
+        setPaymentRequestsEnabledFromServer(arePaymentRequestsEnabled(response.data));
+      } else {
+        console.error('[AdminDashboard] Could not load payment-request setting:', response.error || 'Missing settings');
+      }
+    }).catch(error => {
+      if (active) console.error('[AdminDashboard] Could not load payment-request setting:', error);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Keep latest orders in ref for realtime listeners (avoid stale closure issues)
   const ordersRef = useRef<Order[]>([]);
@@ -1018,6 +1039,7 @@ export const AdminDashboard: React.FC = () => {
             onRefresh={handleRefresh}
             onNotify={setToast}
             stationPaymentPhone={settings.stationPaymentPhone || settings['STATION_PAYMENT_PHONE']}
+            paymentRequestsEnabled={paymentRequestsEnabled}
             messageStatuses={messageStatuses}
             initialStatusFilter={orderStatusFilter}
             onStatusFilterChange={setOrderStatusFilter}
@@ -1404,6 +1426,7 @@ export const AdminDashboard: React.FC = () => {
                 orderId={selectedOrderId}
                 onClose={() => setSelectedOrderId(null)}
                 onUpdate={() => fetchData(false)}
+                paymentRequestsEnabled={paymentRequestsEnabled}
                 googleMapsApiKey={settings.googleMapsApiKey || import.meta.env.VITE_GOOGLE_MAPS_API_KEY || settings['GOOGLE_MAPS_API_KEY']}
               />
             </React.Suspense>

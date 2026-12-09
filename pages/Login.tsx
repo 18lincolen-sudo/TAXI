@@ -85,7 +85,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, isDarkTheme, onToggleThem
            setIsLoading(false);
            return;
          }
-         const expiresInSeconds = Number(response.data?.expires_in) || 3600;
+         const expiresInSeconds = Number(response.data?.expiresIn) || 3600;
          const expiresAt = Date.now() + 1000 * expiresInSeconds;
          dispatch(setAdminLogin({ token, expiresAt }));
          onLogin?.();

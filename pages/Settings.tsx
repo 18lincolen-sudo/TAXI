@@ -43,6 +43,7 @@ export const Settings: React.FC = () => {
   const [triggerStatus, setTriggerStatus] = useState<any>(null);
   const [syncQueueStatus, setSyncQueueStatus] = useState<any>(null);
   const pollIntervalRef = useRef<number | null>(null);
+  const savedBridgeUrlsRef = useRef<{ local: string; render: string } | null>(null);
 
   useEffect(() => {
     fetchSettings();
@@ -267,6 +268,10 @@ export const Settings: React.FC = () => {
       }
 
       setSettings(formattedData);
+      savedBridgeUrlsRef.current = {
+        local: formattedData['WHATSAPP_BRIDGE_URL'] || '',
+        render: formattedData['WHATSAPP_RENDER_URL'] || ''
+      };
       // Initialize API URL from settings on load
       const responseData = formattedData;
       const scriptsUrl = responseData['SCRIPTS_URL'] || responseData['SCRIPTS_GAS_URL'] || responseData['WEBAPP_URL'];
@@ -450,16 +455,57 @@ export const Settings: React.FC = () => {
     }
 
     setStatus('saving');
-    const res = await saveSettings(settings); // Send exactly what matches the Sheet
+    const bridgeUrlsBeforeSave = savedBridgeUrlsRef.current;
+    const bridgeUrlsChanged = !!bridgeUrlsBeforeSave && (
+      bridgeUrlsBeforeSave.local !== (settings['WHATSAPP_BRIDGE_URL'] || '') ||
+      bridgeUrlsBeforeSave.render !== (settings['WHATSAPP_RENDER_URL'] || '')
+    );
+    let res;
+    try {
+      res = await saveSettings(settings); // Send exactly what matches the Sheet
+    } catch (error) {
+      setStatus('idle');
+      setToast({
+        message: `שגיאה בשמירת ההגדרות: ${error instanceof Error ? error.message : 'שגיאת תקשורת'}`,
+        type: 'error'
+      });
+      return;
+    }
+
     if (res.ok) {
+      let savedSettings;
+      try {
+        savedSettings = await getSystemSettings({ force: true });
+      } catch (error) {
+        setStatus('idle');
+        setToast({
+          message: `ההגדרות נשלחו לשמירה, אך לא ניתן לאמת אותן מול השרת: ${error instanceof Error ? error.message : 'שגיאת תקשורת'}`,
+          type: 'error'
+        });
+        return;
+      }
+
+      const expectedPaymentRequests = String(settings.PAYMENT_REQUESTS_ENABLED ?? 'TRUE').trim().toUpperCase();
+      const savedPaymentRequests = String(savedSettings.data?.PAYMENT_REQUESTS_ENABLED ?? '').trim().toUpperCase();
+      if (!savedSettings.ok || savedPaymentRequests !== expectedPaymentRequests) {
+        setStatus('idle');
+        setToast({ message: 'שמירת בקשות התשלום לא אומתה. ההגדרה לא סונכרנה לערך שנבחר.', type: 'error' });
+        return;
+      }
+
       // Update API URL from settings if SCRIPTS_URL or SCRIPTS_GAS_URL is provided
       const scriptsUrl = settings['SCRIPTS_URL'] || settings['SCRIPTS_GAS_URL'] || settings['WEBAPP_URL'];
       if (scriptsUrl && scriptsUrl.startsWith('https://')) {
         initializeApiUrl(scriptsUrl);
       }
+      savedBridgeUrlsRef.current = {
+        local: settings['WHATSAPP_BRIDGE_URL'] || '',
+        render: settings['WHATSAPP_RENDER_URL'] || ''
+      };
       setStatus('success');
       setTimeout(() => setStatus('idle'), 2000);
-      checkBridgeConnection(); // Re-check bridge after save
+      if (res.message) setToast({ message: res.message, type: 'info' });
+      if (bridgeUrlsChanged) checkBridgeConnection(settings);
     } else {
       setStatus('idle');
       setToast({ message: 'שגיאה בשמירה: ' + res.error, type: 'error' });

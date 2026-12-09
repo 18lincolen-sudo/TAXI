@@ -170,9 +170,21 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
     const watchedDestLng = watch('destLng');
     const watchedPickupDate = watch('pickupDate');
     const watchedPickupTime = watch('pickupTime');
+    const watchedCustomerName = watch('customerName');
+    const watchedCustomerPhone = watch('customerPhone');
+    const hasCompleteOrderForPricing = Boolean(
+        pickupCitySelected &&
+        destinationCitySelected &&
+        watchedCustomerName?.trim() &&
+        /^05\d-?[\d]{7}$/.test(watchedCustomerPhone || '') &&
+        watchedPickupAddress?.trim() &&
+        watchedDestinationAddress?.trim() &&
+        watchedPickupDate &&
+        watchedPickupTime
+    );
 
     useEffect(() => {
-        if (!pickupCitySelected || !destinationCitySelected || !watchedPickupAddress || !watchedDestinationAddress) return;
+        if (!hasCompleteOrderForPricing) return;
 
         const timer = window.setTimeout(() => {
             void calculatePriceForRoute({
@@ -205,6 +217,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
         watchedDestLng,
         watchedPickupDate,
         watchedPickupTime,
+        hasCompleteOrderForPricing,
         calculatePriceForRoute
     ]);
 
@@ -547,7 +560,7 @@ export const CreateOrderModal: React.FC<CreateOrderModalProps> = ({ onClose, onS
 
                             {/* Helper text */}
                             <p className="text-[9px] text-slate-400 font-semibold px-1">
-                                המחיר מתעדכן אוטומטית לאחר בחירת המסלול, התאריך והשעה. החישוב לפי מחיר בסיס, מחיר לק"מ ותוספת שעות עומס.
+                                המחיר מתעדכן אוטומטית לאחר מילוי פרטי הלקוח, המסלול והמועד. ניתן לחשב מחדש ידנית.
                             </p>
                         </div>
                     </div>

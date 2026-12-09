@@ -8,6 +8,7 @@ import { TableSkeleton } from './Skeleton';
 import { ConfirmationModal } from './ConfirmationModal';
 import { SwipeCard } from './SwipeCard';
 import { getStatusConfig } from '../utils/statusConfig';
+import { isOrderPaymentExempt } from '../utils/paymentSettings';
 
 interface OrdersTableProps {
     orders: Order[];
@@ -15,6 +16,7 @@ interface OrdersTableProps {
     onEdit: (orderId: string) => void;
     onRefresh: () => void;
     stationPaymentPhone?: string;
+    paymentRequestsEnabled?: boolean;
     messageStatuses?: Record<string, Record<string, any>>;
     initialStatusFilter?: string;
     onStatusFilterChange?: (status: string) => void;
@@ -26,6 +28,7 @@ interface OrdersTableProps {
 
 export const OrdersTable: React.FC<OrdersTableProps> = ({
     orders, isLoading, onEdit, onRefresh, stationPaymentPhone, messageStatuses = {},
+    paymentRequestsEnabled = true,
     initialStatusFilter = '', onStatusFilterChange, initialDriverFilter = '', onDriverFilterChange
 }) => {
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -39,7 +42,7 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
     useEffect(() => setStatusFilter(initialStatusFilter), [initialStatusFilter]);
     useEffect(() => setDriverFilter(initialDriverFilter), [initialDriverFilter]);
 
-    const isPaymentEnabled = !!stationPaymentPhone;
+    const isPaymentEnabled = paymentRequestsEnabled && !!stationPaymentPhone;
     const statuses = useMemo(() => [...new Set(orders.map(order => order.status).filter(Boolean))].sort(), [orders]);
     const drivers = useMemo(() => {
         const byId = new Map<string, string>();
@@ -304,7 +307,7 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
                                                     <Pencil size={15} />
                                                     <span>ערוך</span>
                                                 </button>
-                                                {!completed && isPaymentEnabled && (
+                                                {!completed && isPaymentEnabled && !isOrderPaymentExempt(order) && (
                                                     <button
                                                         onClick={() => setConfirmModalOrder(order)}
                                                         className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-xs ${waiting ? 'btn-accent animate-pulse' : 'btn-primary'}`}
@@ -402,7 +405,7 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
                                     <button onClick={() => onEdit(order.orderId)} className="flex-1 btn-outline py-3 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all">
                                         <Pencil size={18} /> ניהול
                                     </button>
-                                    {!completed && isPaymentEnabled && (
+                                    {!completed && isPaymentEnabled && !isOrderPaymentExempt(order) && (
                                         <button
                                             onClick={() => setConfirmModalOrder(order)}
                                             className={`flex-1 py-3 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all ${waiting ? 'btn-accent' : 'btn-primary'}`}>

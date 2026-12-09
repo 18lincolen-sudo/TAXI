@@ -21,6 +21,34 @@ test('payment controls default to enabled with ten free rides for each new drive
   assert.match(settingsPage, /Number\.isSafeInteger\(freeRides\)/);
 });
 
+test('payment settings preserve canonical keys and verify saves before reflecting them', async () => {
+  const [api, adminApi, passengerApi, settingsPage, dashboard, ordersTable, orderDetails, paymentSettings] = await Promise.all([
+    read('services/api.ts'),
+    read('services/adminApi.ts'),
+    read('services/passengerApi.ts'),
+    read('pages/Settings.tsx'),
+    read('pages/AdminDashboard.tsx'),
+    read('components/OrdersTable.tsx'),
+    read('components/OrderDetailsModal.tsx'),
+    read('utils/paymentSettings.ts')
+  ]);
+
+  assert.match(api, /preservePayloadKeys\?: boolean/);
+  assert.match(api, /options\.preservePayloadKeys[\s\S]*requestPayload/);
+  assert.match(adminApi, /getSystemSettings[\s\S]*\{ raw: true \}/);
+  assert.match(adminApi, /saveSettings[\s\S]*preservePayloadKeys: true/);
+  assert.match(passengerApi, /getSystemSettings', \{\}, \{ raw: true \}/);
+  assert.match(settingsPage, /savedSettings = await getSystemSettings\(\{ force: true \}\)/);
+  assert.match(settingsPage, /savedPaymentRequests !== expectedPaymentRequests/);
+  assert.match(dashboard, /paymentRequestsEnabledFromServer \?\? false/);
+  assert.match(dashboard, /paymentRequestsEnabled=\{paymentRequestsEnabled\}/);
+  assert.match(ordersTable, /paymentRequestsEnabled &&/);
+  assert.match(ordersTable, /!isOrderPaymentExempt\(order\)/);
+  assert.match(orderDetails, /paymentRequestsEnabled && !isOrderPaymentExempt\(order\)/);
+  assert.match(paymentSettings, /PAYMENT_REQUESTS_ENABLED[\s\S]*PAYMENTREQUESTSENABLED/);
+  assert.match(paymentSettings, /GLOBAL_PAUSE[\s\S]*FREE_RIDE/);
+});
+
 test('payment bypass honors the global pause without consuming promo rides and reserves free rides', async () => {
   const source = await read('GS/domain/orders/OrderAssignmentCore.gs');
   const context = vm.createContext({

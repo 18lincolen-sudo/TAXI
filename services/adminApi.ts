@@ -20,7 +20,7 @@ export { DEFAULT_WEBAPP_URL, compareIds, sendToBackend, initializeApiUrl, toCame
 
 // --- Auth ---
 export const loginAdmin = (payload: LoginPayload) =>
-  sendToBackend<{ token: string; expires_in?: number }>('loginAdmin', payload);
+  sendToBackend<{ token: string; expiresIn?: number }>('loginAdmin', payload);
 
 export const logoutAdmin = () =>
   sendToBackend<any>('logoutAdmin');
@@ -161,10 +161,10 @@ export const resendOrderDetails = (orderId: string) =>
 
 // --- Settings & System ---
 export const getSystemSettings = (params: any = {}) =>
-  sendToBackend<SystemSettings>('getSystemSettings', params);
+  sendToBackend<SystemSettings>('getSystemSettings', params, { raw: true });
 
 export const saveSettings = (settings: any) =>
-  sendToBackend<any>('saveSettings', { settings });
+  sendToBackend<any>('saveSettings', { settings }, { preservePayloadKeys: true });
 
 export const getDailyReport = (date?: string) =>
   sendToBackend<any>('getDailyReport', { date });

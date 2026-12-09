@@ -383,6 +383,7 @@ const messages: Record<Exclude<PassengerLanguage, 'he'>, Record<string, string>>
         ,'נא לבחור עיר איסוף': 'Please choose a pickup city'
         ,'נא לבחור עיר יעד': 'Please choose a destination city'
         ,'נא להזין עיר מוצא ועיר יעד לפני חישוב המחיר.': 'Enter the pickup and destination cities before calculating the price.'
+        ,'יש להשלים את פרטי החובה לפני חישוב המחיר.': 'Complete the required booking details before calculating the price.'
         ,'שגיאה בחישוב מחיר': 'Could not calculate the price'
         ,'שגיאת תקשורת בחישוב מחיר': 'Communication error while calculating the price'
         ,'אירעה שגיאה בשליחת ההזמנה, אנא נסו שוב.': 'Could not submit the booking. Please try again.'
@@ -1212,6 +1213,7 @@ const supplementalMessages: Record<string, readonly [string, string, string]> = 
     'נא לבחור עיר איסוף': ['Выберите город отправления', 'Veuillez choisir la ville de départ', 'የመነሻ ከተማ ይምረጡ'],
     'נא לבחור עיר יעד': ['Выберите город назначения', 'Veuillez choisir la ville d’arrivée', 'የመድረሻ ከተማ ይምረጡ'],
     'נא להזין עיר מוצא ועיר יעד לפני חישוב המחיר.': ['Укажите города отправления и назначения перед расчётом цены.', 'Saisissez les villes de départ et d’arrivée avant de calculer le prix.', 'ዋጋውን ከማስላትዎ በፊት የመነሻ እና የመድረሻ ከተሞችን ያስገቡ።'],
+    'יש להשלים את פרטי החובה לפני חישוב המחיר.': ['Перед расчётом цены заполните обязательные данные заказа.', 'Renseignez les informations obligatoires de la réservation avant de calculer le prix.', 'ዋጋውን ከማስላትዎ በፊት አስፈላጊ የማስያዣ ዝርዝሮችን ይሙሉ።'],
     'נא להזין קוד בן 6 ספרות': ['Введите шестизначный код', 'Saisissez le code à 6 chiffres', 'ባለ 6 አሃዝ ኮድ ያስገቡ'],
     'נא להזין שם מלא': ['Введите полное имя', 'Veuillez saisir votre nom complet', 'ሙሉ ስምዎን ያስገቡ'],
     'נהג בדרך': ['Водитель в пути', 'Chauffeur en route', 'አሽከርካሪው በመንገድ ላይ ነው'],

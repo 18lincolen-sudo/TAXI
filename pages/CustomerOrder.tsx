@@ -58,6 +58,18 @@ const createPricePayload = (values: CustomerOrderForm): CalculatePricePayload =>
 const getPriceFingerprint = (values: CustomerOrderForm): string =>
     JSON.stringify(createPricePayload(values));
 
+const hasCompletePriceInputs = (values: CustomerOrderForm): boolean => {
+    const hasCoordinates = [values.pickupLat, values.pickupLng, values.destLat, values.destLng]
+        .every(value => typeof value === 'number');
+    const hasExactAddresses = Boolean(values.pickupExactAddress.trim() && values.destinationExactAddress.trim());
+
+    return values.customerName.trim().length >= 2 &&
+        /^05\d-?\d{7}$/.test(values.customerPhone) &&
+        Boolean(values.pickupAddress.trim() && values.destinationAddress.trim()) &&
+        Boolean(values.pickupDate && values.pickupTime) &&
+        (hasCoordinates || hasExactAddresses);
+};
+
 const normalizeSpokenAddress = (text: string) => text.trim().toLocaleLowerCase('he-IL').replace(/[\s\u05BE-]+/g, '');
 
 const findCityInSpokenAddress = (text: string) => {
@@ -214,14 +226,7 @@ export const CustomerOrder: React.FC = () => {
 
     const watchedFields = watch();
     const watchedPriceFingerprint = getPriceFingerprint(watchedFields);
-    const hasPriceRoute = Boolean(
-        watchedFields.pickupAddress &&
-        watchedFields.destinationAddress &&
-        (
-            (watchedFields.pickupLat && watchedFields.pickupLng && watchedFields.destLat && watchedFields.destLng) ||
-            (watchedFields.pickupExactAddress && watchedFields.destinationExactAddress)
-        )
-    );
+    const hasCompleteOrderForPricing = hasCompletePriceInputs(watchedFields);
     const hasFreshPrice = price > 0 && pricedFingerprint === watchedPriceFingerprint;
     const handleManualComputeRef = useRef<((isAuto?: boolean) => Promise<void>) | null>(null);
     const voiceConfirmationPendingRef = useRef(false);
@@ -235,7 +240,7 @@ export const CustomerOrder: React.FC = () => {
         setPriceError('');
         setIsCalculating(false);
         if (debounceTimer.current) window.clearTimeout(debounceTimer.current);
-        if (!hasPriceRoute) return;
+        if (step !== 3 || !hasCompleteOrderForPricing) return;
 
         debounceTimer.current = window.setTimeout(() => {
             if (handleManualComputeRef.current) {
@@ -245,12 +250,12 @@ export const CustomerOrder: React.FC = () => {
         return () => {
             if (debounceTimer.current) window.clearTimeout(debounceTimer.current);
         };
-    }, [watchedPriceFingerprint, hasPriceRoute]);
+    }, [watchedPriceFingerprint, hasCompleteOrderForPricing, step]);
 
     const handleManualCompute = useCallback(async (isAuto = false) => {
         const currentValues = getValues();
-        if (!currentValues.pickupAddress || !currentValues.destinationAddress) {
-            if (!isAuto) setErrorMessage(t('נא להזין עיר מוצא ועיר יעד לפני חישוב המחיר.'));
+        if (!hasCompletePriceInputs(currentValues)) {
+            if (!isAuto) setErrorMessage(t('יש להשלים את פרטי החובה לפני חישוב המחיר.'));
             return;
         }
 
@@ -804,8 +809,8 @@ export const CustomerOrder: React.FC = () => {
                                                 <XCircle size={16} /> {errorMessage}
                                             </div>
                                         )}
-                                        {!hasFreshPrice && !isLoading && !isCalculating && (
-                                            <p className="text-amber-700 text-xs font-bold text-center mb-4">{t('המחיר לא חושב אוטומטית — לחצו על „צפייה במחיר סופי” לחישוב ידני')}</p>
+                                        {!hasFreshPrice && !isLoading && !isCalculating && !hasCompleteOrderForPricing && (
+                                            <p className="text-amber-700 text-xs font-bold text-center mb-4">{t('יש להשלים את פרטי החובה לפני חישוב המחיר.')}</p>
                                         )}
                                         {hasFreshPrice ? (
                                             <motion.div
@@ -847,8 +852,8 @@ export const CustomerOrder: React.FC = () => {
                                             <button
                                                 type="button"
                                                 onClick={() => handleManualCompute(false)}
-                                                disabled={isLoading}
-                                                className="btn-premium-accent w-full text-xl shadow-[0_20px_40px_-5px_rgba(245,158,11,0.4)]"
+                                                disabled={isLoading || isCalculating || !hasCompleteOrderForPricing}
+                                                className={`btn-premium-accent w-full text-xl shadow-[0_20px_40px_-5px_rgba(245,158,11,0.4)] ${!hasCompleteOrderForPricing ? 'opacity-60 cursor-not-allowed' : ''}`}
                                             >
                                                 {isLoading || isCalculating ? <><Loader2 className="animate-spin" size={28} /> {t('מחשב נתונים...')}</> : <><DollarSign size={28} /> {t('צפה במחיר סופי')}</>}
                                             </button>

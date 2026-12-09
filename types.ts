@@ -28,6 +28,7 @@ export interface Order {
   managerApproved?: boolean | string;
   paymentReported?: boolean | string;
   paymentStatus?: string;
+  paymentBypassed?: boolean | string;
   paymentExemption?: 'GLOBAL_PAUSE' | 'FREE_RIDE' | string;
   commission?: number;
   driverProfit?: number;

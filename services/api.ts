@@ -160,6 +160,7 @@ export const compareIds = (id1: any, id2: any): boolean => {
 
 export interface SendOptions {
   raw?: boolean;
+  preservePayloadKeys?: boolean;
   token?: string;
   isRetry?: boolean;
   timeoutMs?: number;
@@ -263,7 +264,9 @@ export const sendToBackend = async <T>(
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           action,
-          payload: toSnakeCaseLite(requestPayload),
+          payload: typeof options === 'object' && options.preservePayloadKeys
+            ? requestPayload
+            : toSnakeCaseLite(requestPayload),
           authToken: token,
         }),
       }),
@@ -283,7 +286,7 @@ export const sendToBackend = async <T>(
 
       const isRetry = typeof options === 'object' && !!options.isRetry;
       const adminToken = localStorage.getItem('taxi_auth_token');
-      const canRefreshAdminToken = !providedToken || providedToken === adminToken;
+      const canRefreshAdminToken = !!adminToken && token === adminToken && (!providedToken || providedToken === adminToken);
       if (!result.ok && result.error && String(result.error).toLowerCase().includes('unauthorized') && !isRetry && canRefreshAdminToken) {
         // FE-03: Capture reference before await — prevents race when concurrent 401s share this promise
         const existingRefreshPromise = _refreshPromise;
@@ -297,10 +300,17 @@ export const sendToBackend = async <T>(
           if (adminToken) {
             _refreshPromise = (async () => {
               try {
-                const refreshRes = await sendToBackend<{ token: string }>('refreshAdminToken', {}, { token: adminToken, isRetry: true });
+                const refreshRes = await sendToBackend<{ token: string; expiresIn?: number }>('refreshAdminToken', {}, { token: adminToken, isRetry: true });
                 if (refreshRes.ok && refreshRes.data?.token) {
                   localStorage.setItem('taxi_auth_token', refreshRes.data.token);
+                  const expiresInSeconds = Number(refreshRes.data.expiresIn) || 3600;
+                  localStorage.setItem('taxi_auth_expires_at', String(Date.now() + expiresInSeconds * 1000));
                   return refreshRes.data.token;
+                }
+                if (!refreshRes.ok && /unauthorized/i.test(String(refreshRes.error || ''))) {
+                  localStorage.removeItem('taxi_auth_token');
+                  localStorage.removeItem('taxi_auth_expires_at');
+                  window.dispatchEvent(new Event('admin-session-expired'));
                 }
               } catch (e) {
                 console.error('Token refresh failed:', e);

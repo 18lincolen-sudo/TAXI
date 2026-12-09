@@ -12,6 +12,7 @@ import { getStatusConfig } from '../utils/statusConfig';
 import { CityAutocomplete } from './CityAutocomplete';
 import { GooglePlacesAutocomplete } from './GooglePlacesAutocomplete';
 import { Toast } from './Toast';
+import { isOrderPaymentExempt } from '../utils/paymentSettings';
 
 // Validation Schema
 const orderSchema = z.object({
@@ -34,10 +35,17 @@ interface OrderDetailsModalProps {
     orderId: string;
     onClose: () => void;
     onUpdate: () => void;
+    paymentRequestsEnabled?: boolean;
     googleMapsApiKey?: string;
 }
 
-export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ orderId, onClose, onUpdate, googleMapsApiKey }) => {
+export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
+    orderId,
+    onClose,
+    onUpdate,
+    paymentRequestsEnabled = true,
+    googleMapsApiKey
+}) => {
     const focusTrapRef = useFocusTrap(true);
     const [order, setOrder] = useState<Order | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -685,7 +693,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({ orderId, o
                     </>
                 )}
 
-                {!editMode && order.driverId && order.status !== 'completed' && order.status !== 'cancelled' && (!order.paymentCompleted || String(order.paymentCompleted) === 'WAITING_APPROVAL') && (
+                {!editMode && paymentRequestsEnabled && !isOrderPaymentExempt(order) && order.driverId && order.status !== 'completed' && order.status !== 'cancelled' && (!order.paymentCompleted || String(order.paymentCompleted) === 'WAITING_APPROVAL') && (
                     <button type="button" onClick={handleApprovePayment} className={`admin-confirm-button md:flex-1 px-6 py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition w-full md:w-auto ${String(order.paymentCompleted) === 'WAITING_APPROVAL' ? 'bg-orange-500 text-white hover:bg-orange-600 shadow-md transform hover:scale-105' : 'bg-indigo-50 text-indigo-600 border border-indigo-100 hover:bg-indigo-100'}`}>
                         <CheckCircle size={18} /> {String(order.paymentCompleted) === 'WAITING_APPROVAL' ? 'אשר תשלום (ממתין)' : 'אישור תשלום'}
                     </button>

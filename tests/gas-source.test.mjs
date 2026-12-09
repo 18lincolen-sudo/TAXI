@@ -150,7 +150,8 @@ test('system setup orchestrates backup, schema, trigger verification, and Fireba
   assert.match(setupSource, /NotificationQueue\.HEADERS/);
   assert.ok(setupSource.indexOf('backupSystem()') < setupSource.indexOf('_initializeSystemSchema()'));
   assert.ok(setupSource.indexOf('_initializeSystemSchema()') < setupSource.indexOf('TriggersService.setupAutomation()'));
-  assert.ok(setupSource.indexOf('TriggersService.getStatus()') < setupSource.indexOf('forceSync()'));
+  assert.match(setupSource, /const triggerStatus = triggerInstall\.data/);
+  assert.ok(setupSource.indexOf('TriggersService.setupAutomation()') < setupSource.indexOf('forceSync()'));
 
   const events = [];
   const leaseProperties = new Map();
@@ -175,8 +176,17 @@ test('system setup orchestrates backup, schema, trigger verification, and Fireba
     },
     backupSystem: () => { events.push('backup'); return { ok: true, fileId: 'backup-id' }; },
     TriggersService: {
-      setupAutomation: () => { events.push('installTriggers'); return { ok: true }; },
-      getStatus: () => { events.push('verifyTriggers'); return { ok: true, missing: [], duplicates: [], invalid: [] }; }
+      setupAutomation: () => {
+        events.push('installTriggers', 'verifyTriggers');
+        return {
+          ok: true,
+          data: { ok: true, missing: [], duplicates: [], unexpected: [], invalid: [] }
+        };
+      },
+      getStatus: () => {
+        events.push('unexpectedSecondVerification');
+        return { ok: false, missing: ['unexpected-trigger-change'] };
+      }
     },
     backupFirebaseDataSnapshot_: () => { events.push('firebaseBackup'); return { ok: true, data: {} }; },
     forceSync: () => { events.push('firebaseSync'); return { ok: true, data: {} }; }
@@ -262,7 +272,7 @@ test('system setup does not run Firebase sync when its pre-sync snapshot fails',
     },
     backupSystem: () => ({ ok: true }),
     TriggersService: {
-      setupAutomation: () => { events.push('installTriggers'); return { ok: true }; },
+      setupAutomation: () => { events.push('installTriggers'); return { ok: true, data: { ok: true } }; },
       getStatus: () => ({ ok: true })
     },
     backupFirebaseDataSnapshot_: () => { events.push('firebaseBackup'); return { ok: false, error: 'read failed' }; },
@@ -343,6 +353,15 @@ test('Firebase sync queue status reports actionable pending and failed counts', 
   assert.equal(result.data.failed, 1);
   assert.equal(result.data.done, 1);
   assert.equal(result.data.failures[0].lastError, 'network down');
+});
+
+test('settings save queues Firebase projection and reports queue failures', async () => {
+  const source = await fs.readFile(path.join(gasRoot, 'domain', 'settings', 'SettingsWrite.gs'), 'utf8');
+
+  assert.match(source, /Firebase\.enqueueEntitySync\('Settings', 'settings', 'upsert'\)/);
+  assert.doesNotMatch(source, /FirebaseSync\.syncSettings\(\)/);
+  assert.match(source, /SettingsFirebaseSyncQueueFailed/);
+  assert.match(source, /Utils\.json\(\{ ok: true, message: syncMessage \}\)/);
 });
 
 test('GS failed-notification tracking uses an existing OrderService update method', async () => {

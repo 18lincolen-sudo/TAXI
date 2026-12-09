@@ -31,9 +31,15 @@ test('city autocomplete can render without the passenger-only i18n provider', ()
   assert.doesNotMatch(adminAppSource, /PassengerI18nProvider/);
 });
 
-test('admin order price is invalidated on route changes and recalculated automatically', () => {
+test('admin order price is invalidated on route changes and auto-calculated only after required details', () => {
   assert.match(createOrderSource, /setValue\('price', 0/);
-  assert.match(createOrderSource, /if \(!pickupCitySelected \|\| !destinationCitySelected/);
+  assert.match(createOrderSource, /const watchedCustomerName = watch\('customerName'\)/);
+  assert.match(createOrderSource, /const watchedCustomerPhone = watch\('customerPhone'\)/);
+  assert.match(createOrderSource, /hasCompleteOrderForPricing = Boolean\(/);
+  assert.match(createOrderSource, /watchedCustomerName\?\.trim\(\)/);
+  assert.match(createOrderSource, /test\(watchedCustomerPhone \|\| ''\)/);
+  assert.match(createOrderSource, /watchedPickupDate &&\s*watchedPickupTime/);
+  assert.match(createOrderSource, /if \(!hasCompleteOrderForPricing\) return/);
   assert.match(createOrderSource, /window\.setTimeout\(\(\) => \{\s*void calculatePriceForRoute/);
   assert.match(createOrderSource, /requestId !== priceRequestId\.current/);
   assert.match(createOrderSource, /register\('pickupDate', \{ onChange: invalidatePrice \}\)/);

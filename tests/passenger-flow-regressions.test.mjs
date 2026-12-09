@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,6 +24,60 @@ test('passenger prices are tied to the full quote input and recalculated by GAS 
   assert.match(creation, /const shouldRecalculate = payload\._passengerOrder \|\| !priceVal \|\| priceVal <= 0/);
   assert.match(creation, /JSON\.parse\(pricingResponse\.getContent\(\)\)/);
   assert.match(creation, /priceVal = basePrice \+ tipAmount/);
+});
+
+test('passenger price calculation waits until required booking details are complete', async () => {
+  const form = await read('pages/CustomerOrder.tsx');
+
+  assert.match(form, /const hasCompletePriceInputs = \(values: CustomerOrderForm\): boolean =>/);
+  assert.match(form, /values\.customerName\.trim\(\)\.length >= 2/);
+  assert.match(form, /05\\d-\?\\d\{7\}/);
+  assert.match(form, /if \(step !== 3 \|\| !hasCompleteOrderForPricing\) return/);
+  assert.match(form, /if \(!hasCompletePriceInputs\(currentValues\)\)/);
+  assert.match(form, /watchedPriceFingerprint, hasCompleteOrderForPricing, step/);
+});
+
+test('GAS order creation returns the resolved price after leaving its pricing try block', async () => {
+  const creation = await read('GS/domain/orders/OrderCreation.gs');
+  const orderService = {
+    _validateCreatePayload: () => ({ ok: true }),
+    _resolveOrderDetails: () => ({
+      pickupDate: new Date('2026-12-09T10:00:00Z'),
+      priceVal: 275,
+      pricingRes: null,
+      pricingError: ''
+    }),
+    _generateIdempotencyKey: () => 'request-key',
+    _checkDuplicate: () => null,
+    _saveOrderRow: () => ({ orderId: 'TAXI-1051' }),
+    _enqueuePostCreateActions: () => ({ backend: 'script_properties' }),
+    _executePostCreateActions: () => {
+      throw new Error('Order creation must not wait for notification delivery');
+    }
+  };
+  const context = vm.createContext({
+    OrderService: orderService,
+    CONSTANTS: { LOCK_SHORT: 1000 },
+    LockService: {
+      getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} })
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({ setProperty: () => {} })
+    },
+    Utils: {
+      log: () => {},
+      json: value => value,
+      error: (message, code) => ({ ok: false, error: message, code })
+    }
+  });
+  const methods = vm.runInContext(`${creation}\n_getOrderCreationMethods()`, context);
+
+  const result = methods.create({ price: 275 }, {});
+
+  assert.equal(result.ok, true);
+  assert.equal(result.data.orderId, 'TAXI-1051');
+  assert.equal(result.data.price, 275);
+  assert.equal(result.data.notificationState, 'queued');
 });
 
 test('tracking uses the authenticated account phone and logout clears shared passenger state', async () => {

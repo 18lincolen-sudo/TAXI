@@ -199,6 +199,13 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
             <p className="mb-3 text-sm font-bold opacity-70">{masterContent['login.hero.eyebrow'] ?? 'הדרך שלך מתחילה כאן'}</p>
             <h1 className="max-w-sm text-4xl font-black leading-tight lg:text-5xl">{masterContent['login.hero.title'] ?? <>כל הנסיעות.<br />במקום אחד.</>}</h1>
             <p className="mt-5 max-w-sm text-base leading-7 opacity-75">{masterContent['login.hero.description'] ?? 'התחבר כדי לנהל נסיעות, לבדוק הכנסות ולהישאר מעודכן בזמן אמת.'}</p>
+            <img
+              src="/branding/taxipro-station-campaign.png"
+              alt="קמפיין TAXIPRO לנהגים בתחנת מוניות בישראל"
+              className="mt-7 w-full rounded-2xl border border-white/20 object-cover shadow-xl"
+              loading="lazy"
+              decoding="async"
+            />
           </div>
           <p className="text-sm opacity-60">מערכת נהגים מאובטחת · TAXIPRO</p>
         </div>
@@ -230,6 +237,14 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
               </p>
             )}
           </div>
+
+          <img
+            src="/branding/taxipro-station-campaign.png"
+            alt="קמפיין TAXIPRO לנהגים בתחנת מוניות בישראל"
+            className="mb-6 max-h-44 w-full rounded-xl border border-slate-200 object-cover md:hidden"
+            loading="lazy"
+            decoding="async"
+          />
 
           {step === 'phone' ? (
             <div key="phone-step" className="driver-login-step">

@@ -82,13 +82,25 @@ export const AdminApp: React.FC = () => {
         return () => { cancelled = true; };
     }, [isAuthenticated]);
 
+    useEffect(() => {
+        const handleExpiredAdminSession = () => {
+            localStorage.removeItem('taxi_auth_token');
+            localStorage.removeItem('taxi_auth_expires_at');
+            void import('../services/firebaseSession').then(({ clearFirebaseSession }) => clearFirebaseSession());
+            setIsAuthenticated(false);
+        };
+        window.addEventListener('admin-session-expired', handleExpiredAdminSession);
+        return () => window.removeEventListener('admin-session-expired', handleExpiredAdminSession);
+    }, []);
+
     // Validate stored token against server
     useEffect(() => {
         const token = localStorage.getItem('taxi_auth_token');
         if (token && isAuthenticated) {
             sendToBackend('checkAuth', { token }).then(res => {
                 // Only logout if the server explicitly rejects the token (Unauthorized)
-                if (!res.ok && res.error && String(res.error).toLowerCase().includes('unauthorized')) {
+                const authError = String(res.error || '').toLowerCase();
+                if (!res.ok && (authError.includes('unauthorized') || authError.includes('invalid token'))) {
                     console.warn("Session expired or invalid token - logging out.");
                     void import('../services/firebaseSession').then(({ clearFirebaseSession }) => clearFirebaseSession());
                     localStorage.removeItem('taxi_auth_token');

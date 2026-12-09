@@ -64,7 +64,7 @@ export const passengerApi = {
    * Get system settings (public)
    */
   getSettings: (): Promise<ApiResponse<SystemSettings>> =>
-    sendToBackend('getSystemSettings')
+    sendToBackend('getSystemSettings', {}, { raw: true })
 };
 
 /* ===============================
