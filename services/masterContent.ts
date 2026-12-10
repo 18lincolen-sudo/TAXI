@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { MasterSiteKey } from '../MASTER/shared/contentRegistry.js';
+
+type MasterSiteKey = 'admin' | 'driver' | 'passenger';
 
 type PublicContent = Record<string, string>;
 

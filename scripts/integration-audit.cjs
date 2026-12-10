@@ -126,9 +126,14 @@ async function auditPages() {
     });
     page.on('pageerror', err => errors.push(err.message));
 
-    const paths = ['/', '/admin.html', '/driver.html', '/passenger.html'];
+    const entrypoints = [
+      { role: 'passenger', path: '/', expectedText: 'נסיעה בראש שקט' },
+      { role: 'admin', path: '/admin.html', expectedText: 'Premium Dispatch Platform' },
+      { role: 'driver', path: '/driver.html', expectedText: 'פורטל נהגים' },
+    ];
     const pages = [];
-    for (const pagePath of paths) {
+    for (const entrypoint of entrypoints) {
+      const pagePath = entrypoint.path;
       const response = await page.goto(`${baseUrl}${pagePath}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
       await page.waitForTimeout(1200);
       const text = (await page.locator('body').innerText({ timeout: 10000 })).replace(/\s+/g, ' ').trim();
@@ -136,17 +141,21 @@ async function auditPages() {
       await page.waitForTimeout(800);
       const reloadText = (await page.locator('body').innerText({ timeout: 10000 })).replace(/\s+/g, ' ').trim();
       pages.push({
+        role: entrypoint.role,
         path: pagePath,
         status: response ? response.status() : null,
-        loaded: text.length > 0,
-        reloadLoaded: reloadText.length > 0,
+        loaded: text.includes(entrypoint.expectedText) && !text.includes('עמוד לא נמצא'),
+        reloadLoaded: reloadText.includes(entrypoint.expectedText) && !reloadText.includes('עמוד לא נמצא'),
         sample: text.slice(0, 120)
       });
     }
 
     await browser.close();
     const criticalErrors = [...new Set(errors)].filter(text => !text.includes('unsupported MIME type'));
-    return ok('frontend.pages', { pages, consoleErrors: criticalErrors });
+    const failedPages = pages.filter(item => item.status !== 200 || !item.loaded || !item.reloadLoaded);
+    return failedPages.length || criticalErrors.length
+      ? fail('frontend.pages', 'One or more app entrypoints failed to load or reload', { pages, consoleErrors: criticalErrors })
+      : ok('frontend.pages', { pages, consoleErrors: criticalErrors });
   } catch (error) {
     return fail('frontend.pages', error);
   } finally {

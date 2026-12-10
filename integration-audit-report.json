@@ -1,7 +1,7 @@
 {
-  "startedAt": "2026-11-03T19:07:34.504Z",
-  "finishedAt": "2026-11-03T19:07:50.053Z",
-  "ok": false,
+  "startedAt": "2026-12-10T11:06:36.061Z",
+  "finishedAt": "2026-12-10T11:06:48.443Z",
+  "ok": true,
   "results": [
     {
       "name": "env.required",
@@ -12,13 +12,63 @@
     },
     {
       "name": "render.health",
-      "ok": false,
-      "error": "HTTP 503"
+      "ok": true,
+      "status": 200,
+      "sessions": {
+        "dispatcher": {
+          "connected": true,
+          "queueDepth": 0
+        },
+        "driver": {
+          "connected": true,
+          "queueDepth": 0
+        },
+        "passenger": {
+          "connected": true,
+          "queueDepth": 0
+        }
+      }
     },
     {
       "name": "render.status",
-      "ok": false,
-      "error": "HTTP 503"
+      "ok": true,
+      "status": 200,
+      "connected": true,
+      "roles": {
+        "dispatcher": {
+          "connected": true,
+          "loggedOut": false,
+          "usingAdminFallback": false,
+          "queueDepth": 0,
+          "waitingForQr": false,
+          "error": null,
+          "qr": null,
+          "qrDataUrl": null,
+          "hebrewName": "מנהל (ניהול)"
+        },
+        "driver": {
+          "connected": true,
+          "loggedOut": false,
+          "usingAdminFallback": false,
+          "queueDepth": 0,
+          "waitingForQr": false,
+          "error": null,
+          "qr": null,
+          "qrDataUrl": null,
+          "hebrewName": "נהג"
+        },
+        "passenger": {
+          "connected": true,
+          "loggedOut": false,
+          "usingAdminFallback": false,
+          "queueDepth": 0,
+          "waitingForQr": false,
+          "error": null,
+          "qr": null,
+          "qrDataUrl": null,
+          "hebrewName": "נוסע"
+        }
+      }
     },
     {
       "name": "gas.bridgeConfig",
@@ -31,7 +81,7 @@
       "name": "gas.publicSettings",
       "ok": true,
       "status": 200,
-      "keyCount": 14,
+      "keyCount": 16,
       "leakedKeys": []
     },
     {
@@ -45,32 +95,28 @@
       "ok": true,
       "pages": [
         {
+          "role": "passenger",
           "path": "/",
           "status": 200,
           "loaded": true,
           "reloadLoaded": true,
-          "sample": "שפת הממשק עברית English Русский Français አማርኛ TAXIPRO / נסיעה בראש שקט הדרך שלך מתחילה כאן מונית בדרך. המחיר ברור. מזיני"
+          "sample": "שפת הממשק עברית English Русский Français አማርኛ TAXIPRO / נסיעה בראש שקט הדרך שלך מתחילה כאן TAXIPRO — תכנון והזמנת נסיעה "
         },
         {
+          "role": "admin",
           "path": "/admin.html",
           "status": 200,
           "loaded": true,
           "reloadLoaded": true,
-          "sample": "מצב בהיר TAXIPRO Premium Dispatch Platform כתובת תשתית (Endpoint) מזהה משתמש סיסמת אבטחה כניסה למערכת TAXIPRO • מערכת ני"
+          "sample": "מצב כהה TAXIPRO Premium Dispatch Platform כתובת תשתית (Endpoint) מזהה משתמש סיסמת אבטחה כניסה למערכת TAXIPRO • מערכת ניה"
         },
         {
+          "role": "driver",
           "path": "/driver.html",
           "status": 200,
           "loaded": true,
           "reloadLoaded": true,
-          "sample": "כהה TAXIPRO פורטל נהגים הדרך שלך מתחילה כאן כל הנסיעות. במקום אחד. התחבר כדי לנהל נסיעות, לבדוק הכנסות ולהישאר מעודכן בז"
-        },
-        {
-          "path": "/passenger.html",
-          "status": 200,
-          "loaded": true,
-          "reloadLoaded": true,
-          "sample": "שפת הממשק עברית English Русский Français አማርኛ עמוד לא נמצא העמוד שחיפשת אינו קיים או שהוסר. חזרה לדף הבית"
+          "sample": "TAXIPRO פורטל נהגים הדרך שלך מתחילה כאן כל הנסיעות. במקום אחד. התחבר כדי לנהל נסיעות, לבדוק הכנסות ולהישאר מעודכן בזמן א"
         }
       ],
       "consoleErrors": []

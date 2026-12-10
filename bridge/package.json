@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node multi-bot.js",
     "dev": "node --watch multi-bot.js",
-    "test": "node --test rating-url-button.test.cjs whatsapp-auth.test.cjs"
+    "test": "node --test rating-url-button.test.cjs whatsapp-auth.test.cjs session-log-redaction.test.cjs",
+    "postinstall": "node scripts/redact-libsignal-session-logs.cjs"
   },
   "engines": {
     "node": ">=20.9"

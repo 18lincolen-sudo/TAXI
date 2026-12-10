@@ -109,6 +109,28 @@ export const CityAutocomplete: React.FC<CityAutocompleteProps> = ({
     return () => { active = false; };
   }, [searchType, includeStreetDataset]);
 
+  // The city index loads asynchronously. Re-run the current query when it
+  // becomes available so users do not have to clear and retype their input.
+  useEffect(() => {
+    if (searchType !== 'city') return;
+    if (!value) {
+      setFilteredCities([]);
+      return;
+    }
+    if (includeStreetDataset && cityIndexLoading) {
+      setFilteredCities([]);
+      return;
+    }
+
+    const lowerCaseQuery = value.toLowerCase();
+    const citySource = includeStreetDataset
+      ? (streetDataCities.length ? streetDataCities : ISRAEL_CITIES)
+      : ISRAEL_CITIES;
+    setFilteredCities(citySource.filter(city =>
+      city.hebrew.includes(value) || city.english.toLowerCase().includes(lowerCaseQuery)
+    ).slice(0, 5));
+  }, [value, searchType, includeStreetDataset, cityIndexLoading, streetDataCities]);
+
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
