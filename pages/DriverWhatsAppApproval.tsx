@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, CheckCircle, Loader2, MessageCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle, Loader2 } from 'lucide-react';
 import { DriverStatePanel } from '../components/DriverStatePanel';
 import {
   clearPendingWhatsAppLogin,
@@ -88,15 +88,8 @@ export const DriverWhatsAppApproval: React.FC = () => {
           icon={CheckCircle}
           title="מספר הטלפון אומת"
           tone="success"
-          description={<p>אפשר לחזור למסך שבו התחלתם. התהליך ימשיך שם אוטומטית.</p>}
-        >
-          <button type="button" onClick={() => {
-            if (window.history.length > 1) navigate(-1);
-            else navigate(DRIVER_ROUTES.login, { replace: true });
-          }} className="tp-cta tp-cta--go">
-            <MessageCircle size={20} aria-hidden="true" /> חזרה לתהליך
-          </button>
-        </DriverStatePanel>
+          description={<p>האימות הושלם. חזור ללשונית TAXIPRO שבה התחלת את התהליך; ההרשמה או הכניסה ימשיכו שם אוטומטית. אין לשלוח בקשת אימות נוספת.</p>}
+        />
       </div>
     );
   }
