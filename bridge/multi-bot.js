@@ -12,6 +12,7 @@ const {
 const { MongoClient } = require('mongodb');
 const { useMongoDBAuthState } = require('./mongo-auth-state');
 const { clearSessionAuthState } = require('./session-storage');
+const { getSafeSendError } = require('./safe-send-error');
 const { parseCorsOrigins } = require('./cors-config');
 const {
     claimVerifiedSession,
@@ -414,8 +415,10 @@ async function processQueue(role) {
                 console.log(`✅ [${role}] Sent | id: ${sent?.key?.id}`);
                 if (resolve) resolve({ ok: true, id: sent?.key?.id });
             } catch (err) {
-                const errorMessage = String(err?.message || err).replace(/https?:\/\/\S+/gi, '[url]').slice(0, 200);
+                const safeError = getSafeSendError(err);
+                const errorMessage = safeError.message;
                 console.error(`❌ [${role}] Send failed: ${errorMessage}`);
+                console.error(`[${role}] Send failure diagnostics: ${JSON.stringify(safeError)}`);
                 const isBadRequest = errorMessage.toLowerCase() === 'bad-request' ||
                     err?.output?.statusCode === 400 ||
                     err?.data === 400;
