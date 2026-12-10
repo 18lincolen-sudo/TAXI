@@ -176,3 +176,33 @@ test('resolves a registered WhatsApp recipient and rejects unknown numbers', asy
     assert.equal(await resolveWhatsAppJid(sock, 'not-a-phone'), '');
     await assert.rejects(() => resolveWhatsAppJid({}, '0501234567'), /lookup is unavailable/);
 });
+
+test('uses the recipient LID when both sides have a linked-device LID identity', async () => {
+    const sock = {
+        user: { lid: '123456789012345:5@lid' },
+        async onWhatsApp() {
+            return [{
+                exists: true,
+                jid: '972501234567@s.whatsapp.net',
+                lid: '987654321098765@lid'
+            }];
+        }
+    };
+
+    assert.equal(await resolveWhatsAppJid(sock, '0501234567'), '987654321098765@lid');
+});
+
+test('keeps the phone-number JID when the linked account has no LID mapping', async () => {
+    const sock = {
+        user: { id: '972509876543:5@s.whatsapp.net' },
+        async onWhatsApp() {
+            return [{
+                exists: true,
+                jid: '972501234567@s.whatsapp.net',
+                lid: '987654321098765@lid'
+            }];
+        }
+    };
+
+    assert.equal(await resolveWhatsAppJid(sock, '0501234567'), '972501234567@s.whatsapp.net');
+});

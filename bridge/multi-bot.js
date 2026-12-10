@@ -614,6 +614,9 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
         let recipientJid = '';
         if (role === 'driver' && callbackOrigin) {
             recipientJid = await resolveWhatsAppJid(sock, phone);
+            if (recipientJid) {
+                console.info(`[driver] WhatsApp recipient resolved with ${recipientJid.endsWith('@lid') ? 'LID' : 'phone-number'} addressing.`);
+            }
             if (!recipientJid) {
                 return res.status(422).json({ success: false, error: 'Phone number is not registered on WhatsApp' });
             }

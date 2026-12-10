@@ -33,7 +33,21 @@ async function resolveWhatsAppJid(sock, phone) {
     const recipient = Array.isArray(matches)
         ? matches.find(match => match?.exists === true && typeof match.jid === 'string' && match.jid)
         : null;
-    return recipient?.jid || '';
+    if (!recipient) return '';
+
+    // Baileys 6.7 returns both the phone-number JID and (when available) the
+    // recipient's LID. Prefer the LID only when this linked account also has
+    // its own LID; relayMessage uses that identity to build self-device
+    // sessions for LID-addressed direct messages.
+    const recipientLid = typeof recipient.lid === 'string' && /^\d+(?::\d+)?@lid$/.test(recipient.lid)
+        ? recipient.lid
+        : '';
+    const ownLid = typeof sock?.user?.lid === 'string' && /^\d+(?::\d+)?@lid$/.test(sock.user.lid)
+        ? sock.user.lid
+        : '';
+    if (recipientLid && ownLid) return recipientLid;
+
+    return /^\d+(?::\d+)?@s\.whatsapp\.net$/.test(recipient.jid) ? recipient.jid : '';
 }
 
 function getOwnPhone(sock, configuredNumber) {
