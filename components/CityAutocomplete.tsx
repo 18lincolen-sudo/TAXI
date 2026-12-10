@@ -37,6 +37,39 @@ const loadStreetDataCities = (): Promise<StreetDataCity[]> => {
 
 const normalizeCityName = (name: string) => name.trim().replace(/[\s\u05BE-]+/g, '').toLocaleLowerCase();
 
+const normalizeCityQuery = (value: string) => value
+  .normalize('NFKD')
+  .replace(/[\u0591-\u05C7]/g, '')
+  .toLocaleLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, '');
+
+const getCitySuggestions = (
+  query: string,
+  includeStreetDataset: boolean,
+  cityIndexLoading: boolean,
+  streetDataCities: CityOption[]
+): CityOption[] => {
+  if (!query.trim() || (includeStreetDataset && cityIndexLoading)) return [];
+
+  const normalizedQuery = normalizeCityQuery(query);
+  const source = includeStreetDataset && streetDataCities.length
+    ? [...streetDataCities, ...ISRAEL_CITIES]
+    : ISRAEL_CITIES;
+  const seenNames = new Set<string>();
+  const seenCodes = new Set<string>();
+
+  return source.filter(city => {
+    const normalizedName = normalizeCityQuery(city.hebrew);
+    const cityCode = 'cityCode' in city ? city.cityCode : undefined;
+    if (seenNames.has(normalizedName) || (cityCode && seenCodes.has(cityCode))) return false;
+    seenNames.add(normalizedName);
+    if (cityCode) seenCodes.add(cityCode);
+
+    return [city.hebrew, city.english, 'regionName' in city ? city.regionName || '' : '']
+      .some(candidate => normalizeCityQuery(candidate).includes(normalizedQuery));
+  }).slice(0, 5);
+};
+
 interface CityAutocompleteProps {
   label?: string; // Made optional
   value: string;
@@ -113,22 +146,7 @@ export const CityAutocomplete: React.FC<CityAutocompleteProps> = ({
   // becomes available so users do not have to clear and retype their input.
   useEffect(() => {
     if (searchType !== 'city') return;
-    if (!value) {
-      setFilteredCities([]);
-      return;
-    }
-    if (includeStreetDataset && cityIndexLoading) {
-      setFilteredCities([]);
-      return;
-    }
-
-    const lowerCaseQuery = value.toLowerCase();
-    const citySource = includeStreetDataset
-      ? (streetDataCities.length ? streetDataCities : ISRAEL_CITIES)
-      : ISRAEL_CITIES;
-    setFilteredCities(citySource.filter(city =>
-      city.hebrew.includes(value) || city.english.toLowerCase().includes(lowerCaseQuery)
-    ).slice(0, 5));
+    setFilteredCities(getCitySuggestions(value, includeStreetDataset, cityIndexLoading, streetDataCities));
   }, [value, searchType, includeStreetDataset, cityIndexLoading, streetDataCities]);
 
   useEffect(() => {
@@ -196,13 +214,7 @@ export const CityAutocomplete: React.FC<CityAutocompleteProps> = ({
         setIsOpen(false);
         return;
       }
-      const lowerCaseQuery = query.toLowerCase();
-      const citySource = includeStreetDataset
-        ? (cityIndexLoading ? [] : streetDataCities.length ? streetDataCities : ISRAEL_CITIES)
-        : ISRAEL_CITIES;
-      const results = citySource.filter(city =>
-        city.hebrew.includes(query) || city.english.toLowerCase().includes(lowerCaseQuery)
-      ).slice(0, 5);
+      const results = getCitySuggestions(query, includeStreetDataset, cityIndexLoading, streetDataCities);
       setFilteredCities(results);
       setBackendResults([]);
     } else { // address search
