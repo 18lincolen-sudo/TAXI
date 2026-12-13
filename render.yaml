@@ -31,11 +31,11 @@ services:
       # These values support operational diagnostics. The active sender is
       # selected by the QR session persisted in MongoDB for each role.
       - key: WHATSAPP_BOT_NUMBER_ADMIN
-        sync: false
+        value: "972533397519"
       - key: WHATSAPP_BOT_NUMBER_DRIVER
-        sync: false
+        value: "972549027412"
       - key: WHATSAPP_BOT_NUMBER_PASSENGER
-        sync: false
+        value: "972549363591"
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID

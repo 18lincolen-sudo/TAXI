@@ -87,6 +87,29 @@ const ROLES = {
     PASSENGER: 'passenger'
 };
 
+function getConfiguredRoleNumber(role) {
+    if (role === ROLES.DRIVER) return process.env.WHATSAPP_BOT_NUMBER_DRIVER || '';
+    if (role === ROLES.PASSENGER) return process.env.WHATSAPP_BOT_NUMBER_PASSENGER || '';
+    return process.env.WHATSAPP_BOT_NUMBER_ADMIN || '';
+}
+
+function isUsableWhatsAppRole(role) {
+    const state = sessionStates[role];
+    const sock = sessions[role];
+    if (!state?.connected || !sock?.user) return false;
+    return !!getOwnPhone(sock, getConfiguredRoleNumber(role));
+}
+
+function resolveWhatsAppRole(requestedRole) {
+    const validRole = Object.values(ROLES).includes(requestedRole) ? requestedRole : ROLES.DISPATCHER;
+    if (validRole === ROLES.DISPATCHER) {
+        return isUsableWhatsAppRole(ROLES.DISPATCHER) ? ROLES.DISPATCHER : '';
+    }
+    if (isUsableWhatsAppRole(validRole)) return validRole;
+    if (isUsableWhatsAppRole(ROLES.DISPATCHER)) return ROLES.DISPATCHER;
+    return '';
+}
+
 const sessions = {};
 const sessionStates = {};
 const resettingRoles = new Set();
@@ -220,11 +243,23 @@ async function initializeSession(role) {
                 messageContent.extendedTextMessage?.text || '';
             const authToken = parseInboundAuthText(incomingText);
 
-            if (authToken && ['driver', 'passenger'].includes(role)) {
+            if (authToken) {
                 try {
                     const collection = await getWhatsAppAuthCollection();
                     const senderPhone = getDirectSenderPhone(msg.key);
-                    const verified = collection && await verifyIncomingMessage(collection, authToken, senderPhone, role);
+                    let verified = false;
+                    if (collection) {
+                        if (role === ROLES.DISPATCHER) {
+                            for (const authRole of [ROLES.DRIVER, ROLES.PASSENGER]) {
+                                if (await verifyIncomingMessage(collection, authToken, senderPhone, authRole)) {
+                                    verified = true;
+                                    break;
+                                }
+                            }
+                        } else if (['driver', 'passenger'].includes(role)) {
+                            verified = await verifyIncomingMessage(collection, authToken, senderPhone, role);
+                        }
+                    }
                     if (verified) {
                         await sock.sendMessage(remoteJid, { text: 'המספר אומת. אפשר לחזור לאתר ולהמשיך.' });
                     }
@@ -450,15 +485,14 @@ function queueMessageAsync(role, jid, text) {
     return new Promise((resolve) => {
         const requestedRole = Object.values(ROLES).includes(role) ? role : ROLES.DISPATCHER;
         // קבוצות תמיד דרך dispatcher
-        let targetRole = jid.endsWith('@g.us') ? ROLES.DISPATCHER : requestedRole;
-
-        // Admin fallback: אם ה-role המבוקש עבר logout → dispatcher כ-fallback
-        if (
-            targetRole !== ROLES.DISPATCHER &&
-            sessionStates[targetRole]?.loggedOut === true
-        ) {
-            console.log(`⚠️ [${targetRole}] logged out — routing message via [${ROLES.DISPATCHER}] as Admin fallback`);
-            targetRole = ROLES.DISPATCHER;
+        const desiredRole = jid.endsWith('@g.us') ? ROLES.DISPATCHER : requestedRole;
+        let targetRole = resolveWhatsAppRole(desiredRole);
+        if (!targetRole) {
+            resolve({ ok: false, status: 'failed', error: 'No usable WhatsApp account is connected' });
+            return;
+        }
+        if (targetRole === ROLES.DISPATCHER && desiredRole !== ROLES.DISPATCHER) {
+            console.log(`⚠️ [${desiredRole}] unavailable — routing message via [${ROLES.DISPATCHER}] as Admin fallback`);
         }
 
         const state = targetRole ? sessionStates[targetRole] : null;
@@ -480,15 +514,14 @@ function queueMessageAsync(role, jid, text) {
 
 function queueMessageAndWait(role, jid, text) {
     return new Promise((resolve) => {
-        let targetRole = Object.values(ROLES).includes(role) ? role : ROLES.DISPATCHER;
-
-        // Admin fallback: אם ה-role עבר logout → dispatcher כ-fallback לשליחת OTP
-        if (
-            targetRole !== ROLES.DISPATCHER &&
-            sessionStates[targetRole]?.loggedOut === true
-        ) {
-            console.log(`⚠️ [${targetRole}] logged out — sending auth message via [${ROLES.DISPATCHER}] as Admin fallback`);
-            targetRole = ROLES.DISPATCHER;
+        const desiredRole = Object.values(ROLES).includes(role) ? role : ROLES.DISPATCHER;
+        const targetRole = resolveWhatsAppRole(desiredRole);
+        if (!targetRole) {
+            resolve({ ok: false, error: 'No usable WhatsApp account is connected' });
+            return;
+        }
+        if (targetRole === ROLES.DISPATCHER && desiredRole !== ROLES.DISPATCHER) {
+            console.log(`⚠️ [${desiredRole}] unavailable — sending auth message via [${ROLES.DISPATCHER}] as Admin fallback`);
         }
 
         const state = sessionStates[targetRole];
@@ -596,9 +629,14 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
         return res.status(400).json({ success: false, error: 'Invalid login role' });
     }
 
-    // אם ה-role עבר logout → Admin fallback: השתמש ב-dispatcher לשליחה
-    const isRoleLoggedOut = sessionStates[role]?.loggedOut === true;
-    const effectiveRole = isRoleLoggedOut ? ROLES.DISPATCHER : role;
+    // Any unavailable or mismatched role session falls back to Admin (dispatcher).
+    const effectiveRole = resolveWhatsAppRole(role);
+    if (!effectiveRole) {
+        return res.status(503).json({ success: false, error: 'WhatsApp login account is offline' });
+    }
+    if (effectiveRole !== role) {
+        console.log(`⚠️ [${role}] unavailable — using [${ROLES.DISPATCHER}] for WhatsApp authentication`);
+    }
     const state = sessionStates[effectiveRole];
     const sock = sessions[effectiveRole];
 
@@ -625,18 +663,10 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
         const collection = await getWhatsAppAuthCollection();
         if (!collection) return res.status(503).json({ success: false, error: 'WhatsApp login storage is unavailable' });
 
-        // בחירת מספר הטלפון לפי מצב ה-session:
-        // אם ה-role עבר logout → Admin number, אחרת המספר המקורי של ה-role
-        const envKey = role === 'driver' ? 'WHATSAPP_BOT_NUMBER_DRIVER' : 'WHATSAPP_BOT_NUMBER_PASSENGER';
-        const effectiveEnvKey = isRoleLoggedOut ? 'WHATSAPP_BOT_NUMBER_ADMIN' : envKey;
-        if (isRoleLoggedOut) {
-            console.log(`⚠️ [${role}] logged out — using Admin number for whatsapp-auth waLink`);
-        }
-
-        // BUG-08: חישוב ownPhone מראש לצורך לוג אזהרה על .env mismatch
-        const ownPhone = getOwnPhone(sock, process.env[effectiveEnvKey]);
-        if (!ownPhone && isRoleLoggedOut) {
-            console.error(`[${role}] BUG-08: Admin fallback — WHATSAPP_BOT_NUMBER_ADMIN mismatch with dispatcher socket. Verify .env`);
+        // Use the exact configured number for the effective, verified WhatsApp socket.
+        const ownPhone = getOwnPhone(sock, getConfiguredRoleNumber(effectiveRole));
+        if (!ownPhone) {
+            console.error(`[${role}] WhatsApp number mismatch for effective role ${effectiveRole}. Verify WHATSAPP_BOT_NUMBER_${effectiveRole === ROLES.DISPATCHER ? 'ADMIN' : effectiveRole.toUpperCase()}`);
         }
         const session = await createSession(collection, {
             phone,
@@ -723,13 +753,13 @@ app.post('/whatsapp-auth/claim', limiter, authMiddleware, async (req, res) => {
 // message must verify that all role sessions are actually connected.
 app.get('/ready', (req, res) => {
     const sessionsReport = {};
-    const dispatcherConnected = !!sessionStates[ROLES.DISPATCHER]?.connected;
-    const ready = dispatcherConnected;  // BUG-10: Admin fallback מכסה את השאר
+    const dispatcherConnected = isUsableWhatsAppRole(ROLES.DISPATCHER);
+    const ready = dispatcherConnected; // BUG-10: Admin fallback covers unavailable role sessions.
     const fallbackActive = [];
     for (const role of Object.values(ROLES)) {
-        const connected = !!sessionStates[role]?.connected;
+        const connected = isUsableWhatsAppRole(role);
         sessionsReport[role] = connected;
-        if (role !== ROLES.DISPATCHER && sessionStates[role]?.loggedOut) {
+        if (role !== ROLES.DISPATCHER && resolveWhatsAppRole(role) !== role) {
             fallbackActive.push(role);
         }
     }
@@ -791,12 +821,13 @@ app.get('/status', authMiddleware, (req, res) => {
 
     for (const r of Object.values(ROLES)) {
         const st = sessionStates[r];
-        const connected = !!(st && st.connected);
+        const connected = isUsableWhatsAppRole(r);
         allConnected = allConnected && connected;
+        const effectiveRole = resolveWhatsAppRole(r);
         sessionsReport[r] = st ? {
             connected,
             loggedOut: !!st.loggedOut,
-            usingAdminFallback: !!st.loggedOut && r !== ROLES.DISPATCHER,
+            usingAdminFallback: r !== ROLES.DISPATCHER && effectiveRole === ROLES.DISPATCHER,
             queueDepth: st.queue?.length || 0,
             waitingForQr: !!st.qr,
             error: st.error || null,
