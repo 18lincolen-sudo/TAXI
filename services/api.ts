@@ -35,8 +35,9 @@ const TELEGRAM_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes per alert type
  * Used by:        ServerStatusWidget, Settings page (Wake Up button)
  */
 export const DEFAULT_RENDER_URL =
-  (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_WHATSAPP_RENDER_URL) ||
-  'https://taxi-3f6x.onrender.com';
+  (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_WHATSAPP_RENDER_URL)
+    ? String((import.meta as any).env.VITE_WHATSAPP_RENDER_URL).split(',')[0].trim()
+    : 'https://taxi-3f6x.onrender.com';
 
 /**
  * Local WhatsApp bridge URL (ngrok or LAN).

@@ -37,7 +37,7 @@ const loadStreetDataCities = (): Promise<StreetDataCity[]> => {
 
 const normalizeCityName = (name: string) => name.trim().replace(/[\s\u05BE-]+/g, '').toLocaleLowerCase();
 
-const normalizeCityQuery = (value: string) => value
+const normalizeCityQuery = (value: unknown) => String(value ?? '')
   .normalize('NFKD')
   .replace(/[\u0591-\u05C7]/g, '')
   .toLocaleLowerCase()
@@ -59,13 +59,13 @@ const getCitySuggestions = (
   const seenCodes = new Set<string>();
 
   return source.filter(city => {
-    const normalizedName = normalizeCityQuery(city.hebrew);
-    const cityCode = 'cityCode' in city ? city.cityCode : undefined;
+    const normalizedName = normalizeCityQuery(String(city.hebrew));
+    const cityCode = 'cityCode' in city ? String(city.cityCode || '') : '';
     if (seenNames.has(normalizedName) || (cityCode && seenCodes.has(cityCode))) return false;
     seenNames.add(normalizedName);
     if (cityCode) seenCodes.add(cityCode);
 
-    return [city.hebrew, city.english, 'regionName' in city ? city.regionName || '' : '']
+    return [String(city.hebrew), String(city.english), 'regionName' in city ? String(city.regionName || '') : '']
       .some(candidate => normalizeCityQuery(candidate).includes(normalizedQuery));
   }).slice(0, 5);
 };

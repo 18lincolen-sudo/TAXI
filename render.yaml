@@ -25,7 +25,7 @@ services:
       - key: ENABLE_RATING_URL_BUTTON
         value: "true"
       - key: RENDER_URL
-        sync: false
+        value: "https://taxi-3f6x.onrender.com"
       - key: TARGET_GROUP_JID
         sync: false
       # These values support operational diagnostics. The active sender is
