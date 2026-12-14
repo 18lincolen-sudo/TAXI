@@ -4,8 +4,7 @@ import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { HelmetProvider } from 'react-helmet-async';
-import { Route, Routes } from 'react-router-dom';
-import { StaticRouter } from 'react-router-dom/server.js';
+import { Route, Routes, StaticRouter } from 'react-router-dom';
 import { createServer } from 'vite';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
