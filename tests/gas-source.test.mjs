@@ -89,6 +89,27 @@ test('GS modules load together with the complete set of runtime facades', async 
   assert.equal(typeof runtime.WhatsAppService.sendMessage, 'function');
 });
 
+test('settings cleanup canonicalizes legacy keys and keeps runtime state out of Settings', async () => {
+  const securitySource = await fs.readFile(path.join(gasRoot, 'domain', 'settings', 'SettingsSecurity.gs'), 'utf8');
+  const readSource = await fs.readFile(path.join(gasRoot, 'domain', 'settings', 'SettingsRead.gs'), 'utf8');
+  const writeSource = await fs.readFile(path.join(gasRoot, 'domain', 'settings', 'SettingsWrite.gs'), 'utf8');
+  const setupSource = await fs.readFile(path.join(gasRoot, 'operations', 'SpreadsheetOperations.gs'), 'utf8');
+
+  assert.match(securitySource, /WHATSAPP_BOT_NUMBER_PASSENGER/);
+  assert.match(securitySource, /WHATSAPPBOTNUMBERPASSENGER/);
+  assert.match(securitySource, /normalized\.startsWith\('unassigned_order_attempt'\)/);
+  assert.match(securitySource, /normalized === 'tg_alert_cooldown'/);
+  assert.match(readSource, /Added missing canonical defaults only/);
+  assert.match(readSource, /preserve every existing canonical value/);
+  assert.match(writeSource, /canonicalKey === 'LAST_ORDER_ID' \|\| canonicalKey === 'LAST_DRIVER_ID'/);
+  assert.match(writeSource, /Settings: Ignored internal runtime key submitted by client/);
+  assert.match(writeSource, /submittedCanonicalKeys\.size >= 20/);
+  assert.match(setupSource, /WHATSAPP_BOT_NUMBER_PASSENGER: '972549363591'/);
+  assert.match(setupSource, /WHATSAPP_BOT_NUMBER_DRIVER: '972549027412'/);
+  assert.match(setupSource, /WHATSAPP_BOT_NUMBER_ADMIN: '972533397519'/);
+  assert.match(setupSource, /Deployment setting repaired/);
+});
+
 test('managed trigger removal preserves unrelated project triggers and reports status', async () => {
   const triggerSource = await fs.readFile(path.join(gasRoot, 'operations', 'Triggers.gs'), 'utf8');
   const triggers = [

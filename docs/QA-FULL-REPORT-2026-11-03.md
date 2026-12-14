@@ -160,7 +160,7 @@ Package output directory is not empty: F:\AVODOT\TAXI1\GS-package
 בניסיון חוזר, `GET /health` של Render החזיר HTTP 200 והסשנים דווחו כמחוברים. עם זאת, פעולת ההתחברות עצמה נכשלה:
 
 ```text
-POST https://taxi-jer8.onrender.com/whatsapp-auth/start -> HTTP 503
+POST https://taxi-3f6x.onrender.com/whatsapp-auth/start -> HTTP 503
 Browser message: WhatsApp account number is unavailable
 ```
 

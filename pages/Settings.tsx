@@ -11,6 +11,44 @@ import { Toast } from '../components/Toast';
 import { Save, ArrowLeft, Loader2, CheckCircle, Plus, Trash2, Zap, AlertTriangle, Power, Send, Check, Settings as SettingsIcon, Lightbulb } from 'lucide-react';
 import { Checkbox } from '../components/ui/Checkbox';
 
+const CANONICAL_SETTINGS_KEYS = [
+  'COMPANY_NAME','STATION_COMMISSION_PCT','PAYMENT_REQUESTS_ENABLED','FREE_RIDES_PER_NEW_DRIVER',
+  'VEHICLE_CHECK_MODE','VEHICLE_AUTO_APPROVE','VEHICLE_BLOCK_EXPIRED_TEST','VEHICLE_TEST_WARN_DAYS',
+  'ADMIN_EMAIL','ADMIN_PASSWORD','SERVER_SPOT','TARGET_GROUP_JID','TELEGRAM_BOT_TOKEN','TELEGRAM_CHAT_ID',
+  'TELEGRAM_WEBHOOK_SECRET','TELEGRAM_WEBHOOK_TOKEN','WHATSAPP_BRIDGE_URL','WHATSAPP_RENDER_URL',
+  'WHATSAPP_FALLBACK_URL','BRIDGE_MODE','BRIDGE_API_KEY','WHATSAPP_BRIDGE_URL_UPDATED_AT',
+  'WHATSAPP_BRIDGE_URL_UPDATED_BY','WHATSAPP_BRIDGE_TUNNEL_TYPE','GH_API_KEY','GOOGLE_MAPS_API_KEY',
+  'BASE_PRICE','PRICE_PER_KM','STATION_PAYMENT_PHONE','STATION_PAYPAL_EMAIL',
+  'BRIDGE_HEARTBEAT_INTERVAL_MINUTES','ENABLE_WHATSAPP','REQUIRE_DRIVER_APPROVAL','ENABLE_TELEGRAM',
+  'ENABLE_AUTO_BOT','DEFAULT_RADIUS_KM','MAINTENANCE_MODE','TIMEZONE','WHATSAPP_BOT_NUMBER',
+  'WHATSAPP_BOT_NUMBER_PASSENGER','WHATSAPP_BOT_NUMBER_DRIVER','WHATSAPP_BOT_NUMBER_ADMIN',
+  'SCRIPTS_URL','APP_URL','DRIVER_APP_URL','ADMIN_APP_URL','JWT_SECRET','PEAK_MORNING_START',
+  'PEAK_MORNING_END','PEAK_MORNING_MULTIPLIER','PEAK_EVENING_START','PEAK_EVENING_END',
+  'PEAK_EVENING_MULTIPLIER','PEAK_NIGHT_START','PEAK_NIGHT_END','PEAK_NIGHT_MULTIPLIER',
+  'FIREBASE_PROJECT_ID','FIREBASE_DB_URL','LOGIN_MAX_ATTEMPTS','LOGIN_LOCKOUT_MINUTES','FIREBASE_AUTH_SECRET',
+  'MARKETING_BUDGET_GOOGLE','MARKETING_BUDGET_FACEBOOK','MARKETING_BUDGET_INSTAGRAM',
+  'FACEBOOK_ADS_ACCOUNT_ID','FACEBOOK_ADS_ACCESS_TOKEN','GOOGLE_ADS_EXTERNAL_SHEET_URL',
+  'PUBLISH_TELEGRAM_BOT_TOKEN','PUBLISH_TELEGRAM_CHANNEL_ID','PUBLISH_FACEBOOK_PAGE_ID',
+  'PUBLISH_FACEBOOK_PAGE_TOKEN','DISABLE_SETTINGS_CLEANUP','FIREBASE_API_KEY','FIREBASE_CLIENT_EMAIL',
+  'FIREBASE_PRIVATE_KEY','WEBAPP_URL','PUBLISH_BLOGGER_BLOG_ID','PUBLISH_GBUSINESS_LOCATION_NAME'
+] as const;
+
+const compactSettingKey = (key: string) =>
+  String(key || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+
+const canonicalizeAdminSettings = (raw: Record<string, unknown>) => {
+  const result: Record<string, string> = {};
+  const entries = Object.entries(raw || {});
+  CANONICAL_SETTINGS_KEYS.forEach(canonicalKey => {
+    const compactCanonical = compactSettingKey(canonicalKey);
+    const exact = entries.find(([key]) => key === canonicalKey);
+    const alias = entries.find(([key]) => compactSettingKey(key) === compactCanonical);
+    const chosen = exact?.[1] ?? alias?.[1];
+    if (chosen !== undefined) result[canonicalKey] = String(chosen ?? '');
+  });
+  return result;
+};
+
 export const Settings: React.FC = () => {
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<'idle' | 'loading' | 'saving' | 'success'>('loading');
@@ -236,10 +274,7 @@ export const Settings: React.FC = () => {
     setStatus('loading');
     const res = await getSystemSettings({ force: true });
     if (res.ok && res.data) {
-      const formattedData: Record<string, string> = {};
-      Object.entries(res.data).forEach(([k, v]) => {
-        formattedData[k] = String(v ?? '');
-      });
+      const formattedData = canonicalizeAdminSettings(res.data as Record<string, unknown>);
       if (!Object.prototype.hasOwnProperty.call(formattedData, 'REQUIRE_DRIVER_APPROVAL')) {
         formattedData.REQUIRE_DRIVER_APPROVAL = 'FALSE';
       }

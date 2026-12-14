@@ -3,7 +3,7 @@
 ## gratefully
 
 1. עליך להגדיר את `WHATSAPP_RENDER_URL` ולהשלים את `STATION_PAYMENT_PHONE` כמו Symphony:
-   - `WHATSAPP_RENDER_URL=https://taxi-jer8.onrender.com`
+   - `WHATSAPP_RENDER_URL=https://taxi-3f6x.onrender.com`
    - `STATION_PAYMENT_PHONE=0549946953` (book 0 חסrone)
 
 2. лекарства – כעת המערכת אינה אספקת תשלום עמלה אוטומטית לפני שהנהג מקבל פרטים מלאים, ולכן יש להוסיף שיבוץ תשלומי (קצה עמלה) וכן הודעת WhatsApp לקבוצת הנהגים.
