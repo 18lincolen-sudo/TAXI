@@ -37,10 +37,17 @@ export const DriverWhatsAppApproval: React.FC = () => {
     if (started.current) return;
     started.current = true;
 
-    const sessionId = searchParams.get('sessionId') || '';
-    const token = searchParams.get('token') || '';
+    const outerQueryParams = new URLSearchParams(window.location.search);
+    const hashQuery = window.location.hash.includes('?')
+      ? window.location.hash.slice(window.location.hash.indexOf('?') + 1).split('#', 1)[0]
+      : '';
+    const hashQueryParams = new URLSearchParams(hashQuery);
+    const getLinkParam = (key: string) =>
+      searchParams.get(key) || outerQueryParams.get(key) || hashQueryParams.get(key) || '';
+    const sessionId = getLinkParam('sessionId');
+    const token = getLinkParam('token');
     if (!sessionId || !token) {
-      setError('קישור האימות חסר או אינו תקין. התחילו בקשת אימות חדשה.');
+      setError('קישור ההתחברות חסר או אינו תקין. חזרו למסך ההתחברות והתחילו בקשת אימות חדשה.');
       setStatus('error');
       return;
     }

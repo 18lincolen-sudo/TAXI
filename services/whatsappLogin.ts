@@ -1,4 +1,4 @@
-import { getRenderUrl, sendToBackend } from './api';
+import { getRenderUrlFromSettings, sendToBackend } from './api';
 
 export type WhatsAppLoginRole = 'driver' | 'passenger';
 
@@ -73,7 +73,7 @@ async function bridgeRequest<T>(
   signal?: AbortSignal,
   timeoutMs: number = REQUEST_TIMEOUT_MS
 ): Promise<T> {
-  const baseUrl = getRenderUrl().replace(/\/+$/, '');
+  const baseUrl = (await getRenderUrlFromSettings()).replace(/\/+$/, '');
   if (!baseUrl) throw new Error('שירות ההתחברות בוואטסאפ אינו זמין');
 
   const controller = new AbortController();
@@ -150,7 +150,14 @@ export async function verifyWhatsAppLoginOtp(sessionId: string, code: string): P
 }
 
 export async function confirmWhatsAppApprovalLink(sessionId: string, token: string): Promise<void> {
-  await bridgeRequest('/whatsapp-auth/confirm', { sessionId, token });
+  try {
+    await bridgeRequest('/whatsapp-auth/confirm', { sessionId, token });
+  } catch (error) {
+    if (error instanceof Error && /approval link is invalid or expired/i.test(error.message)) {
+      throw new Error('קישור ההתחברות אינו תקין או שפג תוקפו. הקישור חד־פעמי ותקף ל־5 דקות; חזרו למסך ההתחברות ובקשו קוד חדש.');
+    }
+    throw error;
+  }
 }
 
 export async function completeWhatsAppLogin<T>(sessionId: string, role: WhatsAppLoginRole, name?: string) {

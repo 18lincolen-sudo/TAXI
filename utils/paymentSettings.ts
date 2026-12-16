@@ -4,7 +4,7 @@ export const arePaymentRequestsEnabled = (settings: SystemSettings = {}): boolea
     const value = settings.PAYMENT_REQUESTS_ENABLED ??
         settings.PAYMENTREQUESTSENABLED ??
         settings.paymentRequestsEnabled;
-    return String(value ?? 'TRUE').trim().toUpperCase() !== 'FALSE';
+    return String(value ?? 'FALSE').trim().toUpperCase() !== 'FALSE';
 };
 
 export const isOrderPaymentExempt = (order: Pick<Order, 'paymentBypassed' | 'paymentExemption'>): boolean => {

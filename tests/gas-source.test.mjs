@@ -94,6 +94,9 @@ test('settings cleanup canonicalizes legacy keys and keeps runtime state out of 
   const readSource = await fs.readFile(path.join(gasRoot, 'domain', 'settings', 'SettingsRead.gs'), 'utf8');
   const writeSource = await fs.readFile(path.join(gasRoot, 'domain', 'settings', 'SettingsWrite.gs'), 'utf8');
   const setupSource = await fs.readFile(path.join(gasRoot, 'operations', 'SpreadsheetOperations.gs'), 'utf8');
+  const systemSetupSource = await fs.readFile(path.join(gasRoot, 'operations', 'SystemSetup.gs'), 'utf8');
+  const settingsActions = await fs.readFile(path.join(gasRoot, 'api', 'ActionHandlers.Settings.gs'), 'utf8');
+  const integrationsActions = await fs.readFile(path.join(gasRoot, 'api', 'ActionHandlers.Integrations.gs'), 'utf8');
 
   assert.match(securitySource, /WHATSAPP_BOT_NUMBER_PASSENGER/);
   assert.match(securitySource, /WHATSAPPBOTNUMBERPASSENGER/);
@@ -101,13 +104,162 @@ test('settings cleanup canonicalizes legacy keys and keeps runtime state out of 
   assert.match(securitySource, /normalized === 'tg_alert_cooldown'/);
   assert.match(readSource, /Added missing canonical defaults only/);
   assert.match(readSource, /preserve every existing canonical value/);
+  assert.match(readSource, /PAYMENT_REQUESTS_ENABLED_DEFAULT_OFF_V1/);
+  assert.match(readSource, /props\.setProperty\(paymentRequestsMigrationMarker/);
+  assert.match(readSource, /setValue\('FALSE'\)/);
+  assert.match(securitySource, /normalized === 'payment_requests_enabled_default_off_v1'/);
   assert.match(writeSource, /canonicalKey === 'LAST_ORDER_ID' \|\| canonicalKey === 'LAST_DRIVER_ID'/);
   assert.match(writeSource, /Settings: Ignored internal runtime key submitted by client/);
-  assert.match(writeSource, /submittedCanonicalKeys\.size >= 20/);
+  assert.match(writeSource, /saveMode === 'full'/);
+  assert.doesNotMatch(writeSource, /submittedCanonicalKeys\.size >=/);
+  assert.match(settingsActions, /mode: p\.mode,[\s\S]*deleteKeys: p\.deleteKeys/);
+  assert.match(integrationsActions, /healthCheck \? 'health' : 'status'/);
+  assert.match(integrationsActions, /healthCheck \? \{\} : \{ 'x-api-key': key \}/);
   assert.match(setupSource, /WHATSAPP_BOT_NUMBER_PASSENGER: '972549363591'/);
   assert.match(setupSource, /WHATSAPP_BOT_NUMBER_DRIVER: '972549027412'/);
   assert.match(setupSource, /WHATSAPP_BOT_NUMBER_ADMIN: '972533397519'/);
   assert.match(setupSource, /Deployment setting repaired/);
+  assert.doesNotMatch(setupSource, /WHATSAPP_RENDER_URL:\s*['"]https:/);
+  assert.doesNotMatch(systemSetupSource, /https:\/\/taxi-[^'"]+\.onrender\.com/);
+  assert.match(systemSetupSource, /Render URL retained from canonical settings/);
+});
+
+test('payment-request rollout migration runs once and preserves a later admin edit', async () => {
+  const readSource = await fs.readFile(path.join(gasRoot, 'domain', 'settings', 'SettingsRead.gs'), 'utf8');
+  const rows = [
+    ['key', 'value'],
+    ['PAYMENT_REQUESTS_ENABLED', 'TRUE']
+  ];
+  const sheet = {
+    getDataRange: () => ({ getValues: () => rows.map(row => [...row]) }),
+    getRange: (row, column) => ({
+      setValue: value => { rows[row - 1][column - 1] = value; }
+    })
+  };
+  const properties = new Map();
+  let scriptCacheValue = null;
+  const context = vm.createContext({
+    DEFAULT_SETTINGS: [{ key: 'PAYMENT_REQUESTS_ENABLED', value: 'FALSE' }],
+    Schema: { Sheets: { SETTINGS: 'Settings' } },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: key => properties.get(key) || null,
+      setProperty: (key, value) => properties.set(key, value),
+      getProperties: () => Object.fromEntries(properties)
+    }) },
+    CacheService: { getScriptCache: () => ({
+      get: () => scriptCacheValue,
+      remove: () => { scriptCacheValue = null; },
+      put: (_key, value) => { scriptCacheValue = value; }
+    }) },
+    SpreadsheetApp: { flush: () => {} },
+    Utils: {
+      getSS: () => ({ getSheetByName: () => sheet }),
+      log: () => {}
+    },
+    Utilities: { formatDate: value => String(value) }
+  });
+
+  context.SettingsService = {
+    CACHE_TTL: 0,
+    SCRIPT_CACHE_KEY: 'settings',
+    _cache: null,
+    _cacheTime: 0,
+    _canonicalizeSettingKey: key => String(key || '').trim(),
+    _isInternalKey: () => false,
+    _stripInternalKeys: () => {},
+    applyLegacyAliases: map => map
+  };
+  const members = vm.runInContext(`${readSource}\n_getSettingsReadMembers()`, context);
+
+  const afterMigration = members.getMap(true);
+  assert.equal(rows[1][1], 'FALSE');
+  assert.equal(afterMigration.PAYMENT_REQUESTS_ENABLED, 'FALSE');
+  assert.ok(properties.has('PAYMENT_REQUESTS_ENABLED_DEFAULT_OFF_V1'));
+
+  rows[1][1] = 'TRUE';
+  const afterAdminEdit = members.getMap(true);
+  assert.equal(rows[1][1], 'TRUE');
+  assert.equal(afterAdminEdit.PAYMENT_REQUESTS_ENABLED, 'TRUE');
+});
+
+test('Render WhatsApp URL defaults to the canonical host and is exposed by GAS settings', async () => {
+  const [settingsDefaults, settingsViews, api, whatsappLogin] = await Promise.all([
+    fs.readFile(path.join(gasRoot, 'core', 'SettingsDefaults.gs'), 'utf8'),
+    fs.readFile(path.join(gasRoot, 'domain', 'settings', 'SettingsViews.gs'), 'utf8'),
+    fs.readFile(path.join(repositoryRoot, 'services', 'api.ts'), 'utf8'),
+    fs.readFile(path.join(repositoryRoot, 'services', 'whatsappLogin.ts'), 'utf8')
+  ]);
+
+  assert.match(settingsDefaults, /WHATSAPP_RENDER_URL', value: 'https:\/\/taxi-3f6x\.onrender\.com'/);
+  assert.match(settingsViews, /'WHATSAPP_RENDER_URL'/);
+  assert.match(api, /DEFAULT_RENDER_URL = 'https:\/\/taxi-3f6x\.onrender\.com'/);
+  assert.match(api, /getRenderUrlFromSettings[\s\S]*getSystemSettings[\s\S]*WHATSAPP_RENDER_URL/);
+  assert.match(whatsappLogin, /getRenderUrlFromSettings/);
+  assert.doesNotMatch(whatsappLogin, /getRenderUrl\(\)/);
+});
+
+test('settings patch saves preserve omitted rows even when the patch is large', async () => {
+  const writeSource = await fs.readFile(path.join(gasRoot, 'domain', 'settings', 'SettingsWrite.gs'), 'utf8');
+  const settingKeys = Array.from({ length: 22 }, (_, index) => `SETTING_${index}`);
+  const rows = [
+    ['key', 'value'],
+    ...settingKeys.map(key => [key, 'existing'])
+  ];
+  const sheet = {
+    getLastRow: () => rows.length,
+    getDataRange: () => ({ getValues: () => rows.map(row => [...row]) }),
+    getRange: (row, column) => ({
+      getValue: () => rows[row - 1][column - 1],
+      setValue: value => { rows[row - 1][column - 1] = value; }
+    }),
+    appendRow: row => rows.push([...row]),
+    deleteRow: row => rows.splice(row - 1, 1)
+  };
+  const properties = new Map();
+  const context = vm.createContext({
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: key => properties.get(key) || null,
+      setProperty: (key, value) => properties.set(key, value)
+    }) },
+    CacheService: { getScriptCache: () => ({ remove: () => {} }) },
+    SpreadsheetApp: { flush: () => {} },
+    Schema: { Sheets: { SETTINGS: 'Settings' } },
+    Utils: {
+      getSS: () => ({ getSheetByName: () => sheet }),
+      log: () => {},
+      json: value => value,
+      error: error => ({ ok: false, error }),
+      ensureHeaders: () => {}
+    },
+    Firebase: { enqueueEntitySync: () => ({ ok: true, ignored: true }) }
+  });
+  const members = vm.runInContext(
+    `${writeSource}\n_getSettingsWriteMembers()`,
+    context
+  );
+  const defaults = settingKeys.map(key => ({ key }));
+  context.SettingsService = {
+    ...members,
+    SCRIPT_CACHE_KEY: 'settings',
+    _cache: null,
+    _cacheTime: 0,
+    _canonicalizeSettingKey: key => String(key || '').trim(),
+    _isInternalKey: () => false,
+    _isConfigKey: key => defaults.some(item => item.key === key)
+  };
+
+  const patch = Object.fromEntries(settingKeys.slice(0, 20).map(key => [key, 'existing']));
+  const patchResult = context.SettingsService.save(patch, { mode: 'patch' });
+  assert.equal(patchResult.ok, true);
+  assert.ok(rows.some(row => row[0] === 'SETTING_20'));
+  assert.ok(rows.some(row => row[0] === 'SETTING_21'));
+
+  const fullResult = context.SettingsService.save(patch, { mode: 'full' });
+  assert.equal(fullResult.ok, true);
+  assert.ok(!rows.some(row => row[0] === 'SETTING_20'));
+  assert.ok(!rows.some(row => row[0] === 'SETTING_21'));
 });
 
 test('managed trigger removal preserves unrelated project triggers and reports status', async () => {

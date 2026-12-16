@@ -232,7 +232,7 @@
 שמות משתני סביבה/הגדרות שהמימוש עשוי לקרוא:
 
 - `VITE_WEBAPP_URL` — כתובת GAS בזמן build; אפשר גם להגדיר URL ב־localStorage.
-- `VITE_WHATSAPP_RENDER_URL` — כתובת ה־Bridge הציבורי עבור תהליך אימות WhatsApp.
+- `WHATSAPP_RENDER_URL` ב־GAS — כתובת ה־Bridge הציבורי עבור תהליך אימות WhatsApp; ברירת המחדל היא `https://taxi-3f6x.onrender.com`.
 - `VITE_GOOGLE_MAPS_API_KEY` — שילוב Google Places בממשק הזמנה, אם נדרש.
 - `VITE_GOOGLE_CLIENT_ID` — Google Identity בפרופיל, אם מופעל.
 - `VITE_MASTER_CONTENT_ENABLED` — הפעלת החלפת טקסטים בדף הבית באמצעות MASTER; ברירת המחדל היא כבוי.

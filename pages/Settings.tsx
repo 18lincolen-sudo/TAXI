@@ -33,6 +33,21 @@ const CANONICAL_SETTINGS_KEYS = [
   'FIREBASE_PRIVATE_KEY','WEBAPP_URL','PUBLISH_BLOGGER_BLOG_ID','PUBLISH_GBUSINESS_LOCATION_NAME'
 ] as const;
 
+const SETTINGS_SECTION_KEYS = {
+  payments: ['PAYMENT_REQUESTS_ENABLED', 'FREE_RIDES_PER_NEW_DRIVER'],
+  driverApproval: ['REQUIRE_DRIVER_APPROVAL'],
+  vehicle: ['VEHICLE_CHECK_MODE', 'VEHICLE_AUTO_APPROVE', 'VEHICLE_BLOCK_EXPIRED_TEST', 'VEHICLE_TEST_WARN_DAYS'],
+  bridge: [
+    'WHATSAPP_BRIDGE_URL', 'WHATSAPP_RENDER_URL', 'WHATSAPP_FALLBACK_URL', 'BRIDGE_MODE',
+    'BRIDGE_API_KEY', 'WHATSAPP_BRIDGE_URL_UPDATED_AT', 'WHATSAPP_BRIDGE_URL_UPDATED_BY',
+    'WHATSAPP_BRIDGE_TUNNEL_TYPE', 'BRIDGE_HEARTBEAT_INTERVAL_MINUTES', 'ENABLE_WHATSAPP',
+    'WHATSAPP_BOT_NUMBER', 'WHATSAPP_BOT_NUMBER_PASSENGER', 'WHATSAPP_BOT_NUMBER_DRIVER',
+    'WHATSAPP_BOT_NUMBER_ADMIN'
+  ]
+} as const;
+
+const SECTION_SETTING_KEYS: ReadonlySet<string> = new Set<string>(Object.values(SETTINGS_SECTION_KEYS).flat());
+
 const compactSettingKey = (key: string) =>
   String(key || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
 
@@ -52,13 +67,23 @@ const canonicalizeAdminSettings = (raw: Record<string, unknown>) => {
 export const Settings: React.FC = () => {
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<'idle' | 'loading' | 'saving' | 'success'>('loading');
+  const [savingSection, setSavingSection] = useState<string | null>(null);
+  const [savedSection, setSavedSection] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   const formatKey = (k: string) => k.replace(/_/g, ' ');
 
   // Dual Bridge Status State
   type SessionStatus = { connected: boolean; error?: string; qr?: string; qrDataUrl?: string; hebrewName?: string };
-  type BridgeStatus = { available?: boolean; connected: boolean; error?: string; qr?: string; sessions?: Record<string, SessionStatus> };
+  type BridgeStatus = {
+    available?: boolean;
+    connected: boolean;
+    statusReady?: boolean;
+    uptime?: number;
+    error?: string;
+    qr?: string;
+    sessions?: Record<string, SessionStatus>;
+  };
   const [localStatus, setLocalStatus] = useState<BridgeStatus | null>(null);
   const [renderStatus, setRenderStatus] = useState<BridgeStatus | null>(null);
   const [isCheckingBridge, setIsCheckingBridge] = useState(false);
@@ -82,6 +107,7 @@ export const Settings: React.FC = () => {
   const [syncQueueStatus, setSyncQueueStatus] = useState<any>(null);
   const pollIntervalRef = useRef<number | null>(null);
   const savedBridgeUrlsRef = useRef<{ local: string; render: string } | null>(null);
+  const savedSettingsRef = useRef<Record<string, string>>({});
 
   useEffect(() => {
     fetchSettings();
@@ -122,7 +148,7 @@ export const Settings: React.FC = () => {
       return;
     }
     setIsWakingUp(true);
-    setRenderStatus({ connected: false, error: 'מעיר את השרת... (עד 60 שניות)' });
+    setRenderStatus({ available: false, connected: false, error: 'מעיר את השרת... (עד 60 שניות)' });
     try {
       const cleanUrl = renderUrl.replace(/\/$/, '');
       // Direct fetch with 75s timeout – longer than the 8s default to allow
@@ -137,14 +163,20 @@ export const Settings: React.FC = () => {
         });
         window.clearTimeout(timeout);
         if (res.ok) {
-          setRenderStatus({ connected: true });
+          const health = await res.json().catch(() => ({}));
+          setRenderStatus({
+            available: true,
+            connected: false,
+            statusReady: false,
+            uptime: Number.isFinite(Number(health.uptime)) ? Number(health.uptime) : undefined
+          });
           setToast({ message: '✅ השרת הוער בהצלחה!', type: 'success' });
         } else {
-          setRenderStatus({ connected: false, error: `שרת הגיב עם HTTP ${res.status}` });
+          setRenderStatus({ available: false, connected: false, error: `שרת הגיב עם HTTP ${res.status}` });
         }
       } catch (err: any) {
         window.clearTimeout(timeout);
-        setRenderStatus({ connected: false, error: err?.message || 'שגיאת הערה' });
+        setRenderStatus({ available: false, connected: false, error: err?.message || 'שגיאת הערה' });
       }
     } finally {
       setIsWakingUp(false);
@@ -279,7 +311,7 @@ export const Settings: React.FC = () => {
         formattedData.REQUIRE_DRIVER_APPROVAL = 'FALSE';
       }
       if (!Object.prototype.hasOwnProperty.call(formattedData, 'PAYMENT_REQUESTS_ENABLED')) {
-        formattedData.PAYMENT_REQUESTS_ENABLED = 'TRUE';
+        formattedData.PAYMENT_REQUESTS_ENABLED = 'FALSE';
       }
       if (!Object.prototype.hasOwnProperty.call(formattedData, 'FREE_RIDES_PER_NEW_DRIVER')) {
         formattedData.FREE_RIDES_PER_NEW_DRIVER = '10';
@@ -297,12 +329,12 @@ export const Settings: React.FC = () => {
         formattedData.VEHICLE_TEST_WARN_DAYS = '30';
       }
 
-      // Auto-fill fallback from .env if missing from backend
-      if (!formattedData['WHATSAPP_RENDER_URL'] && import.meta.env.VITE_WHATSAPP_RENDER_URL) {
-        formattedData['WHATSAPP_RENDER_URL'] = import.meta.env.VITE_WHATSAPP_RENDER_URL;
+      if (!formattedData['WHATSAPP_RENDER_URL']) {
+        formattedData['WHATSAPP_RENDER_URL'] = DEFAULT_RENDER_URL;
       }
 
       setSettings(formattedData);
+      savedSettingsRef.current = { ...formattedData };
       savedBridgeUrlsRef.current = {
         local: formattedData['WHATSAPP_BRIDGE_URL'] || '',
         render: formattedData['WHATSAPP_RENDER_URL'] || ''
@@ -347,24 +379,36 @@ export const Settings: React.FC = () => {
       
       // Process local bridge result
       if (res.local) {
-        if (res.local.ok && res.local.data) {
-          const data = res.local.data;
-          setLocalStatus({ available: true, connected: !!data.connected, qr: data.qr || undefined, sessions: data.userData?.roles || data.user_data?.roles || {} });
-        } else {
-          setLocalStatus({ connected: false, error: res.local.error || 'הגשר לא מגיב' });
-        }
+        const statusData = res.local.ok ? res.local.data : null;
+        const healthData = res.local.health?.ok ? res.local.health.data : null;
+        const available = !!healthData || !!statusData;
+        setLocalStatus({
+          available,
+          connected: !!statusData?.connected,
+          statusReady: !!statusData,
+          uptime: Number.isFinite(Number(healthData?.uptime)) ? Number(healthData.uptime) : undefined,
+          qr: statusData?.qr || undefined,
+          sessions: statusData?.userData?.roles || statusData?.user_data?.roles || {},
+          error: !available ? res.local.error || res.local.health?.error || 'הגשר לא מגיב' : undefined
+        });
       } else {
         setLocalStatus({ connected: false, error: 'שגיאה בבדיקה' });
       }
 
       // Process render bridge result
       if (res.render) {
-        if (res.render.ok && res.render.data) {
-          const data = res.render.data;
-          setRenderStatus({ available: true, connected: !!data.connected, qr: data.qr || undefined, sessions: data.userData?.roles || data.user_data?.roles || {} });
-        } else {
-          setRenderStatus({ connected: false, error: res.render.error || 'הגשר לא מגיב' });
-        }
+        const statusData = res.render.ok ? res.render.data : null;
+        const healthData = res.render.health?.ok ? res.render.health.data : null;
+        const available = !!healthData || !!statusData;
+        setRenderStatus({
+          available,
+          connected: !!statusData?.connected,
+          statusReady: !!statusData,
+          uptime: Number.isFinite(Number(healthData?.uptime)) ? Number(healthData.uptime) : undefined,
+          qr: statusData?.qr || undefined,
+          sessions: statusData?.userData?.roles || statusData?.user_data?.roles || {},
+          error: !available ? res.render.error || res.render.health?.error || 'הגשר לא מגיב' : undefined
+        });
       } else {
         setRenderStatus({ connected: false, error: 'שגיאה בבדיקה' });
       }
@@ -374,10 +418,8 @@ export const Settings: React.FC = () => {
     } catch (e: any) {
       const errMsg = e?.message || String(e);
       const displayError = errMsg.length > 50 ? 'שגיאת תקשורת' : errMsg;
-      if (!silent) {
-        setLocalStatus({ connected: false, error: displayError });
-        setRenderStatus({ connected: false, error: displayError });
-      }
+      setLocalStatus({ available: false, connected: false, error: displayError });
+      setRenderStatus({ available: false, connected: false, error: displayError });
       console.error('Bridge check error:', e);
     } finally {
       if (!silent) setIsCheckingBridge(false);
@@ -436,7 +478,9 @@ export const Settings: React.FC = () => {
         const sessions = data.userData?.roles || data.user_data?.roles || {};
         const roleStatus = sessions[role];
         const nextStatus = {
+          available: true,
           connected: !!data.connected,
+          statusReady: true,
           qr: undefined,
           sessions
         };
@@ -475,31 +519,64 @@ export const Settings: React.FC = () => {
     tunnelType: settings['WHATSAPP_BRIDGE_TUNNEL_TYPE'] || ''
   };
 
-  const handleSave = async () => {
-    const freeRidesValue = settings.FREE_RIDES_PER_NEW_DRIVER ?? '';
-    const freeRides = Number(freeRidesValue);
-    if (!/^\d+$/.test(freeRidesValue) || !Number.isSafeInteger(freeRides)) {
-      setToast({ message: 'מספר הנסיעות החינמיות חייב להיות מספר שלם שאינו שלילי.', type: 'error' });
-      return;
-    }
-    const vehicleWarnDaysValue = settings.VEHICLE_TEST_WARN_DAYS ?? '';
-    const vehicleWarnDays = Number(vehicleWarnDaysValue);
-    if (!/^\d+$/.test(vehicleWarnDaysValue) || !Number.isInteger(vehicleWarnDays) || vehicleWarnDays < 1 || vehicleWarnDays > 365) {
-      setToast({ message: 'מספר ימי האזהרה לטסט חייב להיות מספר שלם בין 1 ל-365.', type: 'error' });
+  const handleSave = async (sectionId?: string, sectionKeys?: readonly string[]) => {
+    const isFullSave = !sectionId;
+    const baseline = savedSettingsRef.current;
+    const candidateKeys = isFullSave
+      ? Object.keys(settings)
+      : [...new Set([...Object.keys(settings), ...Object.keys(baseline)])].filter(key => sectionKeys?.includes(key));
+    const settingsToSave: Record<string, string> = {};
+    const deleteKeys: string[] = [];
+    candidateKeys.forEach(key => {
+      if (Object.prototype.hasOwnProperty.call(settings, key)) {
+        if (settings[key] !== baseline[key]) settingsToSave[key] = settings[key];
+      } else if (Object.prototype.hasOwnProperty.call(baseline, key)) {
+        deleteKeys.push(key);
+      }
+    });
+    if (isFullSave) Object.assign(settingsToSave, settings);
+
+    if (!isFullSave && !Object.keys(settingsToSave).length && !deleteKeys.length) {
+      setToast({ message: 'אין שינויים לשמירה בחלק זה.', type: 'info' });
       return;
     }
 
+    const validationKeys = new Set(isFullSave ? Object.keys(settings) : Object.keys(settingsToSave));
+    if (validationKeys.has('FREE_RIDES_PER_NEW_DRIVER')) {
+      const freeRidesValue = settingsToSave.FREE_RIDES_PER_NEW_DRIVER ?? settings.FREE_RIDES_PER_NEW_DRIVER ?? '';
+      const freeRides = Number(freeRidesValue);
+      if (!/^\d+$/.test(freeRidesValue) || !Number.isSafeInteger(freeRides)) {
+        setToast({ message: 'מספר הנסיעות החינמיות חייב להיות מספר שלם שאינו שלילי.', type: 'error' });
+        return;
+      }
+    }
+    if (validationKeys.has('VEHICLE_TEST_WARN_DAYS')) {
+      const vehicleWarnDaysValue = settingsToSave.VEHICLE_TEST_WARN_DAYS ?? settings.VEHICLE_TEST_WARN_DAYS ?? '';
+      const vehicleWarnDays = Number(vehicleWarnDaysValue);
+      if (!/^\d+$/.test(vehicleWarnDaysValue) || !Number.isInteger(vehicleWarnDays) || vehicleWarnDays < 1 || vehicleWarnDays > 365) {
+        setToast({ message: 'מספר ימי האזהרה לטסט חייב להיות מספר שלם בין 1 ל-365.', type: 'error' });
+        return;
+      }
+    }
+
+    setSavingSection(sectionId || 'all');
     setStatus('saving');
     const bridgeUrlsBeforeSave = savedBridgeUrlsRef.current;
-    const bridgeUrlsChanged = !!bridgeUrlsBeforeSave && (
+    const bridgeSettingsIncluded = isFullSave ||
+      Object.prototype.hasOwnProperty.call(settingsToSave, 'WHATSAPP_BRIDGE_URL') ||
+      Object.prototype.hasOwnProperty.call(settingsToSave, 'WHATSAPP_RENDER_URL') ||
+      deleteKeys.includes('WHATSAPP_BRIDGE_URL') ||
+      deleteKeys.includes('WHATSAPP_RENDER_URL');
+    const bridgeUrlsChanged = bridgeSettingsIncluded && !!bridgeUrlsBeforeSave && (
       bridgeUrlsBeforeSave.local !== (settings['WHATSAPP_BRIDGE_URL'] || '') ||
       bridgeUrlsBeforeSave.render !== (settings['WHATSAPP_RENDER_URL'] || '')
     );
     let res;
     try {
-      res = await saveSettings(settings); // Send exactly what matches the Sheet
+      res = await saveSettings(settingsToSave, isFullSave ? 'full' : 'patch', deleteKeys);
     } catch (error) {
       setStatus('idle');
+      setSavingSection(null);
       setToast({
         message: `שגיאה בשמירת ההגדרות: ${error instanceof Error ? error.message : 'שגיאת תקשורת'}`,
         type: 'error'
@@ -513,6 +590,7 @@ export const Settings: React.FC = () => {
         savedSettings = await getSystemSettings({ force: true });
       } catch (error) {
         setStatus('idle');
+        setSavingSection(null);
         setToast({
           message: `ההגדרות נשלחו לשמירה, אך לא ניתן לאמת אותן מול השרת: ${error instanceof Error ? error.message : 'שגיאת תקשורת'}`,
           type: 'error'
@@ -520,32 +598,71 @@ export const Settings: React.FC = () => {
         return;
       }
 
-      const expectedPaymentRequests = String(settings.PAYMENT_REQUESTS_ENABLED ?? 'TRUE').trim().toUpperCase();
+      const paymentSettingChanged = isFullSave ||
+        Object.prototype.hasOwnProperty.call(settingsToSave, 'PAYMENT_REQUESTS_ENABLED') ||
+        deleteKeys.includes('PAYMENT_REQUESTS_ENABLED');
+      const expectedPaymentRequests = String(
+        settingsToSave.PAYMENT_REQUESTS_ENABLED ?? settings.PAYMENT_REQUESTS_ENABLED ?? 'FALSE'
+      ).trim().toUpperCase();
       const savedPaymentRequests = String(savedSettings.data?.PAYMENT_REQUESTS_ENABLED ?? '').trim().toUpperCase();
-      if (!savedSettings.ok || savedPaymentRequests !== expectedPaymentRequests) {
+      if (paymentSettingChanged && (!savedSettings.ok || savedPaymentRequests !== expectedPaymentRequests)) {
         setStatus('idle');
+        setSavingSection(null);
         setToast({ message: 'שמירת בקשות התשלום לא אומתה. ההגדרה לא סונכרנה לערך שנבחר.', type: 'error' });
         return;
       }
 
       // Update API URL from settings if SCRIPTS_URL or SCRIPTS_GAS_URL is provided
-      const scriptsUrl = settings['SCRIPTS_URL'] || settings['SCRIPTS_GAS_URL'] || settings['WEBAPP_URL'];
+      const scriptsUrl = settingsToSave['SCRIPTS_URL'] || settingsToSave['SCRIPTS_GAS_URL'] ||
+        settingsToSave['WEBAPP_URL'] || (isFullSave ? settings['SCRIPTS_URL'] || settings['SCRIPTS_GAS_URL'] || settings['WEBAPP_URL'] : '');
       if (scriptsUrl && scriptsUrl.startsWith('https://')) {
         initializeApiUrl(scriptsUrl);
       }
+      if (isFullSave) {
+        savedSettingsRef.current = { ...settings };
+      } else {
+        savedSettingsRef.current = { ...baseline, ...settingsToSave };
+        deleteKeys.forEach(key => delete savedSettingsRef.current[key]);
+      }
       savedBridgeUrlsRef.current = {
-        local: settings['WHATSAPP_BRIDGE_URL'] || '',
-        render: settings['WHATSAPP_RENDER_URL'] || ''
+        local: savedSettingsRef.current['WHATSAPP_BRIDGE_URL'] || '',
+        render: savedSettingsRef.current['WHATSAPP_RENDER_URL'] || ''
       };
       setStatus('success');
-      setTimeout(() => setStatus('idle'), 2000);
+      setSavedSection(sectionId || 'all');
+      setSavingSection(null);
+      setTimeout(() => {
+        setStatus('idle');
+        setSavedSection(null);
+      }, 2000);
       if (res.message) setToast({ message: res.message, type: 'info' });
       if (bridgeUrlsChanged) checkBridgeConnection(settings);
     } else {
       setStatus('idle');
+      setSavingSection(null);
       setToast({ message: 'שגיאה בשמירה: ' + res.error, type: 'error' });
     }
   };
+
+  const getRawEditorSettingKeys = () =>
+    [...new Set([...Object.keys(settings), ...Object.keys(savedSettingsRef.current)])]
+      .filter(key => !SECTION_SETTING_KEYS.has(key));
+
+  const renderSectionSave = (sectionId: string, keys: readonly string[]) => (
+    <div className="flex justify-end">
+      <button
+        type="button"
+        onClick={() => handleSave(sectionId, keys)}
+        disabled={status === 'saving' || status === 'loading'}
+        className="admin-button-primary admin-primary-button inline-flex min-h-11 items-center gap-2 disabled:opacity-50"
+      >
+        {savingSection === sectionId
+          ? <Loader2 className="animate-spin" size={18} />
+          : savedSection === sectionId ? <Check size={18} /> : <Save size={18} />}
+        {savingSection === sectionId ? 'שומר...' : savedSection === sectionId ? 'נשמר!' : 'שמור הגדרות'}
+      </button>
+    </div>
+  );
 
   const handleDelete = (key: string) => {
     if (confirm(`למחוק את המפתח "${key}"?`)) {
@@ -641,7 +758,7 @@ export const Settings: React.FC = () => {
               <Zap size={20} />
               התקן
             </button>
-            <button type="button" onClick={handleSave} disabled={status === 'saving'} className="admin-button-primary admin-primary-button inline-flex min-h-11 items-center gap-2">
+            <button type="button" onClick={() => handleSave()} disabled={status === 'saving'} className="admin-button-primary admin-primary-button inline-flex min-h-11 items-center gap-2">
               {status === 'saving' ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
               {status === 'success' ? 'נשמר!' : 'שמור שינויים'}
             </button>
@@ -660,12 +777,12 @@ export const Settings: React.FC = () => {
             </div>
             <div className="rounded-2xl border border-emerald-100 bg-white p-4 space-y-4">
               <Checkbox
-                checked={String(settings.PAYMENT_REQUESTS_ENABLED ?? 'TRUE').trim().toUpperCase() !== 'FALSE'}
+                checked={String(settings.PAYMENT_REQUESTS_ENABLED ?? 'FALSE').trim().toUpperCase() !== 'FALSE'}
                 onChange={(checked) => setSettings({
                   ...settings,
                   PAYMENT_REQUESTS_ENABLED: checked ? 'TRUE' : 'FALSE'
                 })}
-                label="בקשות תשלום פעילות (מופעל כברירת מחדל)"
+                label="בקשות תשלום פעילות (כבוי כברירת מחדל)"
                 color="emerald"
                 size="md"
               />
@@ -691,6 +808,7 @@ export const Settings: React.FC = () => {
                 </p>
               </div>
             </div>
+            {renderSectionSave('payments', SETTINGS_SECTION_KEYS.payments)}
           </section>
 
           <section className="rounded-3xl border border-amber-200 bg-amber-50/60 p-5 space-y-3">
@@ -713,6 +831,7 @@ export const Settings: React.FC = () => {
                 size="md"
               />
             </div>
+            {renderSectionSave('driverApproval', SETTINGS_SECTION_KEYS.driverApproval)}
           </section>
 
           <section className="rounded-3xl border border-blue-200 bg-blue-50/60 p-5 space-y-4">
@@ -775,6 +894,7 @@ export const Settings: React.FC = () => {
                 />
               </div>
             </div>
+            {renderSectionSave('vehicle', SETTINGS_SECTION_KEYS.vehicle)}
           </section>
 
           <section className="rounded-3xl border border-indigo-100 bg-indigo-50/50 p-5 space-y-4">
@@ -944,8 +1064,17 @@ export const Settings: React.FC = () => {
                     <div>
                       <h3 className="font-bold text-slate-800">גשר מקומי (Local)</h3>
                       <p className={`text-[10px] font-bold ${localStatus?.available ? localStatus.connected ? 'text-green-600' : 'text-amber-600' : 'text-slate-400'}`}>
-                        {localStatus?.available ? localStatus.connected ? 'מחובר ופעיל' : 'השרת זמין; חיבורי WhatsApp חלקיים' : localStatus?.error || 'לא בדוק עדיין'}
+                        {localStatus?.available
+                          ? `שרת זמין${localStatus.uptime !== undefined ? ` · uptime ${localStatus.uptime}s` : ''}`
+                          : localStatus?.error || 'לא בדוק עדיין'}
                       </p>
+                      {localStatus?.available && (
+                        <p className="text-[10px] font-bold text-slate-500">
+                          {!localStatus.statusReady
+                            ? 'סטטוס WhatsApp לא זמין'
+                            : localStatus.connected ? 'כל חשבונות WhatsApp מחוברים' : 'חלק מחשבונות WhatsApp מנותקים'}
+                        </p>
+                      )}
                     </div>
                   </div>
                   {localStatus?.qr && !localStatus.connected && (
@@ -967,8 +1096,17 @@ export const Settings: React.FC = () => {
                   <div>
                     <h3 className="font-bold text-slate-800">גשר ענן (Render)</h3>
                     <p className={`text-[10px] font-bold ${renderStatus?.available ? renderStatus.connected ? 'text-blue-600' : 'text-amber-600' : 'text-slate-400'}`}>
-                      {renderStatus?.available ? renderStatus.connected ? 'מחובר ופעיל' : 'השרת זמין; חיבורי WhatsApp חלקיים' : renderStatus?.error || 'לא בדוק עדיין'}
+                      {renderStatus?.available
+                        ? `Render online${renderStatus.uptime !== undefined ? ` · uptime ${renderStatus.uptime}s` : ''}`
+                        : renderStatus?.error ? `Render offline · ${renderStatus.error}` : 'Render offline · לא נבדק עדיין'}
                     </p>
+                    {renderStatus?.available && (
+                      <p className="text-[10px] font-bold text-slate-500">
+                        {!renderStatus.statusReady
+                          ? 'סטטוס WhatsApp לא זמין'
+                          : renderStatus.connected ? 'כל חשבונות WhatsApp מחוברים' : 'חלק מחשבונות WhatsApp מנותקים'}
+                      </p>
+                    )}
                   </div>
                 </div>
                 {renderStatus?.qr && !renderStatus.connected && (
@@ -992,15 +1130,19 @@ export const Settings: React.FC = () => {
                     ? renderStatus?.sessions?.[role] || localStatus?.sessions?.[role]
                     : localStatus?.sessions?.[role] || renderStatus?.sessions?.[role];
                   const qr = session?.qrDataUrl || session?.qr;
+                  const roleConnected = session?.connected;
                   return (
-                    <div key={role} className={`rounded-2xl border p-3 ${session?.connected ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+                    <div key={role} className={`rounded-2xl border p-3 ${roleConnected ? 'bg-green-50 border-green-200' : roleConnected === false ? 'bg-red-50 border-red-200' : 'bg-slate-50 border-slate-200'}`}>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className="font-black text-xs text-slate-700">WhatsApp {label}</span>
-                        <span className={`text-[10px] font-bold ${session?.connected ? 'text-green-700' : 'text-red-700'}`}>{session?.connected ? 'מחובר' : 'מנותק'}</span>
+                        <span className={`text-[10px] font-bold ${roleConnected ? 'text-green-700' : roleConnected === false ? 'text-red-700' : 'text-slate-500'}`}>
+                          {roleConnected === undefined ? 'לא ידוע' : roleConnected ? 'מחובר' : 'מנותק'}
+                        </span>
                       </div>
-                      {!session?.connected && qr && <img src={qr} className="w-28 h-28 mx-auto bg-white rounded-xl p-1" alt={`QR ${label}`} />}
-                      {!session?.connected && !qr && <div className="h-28 flex flex-col items-center justify-center gap-1 text-[10px] text-red-600 text-center">{resettingRole === role ? <><Loader2 size={14} className="animate-spin" />ממתין ל־QR מהשרת...</> : session?.error || 'ממתין ל־QR מהשרת'}</div>}
-                      <button type="button" disabled={resettingRole !== null} onClick={() => handleResetWhatsAppSession(role)} className="w-full min-h-11 mt-2 px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50">{resettingRole === role ? 'מכין QR...' : session?.connected ? 'החלף חשבון' : 'צור QR חדש'}</button>
+                      {roleConnected === false && qr && <img src={qr} className="w-28 h-28 mx-auto bg-white rounded-xl p-1" alt={`QR ${label}`} />}
+                      {roleConnected === false && !qr && <div className="h-28 flex flex-col items-center justify-center gap-1 text-[10px] text-red-600 text-center">{resettingRole === role ? <><Loader2 size={14} className="animate-spin" />ממתין ל־QR מהשרת...</> : session?.error || 'ממתין ל־QR מהשרת'}</div>}
+                      {roleConnected === undefined && <div className="h-28 flex items-center justify-center text-[10px] text-slate-500 text-center">סטטוס התפקיד לא התקבל</div>}
+                      <button type="button" disabled={resettingRole !== null} onClick={() => handleResetWhatsAppSession(role)} className="w-full min-h-11 mt-2 px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50">{resettingRole === role ? 'מכין QR...' : roleConnected ? 'החלף חשבון' : 'צור QR חדש'}</button>
                     </div>
                   );
                 })}
@@ -1041,6 +1183,7 @@ export const Settings: React.FC = () => {
               </div>
             </div>
           </div>
+          {renderSectionSave('bridge', SETTINGS_SECTION_KEYS.bridge)}
 
           {/* Telegram Bot Webhook */}
           <div className="p-6 bg-slate-50 rounded-[2.5rem] border border-slate-200">
@@ -1146,6 +1289,7 @@ export const Settings: React.FC = () => {
                   </button>
                 </div>
               </div>
+              {renderSectionSave('rawEditor', getRawEditorSettingKeys())}
             </div>
           )}
         </div>

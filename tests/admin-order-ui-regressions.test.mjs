@@ -123,6 +123,19 @@ test('driver portal fixed navigation remains viewport-fixed inside animated rout
   assert.doesNotMatch(routeViewStyles, /will-change:/);
 });
 
+test('driver WhatsApp approval accepts query parameters from legacy URL formats', async () => {
+  const [approvalPage, whatsappLogin] = await Promise.all([
+    readSource('../pages/DriverWhatsAppApproval.tsx'),
+    readSource('../services/whatsappLogin.ts')
+  ]);
+
+  assert.match(approvalPage, /new URLSearchParams\(window\.location\.search\)/);
+  assert.match(approvalPage, /new URLSearchParams\(hashQuery\)/);
+  assert.match(approvalPage, /searchParams\.get\(key\) \|\| outerQueryParams\.get\(key\) \|\| hashQueryParams\.get\(key\)/);
+  assert.match(whatsappLogin, /getRenderUrlFromSettings/);
+  assert.match(whatsappLogin, /approval link is invalid or expired[\s\S]*קישור ההתחברות/);
+});
+
 test('admin light mode is synchronized with the document body and WhatsApp actions use theme-aware green', () => {
   assert.match(adminAppSource, /document\.body\.classList\.toggle\('admin-theme-light', !isDarkTheme\)/);
   assert.match(adminAppSource, /document\.body\.style\.colorScheme = isDarkTheme \? 'dark' : 'light'/);

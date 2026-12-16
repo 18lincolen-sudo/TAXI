@@ -19,7 +19,7 @@ const DEFAULT_SETTINGS = [
   {key: 'TELEGRAM_WEBHOOK_SECRET', value: '[HIDDEN]', label: 'סוד Webhook'},
   {key: 'TELEGRAM_WEBHOOK_TOKEN', value: '', label: 'טוקן Webhook לטלגרם (נדרש לאימות)'},
   {key: 'WHATSAPP_BRIDGE_URL', value: '', label: 'כתובת שרת WhatsApp מקומי (מתעדכן אוטומטית)'},
-  {key: 'WHATSAPP_RENDER_URL', value: '', label: 'כתובת Render WhatsApp Bridge (ענן)'},
+  {key: 'WHATSAPP_RENDER_URL', value: 'https://taxi-3f6x.onrender.com', label: 'כתובת Render WhatsApp Bridge (ענן)'},
   {key: 'WHATSAPP_FALLBACK_URL', value: '', label: 'כתובת גיבוי נוספת (למשל Ngrok או tunnel משני)'},
   {key: 'BRIDGE_MODE', value: 'RENDER', label: 'מצב גשר (RENDER=ענן בלבד, LOCAL=מקומי, AUTO=הכול)'},
   {key: 'BRIDGE_API_KEY', value: '[SECURELY_STORED_IN_PROPS]', label: 'מפתח API Bridge'},

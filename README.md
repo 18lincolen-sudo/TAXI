@@ -331,7 +331,7 @@ npm run dev
 | `VITE_GOOGLE_MAPS_API_KEY` | תמיכה במפות/מקומות לפי המסכים |
 | `VITE_GOOGLE_CLIENT_ID` | זיהוי OAuth של Google, אם מופעל במסלול הרלוונטי |
 | `VITE_SITE_URL`, `VITE_DRIVER_SITE_URL`, `VITE_ADMIN_SITE_URL` | כתובות אתרים להפניות וקישורים עמוקים |
-| `VITE_WHATSAPP_RENDER_URL` | כתובת גשר WhatsApp מרוחק |
+| `WHATSAPP_RENDER_URL` (GAS) | כתובת גשר WhatsApp מרוחק; ברירת מחדל `https://taxi-3f6x.onrender.com` |
 | `VITE_WHATSAPP_BRIDGE_URL` | כתובת גשר מקומי/חלופי; בדרך כלל ריקה בפריסה |
 
 ערכי צד שרת כמו `BRIDGE_API_KEY`, `MONGODB_URI`, `GAS_SCRIPT_URL`, `GEMINI_API_KEY` ואסימוני Telegram מוגדרים ב־Render וב־GAS Script Properties/הגדרות שרת בהתאם לשירות. אין להכניס אותם לקובץ `.env` של frontend כשהם נארזים לדפדפן, ואין לשמור סודות אמיתיים ב־Git.

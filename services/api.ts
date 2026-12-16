@@ -9,35 +9,16 @@ import { normalizeResponseKeys, toSnakeCaseLite } from '../utils/apiUtils';
 const TELEGRAM_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes per alert type
 
 /* ============================================================================
-   BRIDGE URL CONSTANTS – MUST MATCH .env VARIABLE NAMES
-   ============================================================================
-   These constants read from Vite environment variables (injected at build
-   time from .env or .env.example). The naming convention is:
-
-       VITE_<PURPOSE>_<TRANSPORT>_<ROLE>
-                       │           │
-                       │           └─ RENDER | BRIDGE  (the latter is the local bridge)
-                       └─ WHATSAPP
-
-   So:
-       VITE_WHATSAPP_RENDER_URL  →  cloud bridge (Render)
-       VITE_WHATSAPP_BRIDGE_URL  →  local bridge (machine running the office PC)
-       BRIDGE_API_KEY            →  server-side secret shared by GAS and Render
-
-   If you rename a var in .env you MUST also rename it here, otherwise the
-   fallback (hardcoded) value will be used silently.
+   BRIDGE URL CONFIGURATION
+   Render's canonical URL is read from GAS Settings. The local bridge URL may
+   still be supplied through the Vite environment.
    ========================================================================== */
 
 /**
- * Cloud (Render) WhatsApp bridge URL.
- * Source env var: VITE_WHATSAPP_RENDER_URL
- * Fallback:       https://taxi-3f6x.onrender.com
- * Used by:        ServerStatusWidget, Settings page (Wake Up button)
+ * Default Render WhatsApp bridge URL. The GAS setting is the source of truth
+ * when present; this value is only used when the setting is empty/unavailable.
  */
-export const DEFAULT_RENDER_URL =
-  (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_WHATSAPP_RENDER_URL)
-    ? String((import.meta as any).env.VITE_WHATSAPP_RENDER_URL).split(',')[0].trim()
-    : 'https://taxi-3f6x.onrender.com';
+export const DEFAULT_RENDER_URL = 'https://taxi-3f6x.onrender.com';
 
 /**
  * Local WhatsApp bridge URL (ngrok or LAN).
@@ -52,11 +33,10 @@ export const DEFAULT_LOCAL_BRIDGE_URL =
 /** The bridge secret is server-side only and never bundled into the frontend. */
 
 /**
- * Returns the current Render URL (from env or fallback).
- * Use this in components that ping the bridge (e.g. ServerStatusWidget).
+ * Returns the Render URL fallback for synchronous display-only callers.
  */
 export const getRenderUrl = (): string => {
-  return DEFAULT_RENDER_URL || '';
+  return DEFAULT_RENDER_URL;
 };
 /**
  * Returns the current local bridge URL (from env or fallback).
@@ -70,7 +50,7 @@ export const logBridgeEnvDiagnostics = (): void => {
   const v = (key: string) => (import.meta as any).env?.[key];
   // SAFEGUARD: never log raw API key values
   console.info('[Bridge Env]', {
-    'VITE_WHATSAPP_RENDER_URL': v('VITE_WHATSAPP_RENDER_URL') ? 'set' : 'missing',
+    renderSource: 'GAS WHATSAPP_RENDER_URL',
     'VITE_WHATSAPP_BRIDGE_URL': v('VITE_WHATSAPP_BRIDGE_URL') ? 'set' : 'missing',
     effective: {
       render: DEFAULT_RENDER_URL,
@@ -371,7 +351,35 @@ export const sendToBackend = async <T>(
 export const searchAddress = (q: string, lat?: number, lon?: number) =>
   sendToBackend<{ display_name: string, lat: string, lon: string }[]>('searchAddress', { q, lat, lon });
 
-export const getBridgeStatus = async (bridgeUrl: string, _legacyApiKey?: string): Promise<ApiResponse<any>> => {
+export const getRenderUrlFromSettings = async (): Promise<string> => {
+  const response = await sendToBackend<SystemSettings>('getSystemSettings', {}, {
+    raw: true,
+    timeoutMs: 15_000
+  });
+  if (!response.ok) {
+    console.warn('[WhatsApp login] Could not load the Render URL from GAS settings; using the configured default.');
+    return DEFAULT_RENDER_URL;
+  }
+
+  const setting = response.data?.WHATSAPP_RENDER_URL || response.data?.WHATSAPPRENDERURL;
+  const configuredUrl = typeof setting === 'string' ? setting.trim() : '';
+  const renderUrl = (configuredUrl || DEFAULT_RENDER_URL).replace(/\/+$/, '');
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(renderUrl);
+  } catch {
+    throw new Error('כתובת Render בהגדרות GAS אינה תקינה');
+  }
+  if (parsedUrl.protocol !== 'https:' || !parsedUrl.hostname || parsedUrl.username || parsedUrl.password) {
+    throw new Error('כתובת Render בהגדרות GAS אינה תקינה');
+  }
+  return renderUrl;
+};
+
+const getBridgeProxyData = async (
+  bridgeUrl: string,
+  healthCheck: boolean = false
+): Promise<ApiResponse<any>> => {
   if (!bridgeUrl) return { ok: false, error: 'No Bridge URL' };
 
   const cleanUrl = bridgeUrl.replace(/\/$/, '');
@@ -379,7 +387,7 @@ export const getBridgeStatus = async (bridgeUrl: string, _legacyApiKey?: string)
   // GAS checks the admin session and reads BRIDGE_API_KEY from Script Properties.
   // The browser must never send bridge credentials directly to Render.
   try {
-    const res = await sendToBackend<any>('proxyBridgeStatus', { bridgeUrl: cleanUrl });
+    const res = await sendToBackend<any>('proxyBridgeStatus', { bridgeUrl: cleanUrl, healthCheck });
     if (res?.ok) {
       // GAS wraps the Bridge's { ok, data } response in another API envelope.
       // Normalize it so consumers always receive the actual status payload.
@@ -403,6 +411,12 @@ export const getBridgeStatus = async (bridgeUrl: string, _legacyApiKey?: string)
   }
 };
 
+export const getBridgeStatus = async (bridgeUrl: string, _legacyApiKey?: string): Promise<ApiResponse<any>> =>
+  getBridgeProxyData(bridgeUrl);
+
+export const getBridgeHealth = async (bridgeUrl: string): Promise<ApiResponse<any>> =>
+  getBridgeProxyData(bridgeUrl, true);
+
 /**
  * Fetches status for both Local and Render bridges simultaneously with timeout protection.
  */
@@ -417,9 +431,21 @@ export const getBothBridgeStatuses = async (localUrl: string, renderUrl: string)
     ]);
   };
 
+  const checkBridge = async (url: string, missingMessage: string) => {
+    if (!url) return { ok: false, error: missingMessage, health: { ok: false, error: missingMessage } };
+    const [status, health] = await Promise.allSettled([
+      withTimeout(getBridgeStatus(url)),
+      withTimeout(getBridgeHealth(url))
+    ]);
+    return {
+      ...(status.status === 'fulfilled' ? status.value : { ok: false, error: 'Bridge status check failed' }),
+      health: health.status === 'fulfilled' ? health.value : { ok: false, error: 'Bridge health check failed' }
+    };
+  };
+
   const [localRes, renderRes] = await Promise.allSettled([
-    localUrl ? withTimeout(getBridgeStatus(localUrl)) : Promise.resolve({ ok: false, error: 'לא הוגדר URL מקומי' }),
-    renderUrl ? withTimeout(getBridgeStatus(renderUrl)) : Promise.resolve({ ok: false, error: 'לא הוגדר URL לענן' })
+    checkBridge(localUrl, 'לא הוגדר URL מקומי'),
+    checkBridge(renderUrl, 'לא הוגדר URL לענן')
   ]);
 
   return {

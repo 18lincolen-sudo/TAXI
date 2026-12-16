@@ -163,8 +163,11 @@ export const resendOrderDetails = (orderId: string) =>
 export const getSystemSettings = (params: any = {}) =>
   sendToBackend<SystemSettings>('getSystemSettings', params, { raw: true });
 
-export const saveSettings = (settings: any) =>
-  sendToBackend<any>('saveSettings', { settings }, { preservePayloadKeys: true });
+export const saveSettings = (
+  settings: any,
+  mode: 'patch' | 'full' = 'patch',
+  deleteKeys: string[] = []
+) => sendToBackend<any>('saveSettings', { settings, mode, deleteKeys }, { preservePayloadKeys: true });
 
 export const getDailyReport = (date?: string) =>
   sendToBackend<any>('getDailyReport', { date });

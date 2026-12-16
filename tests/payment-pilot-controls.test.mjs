@@ -8,15 +8,16 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = relativePath => fs.readFile(path.join(root, relativePath), 'utf8');
 
-test('payment controls default to enabled with ten free rides for each new driver', async () => {
+test('payment controls default to paused with ten free rides for each new driver', async () => {
   const [defaults, settingsPage] = await Promise.all([
     read('GS/core/SettingsDefaults.gs'),
     read('pages/Settings.tsx')
   ]);
 
-  assert.match(defaults, /\{key:\s*'PAYMENT_REQUESTS_ENABLED',\s*value:\s*'TRUE'/);
+  assert.match(defaults, /\{key:\s*'PAYMENT_REQUESTS_ENABLED',\s*value:\s*'FALSE'/);
   assert.match(defaults, /\{key:\s*'FREE_RIDES_PER_NEW_DRIVER',\s*value:\s*'10'/);
-  assert.match(settingsPage, /בקשות תשלום פעילות \(מופעל כברירת מחדל\)/);
+  assert.match(settingsPage, /בקשות תשלום פעילות \(כבוי כברירת מחדל\)/);
+  assert.match(settingsPage, /PAYMENT_REQUESTS_ENABLED = 'FALSE'/);
   assert.match(settingsPage, /מספר נסיעות חינם לכל נהג חדש/);
   assert.match(settingsPage, /Number\.isSafeInteger\(freeRides\)/);
 });
@@ -37,6 +38,7 @@ test('payment settings preserve canonical keys and verify saves before reflectin
   assert.match(api, /options\.preservePayloadKeys[\s\S]*requestPayload/);
   assert.match(adminApi, /getSystemSettings[\s\S]*\{ raw: true \}/);
   assert.match(adminApi, /saveSettings[\s\S]*preservePayloadKeys: true/);
+  assert.match(adminApi, /mode: 'patch' \| 'full'/);
   assert.match(passengerApi, /getSystemSettings', \{\}, \{ raw: true \}/);
   assert.match(settingsPage, /savedSettings = await getSystemSettings\(\{ force: true \}\)/);
   assert.match(settingsPage, /savedPaymentRequests !== expectedPaymentRequests/);
@@ -47,6 +49,19 @@ test('payment settings preserve canonical keys and verify saves before reflectin
   assert.match(orderDetails, /paymentRequestsEnabled && !isOrderPaymentExempt\(order\)/);
   assert.match(paymentSettings, /PAYMENT_REQUESTS_ENABLED[\s\S]*PAYMENTREQUESTSENABLED/);
   assert.match(paymentSettings, /GLOBAL_PAUSE[\s\S]*FREE_RIDE/);
+  assert.match(paymentSettings, /value \?\? 'FALSE'/);
+  assert.match(settingsPage, /renderSectionSave\('payments'/);
+  assert.match(settingsPage, /renderSectionSave\('driverApproval'/);
+  assert.match(settingsPage, /renderSectionSave\('vehicle'/);
+  assert.match(settingsPage, /renderSectionSave\('bridge'/);
+  assert.match(settingsPage, /renderSectionSave\('rawEditor'/);
+  assert.match(settingsPage, /filter\(key => sectionKeys\?\.includes\(key\)\)/);
+  assert.match(settingsPage, /saveSettings\(settingsToSave, isFullSave \? 'full' : 'patch', deleteKeys\)/);
+  assert.match(api, /export const getBridgeHealth/);
+  assert.match(api, /healthCheck/);
+  assert.match(api, /: '';/);
+  assert.match(settingsPage, /Render online/);
+  assert.match(settingsPage, /statusReady/);
 });
 
 test('payment bypass honors the global pause without consuming promo rides and reserves free rides', async () => {
@@ -74,6 +89,7 @@ test('payment bypass honors the global pause without consuming promo rides and r
   }];
 
   assert.equal(resolveExemption({ PAYMENT_REQUESTS_ENABLED: 'FALSE' }, { free_rides_granted: 0 }, [], 'DRV-1'), 'GLOBAL_PAUSE');
+  assert.equal(resolveExemption({}, { free_rides_granted: 0 }, [], 'DRV-1'), 'GLOBAL_PAUSE');
   assert.equal(resolveExemption({ PAYMENT_REQUESTS_ENABLED: 'TRUE' }, { free_rides_granted: 1 }, activeFreeReservation, 'DRV-1'), '');
   assert.equal(resolveExemption({ PAYMENT_REQUESTS_ENABLED: 'TRUE' }, { free_rides_granted: 1 }, completedFreeRide, 'DRV-1'), '');
   assert.equal(resolveExemption({ PAYMENT_REQUESTS_ENABLED: 'TRUE' }, { free_rides_granted: 2 }, completedFreeRide, 'DRV-1'), 'FREE_RIDE');
