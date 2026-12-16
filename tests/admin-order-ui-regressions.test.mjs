@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const readSource = path => fs.readFile(new URL(path, import.meta.url), 'utf8');
 
-const [adminAppSource, i18nSource, cityAutocompleteSource, createOrderSource, driversTableSource, driverApiSource, completeRideSource, stylesSource, driverAppSource, paymentPortalSource, driverLoginSource, driverPortalSource, identityFormSource, orderDetailsModalSource, stationPromoSource, driverRegistrationSource] =
+const [adminAppSource, i18nSource, cityAutocompleteSource, createOrderSource, driversTableSource, driverApiSource, completeRideSource, stylesSource, driverAppSource, paymentPortalSource, driverLoginSource, driverPortalSource, identityFormSource, orderDetailsModalSource, stationPromoSource, driverRegistrationSource, passengerAppSource] =
   await Promise.all([
     readSource('../apps/AdminApp.tsx'),
     readSource('../config/passengerI18n.tsx'),
@@ -21,7 +21,8 @@ const [adminAppSource, i18nSource, cityAutocompleteSource, createOrderSource, dr
     readSource('../components/accept-ride/DriverIdentityForm.tsx'),
     readSource('../components/OrderDetailsModal.tsx'),
     readSource('../components/StationPromoModal.tsx'),
-    readSource('../pages/DriverRegistration.tsx')
+    readSource('../pages/DriverRegistration.tsx'),
+    readSource('../apps/PassengerApp.tsx')
   ]);
 
 test('city autocomplete can render without the passenger-only i18n provider', () => {
@@ -93,17 +94,22 @@ test('all driver routes use matching theme palettes and accessible loading state
   assert.match(paymentPortalSource, /driver-payment-amount-label/);
 });
 
-test('driver login and registration send the WhatsApp OTP and resume verification', () => {
+test('passenger and driver OTP screens verify eight-digit codes entered on the website', () => {
   assert.match(driverLoginSource, /startWhatsAppLogin\(normalizedPhone, 'driver'\)/);
   assert.match(driverLoginSource, /completeWhatsAppLogin/);
-  assert.match(driverLoginSource, /shouldOpenWhatsAppInSameTab/);
-  assert.match(driverLoginSource, /session\.waLink/);
+  assert.match(driverLoginSource, /verifyWhatsAppLoginOtp/);
+  assert.match(driverLoginSource, /maxLength=\{8\}/);
+  assert.doesNotMatch(driverLoginSource, /waitForWhatsAppLogin|session\.waLink/);
   assert.doesNotMatch(driverLoginSource, /wa\.me/);
   assert.match(driverRegistrationSource, /startWhatsAppLogin\(normalizedData\.phone, 'driver'\)/);
-  assert.match(driverRegistrationSource, /shouldOpenWhatsAppInSameTab/);
-  assert.match(driverRegistrationSource, /session\.waLink/);
+  assert.match(driverRegistrationSource, /verifyWhatsAppLoginOtp/);
+  assert.match(driverRegistrationSource, /maxLength=\{8\}/);
+  assert.doesNotMatch(driverRegistrationSource, /waitForWhatsAppLogin|session\.waLink/);
   assert.match(driverRegistrationSource, /purpose: 'registration'/);
   assert.match(driverRegistrationSource, /taxi_ride_journey_token/);
+  assert.match(passengerAppSource, /verifyWhatsAppLoginOtp/);
+  assert.match(passengerAppSource, /maxLength=\{8\}/);
+  assert.doesNotMatch(passengerAppSource, /waitForWhatsAppLogin|authSession\.waLink/);
   assert.match(driverPortalSource, /driver-whatsapp-link/);
   assert.doesNotMatch(identityFormSource, /driver-whatsapp-link/);
   assert.match(paymentPortalSource, /driver-state-secondary-button driver-whatsapp-link/);

@@ -20,11 +20,12 @@ test('preserves safe Baileys error location and status diagnostics', () => {
 });
 
 test('redacts phone numbers, URLs, and opaque tokens from error diagnostics', () => {
-    const error = new Error('failed https://example.test/path?token=secret 0501234567');
-    error.stack = `Error: ${error.message}\n    at send (token_${'x'.repeat(40)} 0501234567)`;
+    const error = new Error('failed https://example.test/path?token=secret 0501234567 code 00123456');
+    error.stack = `Error: ${error.message}\n    at send (token_${'x'.repeat(40)} 0501234567 00123456)`;
 
     const safe = getSafeSendError(error);
-    assert.equal(safe.message, 'failed [url] [phone]');
+    assert.equal(safe.message, 'failed [url] [phone] code [otp]');
     assert.equal(safe.frames[0].includes('x'.repeat(40)), false);
     assert.equal(safe.frames[0].includes('0501234567'), false);
+    assert.equal(safe.frames[0].includes('00123456'), false);
 });

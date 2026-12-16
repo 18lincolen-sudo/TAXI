@@ -4,17 +4,14 @@ export type WhatsAppLoginRole = 'driver' | 'passenger';
 
 export interface WhatsAppLoginSession {
   sessionId: string;
-  waLink?: string;
   expiresAt: string;
 }
 
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
-/** The bridge host sleeps when idle; its first response can take far longer than a status poll. */
+/** The bridge host sleeps when idle; its first response can take far longer than a normal request. */
 const START_TIMEOUT_MS = 30_000;
-const STATUS_TIMEOUT_MS = 10_000;
-/** A single dropped poll (flaky mobile network) must not cancel the whole login. */
-const MAX_CONSECUTIVE_STATUS_FAILURES = 3;
+const REQUEST_TIMEOUT_MS = 10_000;
 const PENDING_LOGIN_KEY_PREFIX = 'taxi_pending_whatsapp_login_';
 
 export interface PendingWhatsAppLogin {
@@ -30,9 +27,8 @@ const isSessionExpired = (session: WhatsAppLoginSession): boolean => {
 };
 
 /**
- * Remember a login that is waiting for the WhatsApp message, so that the page
- * can keep waiting after the user comes back from WhatsApp, even if the
- * browser reloaded the tab in the meantime.
+ * Remember a login that is waiting for its code, so it can be resumed if the
+ * browser reloads while the user is checking WhatsApp for the code.
  */
 export function savePendingWhatsAppLogin(role: WhatsAppLoginRole, pending: PendingWhatsAppLogin): void {
   try {
@@ -51,7 +47,6 @@ export function loadPendingWhatsAppLogin(role: WhatsAppLoginRole): PendingWhatsA
     if (
       !session ||
       typeof pending.phone !== 'string' ||
-      (session.waLink !== undefined && typeof session.waLink !== 'string') ||
       !SESSION_ID_PATTERN.test(String(session.sessionId)) ||
       isSessionExpired(session)
     ) {
@@ -72,24 +67,11 @@ export function clearPendingWhatsAppLogin(role: WhatsAppLoginRole): void {
   }
 }
 
-/**
- * On a phone browser WhatsApp should open from the current tab: a new tab
- * leaves the user on the wrong page when they come back, while the page that
- * is waiting for the verification sits hidden behind it. Desktop browsers and
- * the native app shell keep the separate window.
- */
-export function shouldOpenWhatsAppInSameTab(): boolean {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-  const capacitor = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-  if (capacitor?.isNativePlatform?.()) return false;
-  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-}
-
 async function bridgeRequest<T>(
   path: string,
   payload: Record<string, string>,
   signal?: AbortSignal,
-  timeoutMs: number = STATUS_TIMEOUT_MS
+  timeoutMs: number = REQUEST_TIMEOUT_MS
 ): Promise<T> {
   const baseUrl = getRenderUrl().replace(/\/+$/, '');
   if (!baseUrl) throw new Error('שירות ההתחברות בוואטסאפ אינו זמין');
@@ -126,105 +108,49 @@ async function bridgeRequest<T>(
 
 export async function startWhatsAppLogin(phone: string, role: WhatsAppLoginRole): Promise<WhatsAppLoginSession> {
   const payload: Record<string, string> = { phone, role };
-  const result = await bridgeRequest<{
-    sessionId: string;
-    waLink?: string;
-    expiresAt: string;
-    delivery?: string;
-  }>('/whatsapp-auth/start', payload, undefined, START_TIMEOUT_MS);
+  let result: { sessionId: string; expiresAt: string; delivery?: string };
+  try {
+    result = await bridgeRequest<{
+      sessionId: string;
+      expiresAt: string;
+      delivery?: string;
+    }>('/whatsapp-auth/start', payload, undefined, START_TIMEOUT_MS);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (/not registered on whatsapp/i.test(message)) {
+      throw new Error('המספר שהוזן אינו מחובר לחשבון WhatsApp.');
+    }
+    if (/could not send whatsapp verification code|whatsapp login account is offline|too many whatsapp login attempts/i.test(message)) {
+      throw new Error('לא ניתן לשלוח קוד אימות כרגע. נסו שוב בעוד מספר דקות.');
+    }
+    throw error;
+  }
 
   if (!SESSION_ID_PATTERN.test(result.sessionId) || !Number.isFinite(Date.parse(result.expiresAt))) {
     throw new Error('התקבל מזהה אימות לא תקין');
   }
-
-  // Older bridge versions send drivers a direct approval link instead of
-  // returning a chat link. Keep their already-started sessions usable.
-  if (!result.waLink && role === 'driver' && result.delivery === 'sent') {
-    return { sessionId: result.sessionId, expiresAt: result.expiresAt };
+  if (result.delivery !== 'sent') {
+    throw new Error('שרת ה-WhatsApp לא אישר שליחת קוד אימות. נסו שוב בעוד רגע.');
   }
+  return { sessionId: result.sessionId, expiresAt: result.expiresAt };
+}
 
-  let link: URL;
+export async function verifyWhatsAppLoginOtp(sessionId: string, code: string): Promise<void> {
+  if (!SESSION_ID_PATTERN.test(sessionId)) throw new Error('בקשת האימות אינה תקינה');
+  if (!/^\d{8}$/.test(code)) throw new Error('יש להזין את קוד האימות בן 8 הספרות');
   try {
-    link = new URL(result.waLink || '');
-  } catch {
-    throw new Error('התקבל קישור התחברות לא תקין');
+    await bridgeRequest('/whatsapp-auth/verify', { sessionId, code });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (/too many whatsapp code attempts/i.test(message)) {
+      throw new Error('בוצעו יותר מדי ניסיונות אימות. נסו שוב מאוחר יותר.');
+    }
+    throw error;
   }
-  if (
-    link.protocol !== 'https:' ||
-    link.hostname !== 'wa.me' ||
-    !/^\d{10,15}$/.test(link.pathname.slice(1)) ||
-    (
-      !/^TAXIPRO LOGIN \d{6}$/.test(link.searchParams.get('text') || '') &&
-      !/^TAXIPRO LOGIN [A-Za-z0-9_-]{43}$/.test(link.searchParams.get('text') || '')
-    )
-  ) {
-    throw new Error('התקבל קישור התחברות לא תקין');
-  }
-
-  return { sessionId: result.sessionId, waLink: link.toString(), expiresAt: result.expiresAt };
 }
 
 export async function confirmWhatsAppApprovalLink(sessionId: string, token: string): Promise<void> {
   await bridgeRequest('/whatsapp-auth/confirm', { sessionId, token });
-}
-
-async function getWhatsAppLoginStatus(sessionId: string, signal: AbortSignal): Promise<'pending' | 'verified' | 'expired'> {
-  const result = await bridgeRequest<{ status: 'pending' | 'verified' | 'expired' }>(
-    '/whatsapp-auth/status',
-    { sessionId },
-    signal
-  );
-  if (!['pending', 'verified', 'expired'].includes(result.status)) {
-    throw new Error('תשובת אימות לא תקינה מהשרת');
-  }
-  if (signal.aborted) throw new DOMException('Login cancelled', 'AbortError');
-  return result.status;
-}
-
-function wait(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(new DOMException('Login cancelled', 'AbortError'));
-      return;
-    }
-    const onAbort = () => {
-      window.clearTimeout(timer);
-      signal.removeEventListener('abort', onAbort);
-      reject(new DOMException('Login cancelled', 'AbortError'));
-    };
-    const timer = window.setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-export async function waitForWhatsAppLogin(
-  sessionId: string,
-  signal: AbortSignal,
-  /** FE-11: Use the server's expiry time so the loop honours the server TTL, not just the client clock. */
-  serverExpiresAt?: string
-): Promise<void> {
-  const parsedServer = serverExpiresAt ? Date.parse(serverExpiresAt) : NaN;
-  // FE-11: Add a 5-second buffer so the client stops polling just before the server rejects.
-  const expiresAt = Number.isFinite(parsedServer) ? parsedServer - 5000 : Date.now() + 5 * 60 * 1000;
-  let consecutiveFailures = 0;
-  while (Date.now() < expiresAt) {
-    let status: 'pending' | 'verified' | 'expired' = 'pending';
-    try {
-      status = await getWhatsAppLoginStatus(sessionId, signal);
-      consecutiveFailures = 0;
-    } catch (error) {
-      if (signal.aborted) throw error;
-      consecutiveFailures += 1;
-      if (consecutiveFailures >= MAX_CONSECUTIVE_STATUS_FAILURES) throw error;
-    }
-    if (status === 'verified') return;
-    if (status === 'expired') throw new Error('פג תוקף בקשת ההתחברות. יש להתחיל מחדש.');
-    await wait(3000, signal);
-  }
-  throw new Error('פג תוקף בקשת ההתחברות. יש להתחיל מחדש.');
 }
 
 export async function completeWhatsAppLogin<T>(sessionId: string, role: WhatsAppLoginRole, name?: string) {

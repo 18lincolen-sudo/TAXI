@@ -26,6 +26,7 @@ const {
     parseInboundAuthText,
     resolveWhatsAppJid,
     verifyApprovalLink,
+    verifyOtpCode,
     verifyIncomingMessage
 } = require('./whatsapp-auth');
 
@@ -630,6 +631,13 @@ const whatsappAuthConfirmLimiter = rateLimit({
     legacyHeaders: false,
     message: { success: false, error: 'Too many WhatsApp approval attempts. Try again shortly.' }
 });
+const whatsappAuthVerifyLimiter = rateLimit({
+    windowMs: 10 * 60_000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, error: 'Too many WhatsApp code attempts. Try again later.' }
+});
 
 function getAllowedApprovalOrigin(origin) {
     if (typeof origin !== 'string' || CONFIG.CORS_ORIGINS === '*') return '';
@@ -692,12 +700,9 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
         return res.status(403).json({ success: false, error: 'Driver verification origin is not allowed' });
     }
     try {
-        let recipientJid = '';
-        if (callbackOrigin) {
-            recipientJid = await resolveWhatsAppJid(sock, phone);
-            if (!recipientJid) {
-                return res.status(422).json({ success: false, error: 'Phone number is not registered on WhatsApp' });
-            }
+        const recipientJid = await resolveWhatsAppJid(sock, phone);
+        if (!recipientJid) {
+            return res.status(422).json({ success: false, error: 'Phone number is not registered on WhatsApp' });
         }
 
         const collection = await getWhatsAppAuthCollection();
@@ -739,10 +744,34 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
         const session = await createOtpSession(collection, {
             phone,
             role,
-            whatsappNumber: ownPhone,
             secret: CONFIG.BRIDGE_API_KEY
         });
-        return res.json({ success: true, ...session });
+        let delivery;
+        try {
+            delivery = await queueMessageAndWait(
+                effectiveRole,
+                recipientJid,
+                {
+                    text: `קוד האימות שלך ל-TAXIPRO הוא ${session.otp}.\nהקוד תקף למשך 5 דקות. אין למסור אותו לאיש.`,
+                    linkPreview: null
+                }
+            );
+        } catch {
+            await deletePendingSession(collection, session.sessionId);
+            console.error(`[${role}] WhatsApp OTP delivery failed`);
+            return res.status(503).json({ success: false, error: 'Could not send WhatsApp verification code' });
+        }
+        if (!delivery.ok) {
+            await deletePendingSession(collection, session.sessionId);
+            console.error(`[${role}] WhatsApp OTP delivery failed`);
+            return res.status(503).json({ success: false, error: 'Could not send WhatsApp verification code' });
+        }
+        return res.json({
+            success: true,
+            sessionId: session.sessionId,
+            expiresAt: session.expiresAt,
+            delivery: 'sent'
+        });
     } catch (error) {
         const isInvalid = ['Invalid phone number', 'Invalid login role'].includes(error.message);
         console.error(`[${role}] Could not create WhatsApp login session:`, error.message);
@@ -767,6 +796,26 @@ app.post('/whatsapp-auth/confirm', whatsappAuthConfirmLimiter, async (req, res) 
     } catch (error) {
         console.error('WhatsApp approval link confirmation failed:', error.message);
         return res.status(503).json({ success: false, error: 'Could not confirm WhatsApp approval link' });
+    }
+});
+
+app.post('/whatsapp-auth/verify', whatsappAuthVerifyLimiter, async (req, res) => {
+    try {
+        const collection = await getWhatsAppAuthCollection();
+        if (!collection) return res.status(503).json({ success: false, error: 'WhatsApp login storage is unavailable' });
+        const verified = await verifyOtpCode(
+            collection,
+            req.body?.sessionId,
+            req.body?.code,
+            CONFIG.BRIDGE_API_KEY
+        );
+        if (!verified) {
+            return res.status(400).json({ success: false, error: 'קוד האימות שגוי או שפג תוקפו.' });
+        }
+        return res.json({ success: true });
+    } catch (error) {
+        console.error('WhatsApp OTP verification failed:', error.message);
+        return res.status(503).json({ success: false, error: 'לא ניתן לאמת את הקוד כרגע.' });
     }
 });
 

@@ -380,7 +380,22 @@ export const getBridgeStatus = async (bridgeUrl: string, _legacyApiKey?: string)
   // The browser must never send bridge credentials directly to Render.
   try {
     const res = await sendToBackend<any>('proxyBridgeStatus', { bridgeUrl: cleanUrl });
-    if (res?.ok) return res;
+    if (res?.ok) {
+      // GAS wraps the Bridge's { ok, data } response in another API envelope.
+      // Normalize it so consumers always receive the actual status payload.
+      const bridgeResponse = res.data;
+      if (bridgeResponse?.ok === false) {
+        return { ...res, ok: false, error: bridgeResponse.error || 'Bridge status unavailable' };
+      }
+      if (
+        bridgeResponse?.ok === true &&
+        bridgeResponse.data &&
+        typeof bridgeResponse.data === 'object'
+      ) {
+        return { ...res, data: bridgeResponse.data };
+      }
+      return res;
+    }
     return res || { ok: false, error: 'Bridge status unavailable' };
   } catch (error) {
     console.error('Bridge status proxy failed:', error);

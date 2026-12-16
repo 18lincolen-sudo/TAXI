@@ -58,7 +58,7 @@ export const Settings: React.FC = () => {
 
   // Dual Bridge Status State
   type SessionStatus = { connected: boolean; error?: string; qr?: string; qrDataUrl?: string; hebrewName?: string };
-  type BridgeStatus = { connected: boolean; error?: string; qr?: string; sessions?: Record<string, SessionStatus> };
+  type BridgeStatus = { available?: boolean; connected: boolean; error?: string; qr?: string; sessions?: Record<string, SessionStatus> };
   const [localStatus, setLocalStatus] = useState<BridgeStatus | null>(null);
   const [renderStatus, setRenderStatus] = useState<BridgeStatus | null>(null);
   const [isCheckingBridge, setIsCheckingBridge] = useState(false);
@@ -349,7 +349,7 @@ export const Settings: React.FC = () => {
       if (res.local) {
         if (res.local.ok && res.local.data) {
           const data = res.local.data;
-          setLocalStatus({ connected: !!data.connected, qr: data.qr || undefined, sessions: data.userData?.roles || data.user_data?.roles || {} });
+          setLocalStatus({ available: true, connected: !!data.connected, qr: data.qr || undefined, sessions: data.userData?.roles || data.user_data?.roles || {} });
         } else {
           setLocalStatus({ connected: false, error: res.local.error || 'הגשר לא מגיב' });
         }
@@ -361,7 +361,7 @@ export const Settings: React.FC = () => {
       if (res.render) {
         if (res.render.ok && res.render.data) {
           const data = res.render.data;
-          setRenderStatus({ connected: !!data.connected, qr: data.qr || undefined, sessions: data.userData?.roles || data.user_data?.roles || {} });
+          setRenderStatus({ available: true, connected: !!data.connected, qr: data.qr || undefined, sessions: data.userData?.roles || data.user_data?.roles || {} });
         } else {
           setRenderStatus({ connected: false, error: res.render.error || 'הגשר לא מגיב' });
         }
@@ -935,16 +935,16 @@ export const Settings: React.FC = () => {
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Local Bridge Card */}
-              <div className={`p-5 rounded-3xl border ${localStatus?.connected ? 'bg-green-50 border-green-200' : 'bg-slate-50 border-slate-200'} transition-all`}>
+              <div className={`p-5 rounded-3xl border ${localStatus?.available ? localStatus.connected ? 'bg-green-50 border-green-200' : 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'} transition-all`}>
                 <div className="flex justify-between items-start mb-4">
                   <div className="flex items-center gap-3">
-                    <div className={`p-2.5 rounded-2xl ${localStatus?.connected ? 'bg-green-100 text-green-600' : 'bg-slate-200 text-slate-500'}`}>
+                    <div className={`p-2.5 rounded-2xl ${localStatus?.available ? localStatus.connected ? 'bg-green-100 text-green-600' : 'bg-amber-100 text-amber-600' : 'bg-slate-200 text-slate-500'}`}>
                       <Zap size={20} className={isCheckingBridge ? 'animate-pulse' : ''} />
                     </div>
                     <div>
                       <h3 className="font-bold text-slate-800">גשר מקומי (Local)</h3>
-                      <p className={`text-[10px] font-bold ${localStatus?.connected ? 'text-green-600' : 'text-slate-400'}`}>
-                        {localStatus?.connected ? 'מחובר ופעיל' : localStatus?.error || 'לא בדוק עדיין'}
+                      <p className={`text-[10px] font-bold ${localStatus?.available ? localStatus.connected ? 'text-green-600' : 'text-amber-600' : 'text-slate-400'}`}>
+                        {localStatus?.available ? localStatus.connected ? 'מחובר ופעיל' : 'השרת זמין; חיבורי WhatsApp חלקיים' : localStatus?.error || 'לא בדוק עדיין'}
                       </p>
                     </div>
                   </div>
@@ -958,16 +958,16 @@ export const Settings: React.FC = () => {
               </div>
 
               {/* Cloud Bridge Card (Render) */}
-              <div className={`p-5 rounded-3xl border ${renderStatus?.connected ? 'bg-blue-50 border-blue-200' : 'bg-slate-50 border-slate-200'} transition-all`}>
+              <div className={`p-5 rounded-3xl border ${renderStatus?.available ? renderStatus.connected ? 'bg-blue-50 border-blue-200' : 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'} transition-all`}>
                 <div className="flex justify-between items-start mb-4">
                   <div className="flex items-center gap-3">
-                    <div className={`p-2.5 rounded-2xl ${renderStatus?.connected ? 'bg-blue-100 text-blue-600' : 'bg-slate-200 text-slate-500'}`}>
+                    <div className={`p-2.5 rounded-2xl ${renderStatus?.available ? renderStatus.connected ? 'bg-blue-100 text-blue-600' : 'bg-amber-100 text-amber-600' : 'bg-slate-200 text-slate-500'}`}>
                       <CheckCircle size={20} className={isCheckingBridge ? 'animate-pulse' : ''} />
                     </div>
                   <div>
                     <h3 className="font-bold text-slate-800">גשר ענן (Render)</h3>
-                    <p className={`text-[10px] font-bold ${renderStatus?.connected ? 'text-blue-600' : 'text-slate-400'}`}>
-                      {renderStatus?.connected ? 'מחובר ופעיל' : renderStatus?.error || 'לא בדוק עדיין'}
+                    <p className={`text-[10px] font-bold ${renderStatus?.available ? renderStatus.connected ? 'text-blue-600' : 'text-amber-600' : 'text-slate-400'}`}>
+                      {renderStatus?.available ? renderStatus.connected ? 'מחובר ופעיל' : 'השרת זמין; חיבורי WhatsApp חלקיים' : renderStatus?.error || 'לא בדוק עדיין'}
                     </p>
                   </div>
                 </div>

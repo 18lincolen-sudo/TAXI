@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 
 const SESSION_TTL_MS = 5 * 60 * 1000;
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-const OTP_PATTERN = /^\d{6}$/;
+const OTP_PATTERN = /^\d{8}$/;
 const OTP_MAX_ATTEMPTS = 5;
 
 function hashOtp(secret, salt, phone, role, otp) {
@@ -69,9 +69,27 @@ function getOwnPhone(sock, configuredNumber) {
 }
 
 async function ensureIndexes(collection) {
+    const tokenHashFilter = { tokenHash: { $type: 'string' } };
+    const indexes = await collection.indexes();
+    const tokenHashIndex = indexes.find(index => index.key?.tokenHash === 1);
+    const existingTokenHashFilter = tokenHashIndex?.partialFilterExpression;
+    const tokenHashIndexFiltersStrings = existingTokenHashFilter &&
+        Object.keys(existingTokenHashFilter).length === 1 &&
+        Object.keys(existingTokenHashFilter.tokenHash || {}).length === 1 &&
+        ['string', 2].includes(existingTokenHashFilter.tokenHash.$type);
+    if (
+        tokenHashIndex &&
+        (
+            tokenHashIndex.unique !== true ||
+            !tokenHashIndexFiltersStrings
+        )
+    ) {
+        await collection.dropIndex(tokenHashIndex.name);
+    }
+
     await collection.createIndexes([
         { key: { sessionIdHash: 1 }, unique: true },
-        { key: { tokenHash: 1 }, unique: true },
+        { key: { tokenHash: 1 }, unique: true, partialFilterExpression: tokenHashFilter },
         {
             key: { expectedPhone: 1, role: 1 },
             unique: true,
@@ -81,14 +99,11 @@ async function ensureIndexes(collection) {
     ]);
 }
 
-async function createOtpSession(collection, { phone, role, whatsappNumber, secret, now = Date.now() }) {
+async function createOtpSession(collection, { phone, role, secret, now = Date.now() }) {
     const normalizedPhone = normalizePhone(phone);
     if (!normalizedPhone) throw new Error('Invalid phone number');
     if (!['driver', 'passenger'].includes(role)) throw new Error('Invalid login role');
     if (typeof secret !== 'string' || secret.length < 16) throw new Error('WhatsApp OTP secret is unavailable');
-
-    const senderNumber = toWaMeNumber(whatsappNumber);
-    if (!senderNumber) throw new Error('WhatsApp account number is unavailable');
 
     await collection.deleteMany({
         expectedPhone: normalizedPhone,
@@ -98,7 +113,7 @@ async function createOtpSession(collection, { phone, role, whatsappNumber, secre
     });
 
     const sessionId = crypto.randomBytes(32).toString('base64url');
-    const otp = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+    const otp = crypto.randomInt(0, 100_000_000).toString().padStart(8, '0');
     const otpSalt = crypto.randomBytes(16).toString('base64url');
     const expiresAt = new Date(now + SESSION_TTL_MS);
     await collection.insertOne({
@@ -114,11 +129,10 @@ async function createOtpSession(collection, { phone, role, whatsappNumber, secre
         expiresAt
     });
 
-    const text = `TAXIPRO LOGIN ${otp}`;
     return {
         sessionId,
+        otp,
         expiresAt: expiresAt.toISOString(),
-        waLink: `https://wa.me/${senderNumber}?text=${encodeURIComponent(text)}`
     };
 }
 
@@ -228,6 +242,68 @@ async function verifyIncomingOtp(collection, otp, senderPhone, role, secret, now
     return false;
 }
 
+async function verifyOtpCode(collection, sessionId, otp, secret, now = Date.now()) {
+    if (
+        typeof sessionId !== 'string' ||
+        !SESSION_ID_PATTERN.test(sessionId) ||
+        !OTP_PATTERN.test(otp) ||
+        typeof secret !== 'string' ||
+        secret.length < 16
+    ) return false;
+
+    const sessionIdHash = crypto.createHash('sha256').update(sessionId).digest('hex');
+    const expiresAt = new Date(now);
+    const session = await collection.findOne({
+        sessionIdHash,
+        verificationMethod: 'otp',
+        expiresAt: { $gt: expiresAt }
+    });
+    if (!session || !['pending', 'verified'].includes(session.status)) return false;
+
+    const candidateHash = hashOtp(secret, session.otpSalt, session.expectedPhone, session.role, otp);
+    const storedHash = String(session.otpHash || '');
+    if (!/^[a-f\d]{64}$/i.test(storedHash)) return false;
+    const matches = crypto.timingSafeEqual(
+        Buffer.from(candidateHash, 'hex'),
+        Buffer.from(storedHash, 'hex')
+    );
+
+    if (session.status === 'verified') return matches;
+
+    const query = {
+        _id: session._id,
+        sessionIdHash,
+        verificationMethod: 'otp',
+        status: 'pending',
+        expiresAt: { $gt: expiresAt }
+    };
+
+    if (matches) {
+        const verified = await collection.findOneAndUpdate({
+            ...query,
+            attempts: { $lt: OTP_MAX_ATTEMPTS }
+        }, {
+            $set: { status: 'verified', verifiedAt: expiresAt }
+        });
+        return !!verified;
+    }
+
+    const failedAttempt = await collection.findOneAndUpdate({
+        ...query,
+        attempts: { $lt: OTP_MAX_ATTEMPTS }
+    }, {
+        $inc: { attempts: 1 },
+        $set: { lastAttemptAt: expiresAt }
+    }, { returnDocument: 'after' });
+    if (failedAttempt && Number(failedAttempt.attempts) >= OTP_MAX_ATTEMPTS) {
+        await collection.updateOne({
+            ...query,
+            attempts: { $gte: OTP_MAX_ATTEMPTS }
+        }, { $set: { status: 'expired' } });
+    }
+    return false;
+}
+
 async function verifyIncomingMessage(collection, token, senderPhone, role, now = Date.now(), secret = '') {
     if (typeof token !== 'string') return false;
     if (OTP_PATTERN.test(token)) {
@@ -292,7 +368,7 @@ async function claimVerifiedSession(collection, sessionId, now = Date.now()) {
 function parseInboundAuthText(text) {
     if (typeof text !== 'string') return null;
     const normalizedText = text.trim().replace(/\s+/g, ' ');
-    const match = /^(?:TAXIPRO\s+(?:LOGIN|OTP)\s+)?([A-Za-z0-9_-]{43}|\d{6})$/i.exec(normalizedText);
+    const match = /^(?:TAXIPRO\s+(?:LOGIN|OTP)\s+)?([A-Za-z0-9_-]{43}|\d{8})$/i.exec(normalizedText);
     return match ? match[1] : null;
 }
 
@@ -323,5 +399,6 @@ module.exports = {
     resolveWhatsAppJid,
     toWaMeNumber,
     verifyApprovalLink,
+    verifyOtpCode,
     verifyIncomingMessage
 };

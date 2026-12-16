@@ -2,6 +2,7 @@
 
 const redactSensitiveText = (value) => String(value || '')
     .replace(/https?:\/\/\S+/gi, '[url]')
+    .replace(/\b\d{8}\b/g, '[otp]')
     .replace(/\b\+?\d[\d\s().-]{7,}\d\b/g, '[phone]')
     .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[token]')
     .slice(0, 240);

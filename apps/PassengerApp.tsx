@@ -17,9 +17,8 @@ import {
     completeWhatsAppLogin,
     loadPendingWhatsAppLogin,
     savePendingWhatsAppLogin,
-    shouldOpenWhatsAppInSameTab,
     startWhatsAppLogin,
-    waitForWhatsAppLogin,
+    verifyWhatsAppLoginOtp,
     WhatsAppLoginSession,
 } from '../services/whatsappLogin';
 import { normalizePhone, isValidPhone } from '../utils/phone';
@@ -271,13 +270,14 @@ const PassengerLanding: React.FC = () => {
     const [isWelcomeAutoPlayPaused, setIsWelcomeAutoPlayPaused] = useState(false);
     const welcomeSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
     const [authSession, setAuthSession] = useState<WhatsAppLoginSession | null>(null);
+    const [otpCode, setOtpCode] = useState('');
+    const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
     const pendingRegistrationNameRef = useRef<string | undefined>(undefined);
     const [isStarting, setIsStarting] = useState(false);
     const isLoading = isStarting;
     const [error, setError] = useState('');
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const [activeOrder, setActiveOrder] = useState<Order | null>(null);
-    const openWhatsAppInSameTab = shouldOpenWhatsAppInSameTab();
     const [welcomePlayed, setWelcomePlayed] = useState(false);
     const [welcomePlaying, setWelcomePlaying] = useState(false);
     const [welcomeSpeechError, setWelcomeSpeechError] = useState('');
@@ -414,7 +414,7 @@ const PassengerLanding: React.FC = () => {
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     }, []);
 
-    // Coming back from WhatsApp can reload the tab: pick the waiting login up again.
+    // Keep an unexpired code request available if the browser reloads.
     useEffect(() => {
         if (isLoggedIn) return;
         const pending = loadPendingWhatsAppLogin('passenger');
@@ -455,16 +455,11 @@ const PassengerLanding: React.FC = () => {
             return;
         }
         pendingRegistrationNameRef.current = authMode === 'register' ? registrationName : undefined;
-        // Desktop: reserve the new tab inside the tap, before any await, so the
-        // browser does not block it. If it is blocked anyway, the waiting step
-        // still offers a direct WhatsApp link. Phones stay in the current tab.
-        const whatsappWindow = openWhatsAppInSameTab ? null : window.open('about:blank', '_blank');
         setIsStarting(true);
         setError('');
         try {
             const normalizedPhone = normalizePhone(phone);
             const session = await startWhatsAppLogin(normalizedPhone, 'passenger');
-            if (!session.waLink) throw new Error(t('קישור ההתחברות בוואטסאפ לא התקבל'));
             savePendingWhatsAppLogin('passenger', {
                 session,
                 phone: normalizedPhone,
@@ -472,15 +467,9 @@ const PassengerLanding: React.FC = () => {
                 purpose: authMode === 'register' ? 'registration' : 'login'
             });
             setAuthSession(session);
+            setOtpCode('');
             setAuthStep('whatsapp');
-            if (openWhatsAppInSameTab) {
-                window.location.href = session.waLink;
-            } else if (whatsappWindow) {
-                whatsappWindow.opener = null;
-                whatsappWindow.location.href = session.waLink;
-            }
         } catch (error) {
-            whatsappWindow?.close();
             pendingRegistrationNameRef.current = undefined;
             setError(error instanceof Error ? error.message : t('שגיאה בהתחברות לוואטסאפ'));
         } finally {
@@ -492,57 +481,57 @@ const PassengerLanding: React.FC = () => {
         clearPendingWhatsAppLogin('passenger');
         pendingRegistrationNameRef.current = undefined;
         setAuthSession(null);
+        setOtpCode('');
         setAuthStep('phone');
         setError('');
     };
 
-    useEffect(() => {
-        if (!authSession) return;
-        const controller = new AbortController();
+    const handleVerifyWhatsAppCode = async () => {
+        if (!authSession || isVerifyingOtp) return;
+        if (!/^\d{8}$/.test(otpCode)) {
+            setError(t('יש להזין את קוד האימות בן 8 הספרות'));
+            return;
+        }
+
+        setIsVerifyingOtp(true);
         setError('');
-        void (async () => {
-            try {
-                await waitForWhatsAppLogin(authSession.sessionId, controller.signal);
-                const registrationName = pendingRegistrationNameRef.current;
-                const response = await completeWhatsAppLogin<{ phone: string; token: string }>(
-                    authSession.sessionId,
-                    'passenger',
-                    registrationName
-                );
-                if (!response.ok || !response.data?.phone || !response.data?.token) {
-                    throw new Error(response.error || t('לא ניתן להשלים את ההתחברות'));
-                }
-                const verifiedPhone = normalizePhone(response.data.phone);
-                if (!isValidPhone(verifiedPhone)) throw new Error(t('מספר הטלפון המאומת אינו תקין'));
-                clearPendingWhatsAppLogin('passenger');
-                forgetPassengerSessionCheck();
-                localStorage.setItem('taxi_passenger_phone', verifiedPhone);
-                localStorage.setItem('taxi_passenger_token', response.data.token);
-                if (registrationName) {
-                    localStorage.setItem('taxi_passenger_profile', JSON.stringify({
-                        name: registrationName,
-                        phone: verifiedPhone,
-                        totalRides: 0
-                    }));
-                }
-                pendingRegistrationNameRef.current = undefined;
-                setPhone(verifiedPhone);
-                setAuthSession(null);
-                setAuthStep('phone');
-                setIsLoggedIn(true);
-                navigate(PASSENGER_ROUTES.order);
-            } catch (error) {
-                // An abort means this screen went away (or the user cancelled);
-                // the pending record is kept so that a reload can resume.
-                if (controller.signal.aborted) return;
-                clearPendingWhatsAppLogin('passenger');
-                pendingRegistrationNameRef.current = undefined;
-                setAuthSession(null);
-                setError(error instanceof Error ? error.message : t('שגיאה באימות וואטסאפ'));
+        try {
+            await verifyWhatsAppLoginOtp(authSession.sessionId, otpCode);
+            const registrationName = pendingRegistrationNameRef.current;
+            const response = await completeWhatsAppLogin<{ phone: string; token: string }>(
+                authSession.sessionId,
+                'passenger',
+                registrationName
+            );
+            if (!response.ok || !response.data?.phone || !response.data?.token) {
+                throw new Error(response.error || t('לא ניתן להשלים את ההתחברות'));
             }
-        })();
-        return () => controller.abort();
-    }, [authSession?.sessionId]);
+            const verifiedPhone = normalizePhone(response.data.phone);
+            if (!isValidPhone(verifiedPhone)) throw new Error(t('מספר הטלפון המאומת אינו תקין'));
+            clearPendingWhatsAppLogin('passenger');
+            forgetPassengerSessionCheck();
+            localStorage.setItem('taxi_passenger_phone', verifiedPhone);
+            localStorage.setItem('taxi_passenger_token', response.data.token);
+            if (registrationName) {
+                localStorage.setItem('taxi_passenger_profile', JSON.stringify({
+                    name: registrationName,
+                    phone: verifiedPhone,
+                    totalRides: 0
+                }));
+            }
+            pendingRegistrationNameRef.current = undefined;
+            setPhone(verifiedPhone);
+            setAuthSession(null);
+            setOtpCode('');
+            setAuthStep('phone');
+            setIsLoggedIn(true);
+            navigate(PASSENGER_ROUTES.order);
+        } catch (error) {
+            setError(error instanceof Error ? error.message : t('שגיאה באימות וואטסאפ'));
+        } finally {
+            setIsVerifyingOtp(false);
+        }
+    };
 
     // Home shows the ride that is currently in progress, and warms the
     // "recent routes" shortcut used by the order page.
@@ -878,12 +867,12 @@ const PassengerLanding: React.FC = () => {
                         <div className="passenger-login-mark"><CarFront size={21} aria-hidden="true" /></div>
                         <p className="passenger-auth-card-eyebrow">{t('TAXIPRO · כניסה מאובטחת')}</p>
                         <h2 className="text-2xl font-semibold mb-2 leading-tight">
-                            {authStep === 'phone' ? (authMode === 'register' ? t('בואו נכיר!') : t('ברוכים השבים!')) : t('המתנה לאימות בוואטסאפ')}
+                            {authStep === 'phone' ? (authMode === 'register' ? t('בואו נכיר!') : t('ברוכים השבים!')) : t('אימות קוד WhatsApp')}
                         </h2>
                         <p className="text-slate-500 text-sm font-normal mb-8">
                             {authStep === 'phone'
                                 ? t('הזינו את מספר הטלפון שלכם כדי לאמת אותו באמצעות WhatsApp')
-                                : t('שלחו בצ׳אט WhatsApp את קוד האימות בן 6 הספרות. נחזור למסך זה ונשלים את ההתחברות אוטומטית.')}
+                                : t(`הזינו את קוד 8 הספרות שנשלח ב-WhatsApp למספר המסתיים ב-${phone.slice(-4)}.`)}
                         </p>
 
                         <div className="space-y-6">
@@ -903,16 +892,24 @@ const PassengerLanding: React.FC = () => {
 
                             {authStep === 'whatsapp' && authSession && (
                                 <div>
-                                    {authSession.waLink && (
-                                        <a
-                                            href={authSession.waLink}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="passenger-primary-button w-full min-h-12 py-3"
-                                        >
-                                            {t('פתיחת וואטסאפ ושליחת קוד האימות')}
-                                        </a>
-                                    )}
+                                    <label htmlFor="passenger-login-otp" className="block text-sm font-bold text-slate-700 mb-2">{t('קוד אימות')}</label>
+                                    <input
+                                        id="passenger-login-otp"
+                                        value={otpCode}
+                                        onChange={event => {
+                                            setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 8));
+                                            if (error) setError('');
+                                        }}
+                                        type="text"
+                                        dir="ltr"
+                                        inputMode="numeric"
+                                        autoComplete="one-time-code"
+                                        maxLength={8}
+                                        pattern="[0-9]{8}"
+                                        placeholder="00000000"
+                                        aria-label={t('קוד אימות בן 8 ספרות')}
+                                        className="passenger-auth-input w-full h-12 bg-white border border-slate-200 px-3 text-center text-base font-bold tracking-[0.35em] outline-none"
+                                    />
                                 </div>
                             )}
 
@@ -920,13 +917,13 @@ const PassengerLanding: React.FC = () => {
                         </div>
                     <div className="pt-8 space-y-3">
                         <button
-                            onClick={authStep === 'phone' ? handleStartWhatsAppLogin : () => {
-                                if (authSession?.waLink) window.open(authSession.waLink, '_blank', 'noopener,noreferrer');
-                            }}
-                            disabled={isLoading || (authStep === 'whatsapp' && !authSession)}
+                            onClick={authStep === 'phone' ? handleStartWhatsAppLogin : handleVerifyWhatsAppCode}
+                            disabled={isLoading || (authStep === 'whatsapp' && (!authSession || isVerifyingOtp))}
                             className="passenger-primary-button w-full min-h-12 py-3 disabled:opacity-50"
                         >
-                            {isLoading ? <Loader2 className="animate-spin" /> : (authStep === 'phone' ? t('התחברות מהירה בוואטסאפ') : t('פתיחת הודעת קוד האימות שוב'))}
+                            {isLoading || isVerifyingOtp
+                                ? <Loader2 className="animate-spin" />
+                                : (authStep === 'phone' ? t('שליחת קוד ב-WhatsApp') : t('אימות והתחברות'))}
                         </button>
                         {authStep === 'whatsapp' && (
                             <button onClick={() => { setAuthSession(null); setAuthStep('phone'); }} className="w-full min-h-11 py-2 text-slate-600 font-bold hover:text-slate-900 transition-colors">{t('ביטול ושינוי מספר טלפון')}</button>

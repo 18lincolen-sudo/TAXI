@@ -8,9 +8,8 @@ import {
   completeWhatsAppLogin,
   loadPendingWhatsAppLogin,
   savePendingWhatsAppLogin,
-  shouldOpenWhatsAppInSameTab,
   startWhatsAppLogin,
-  waitForWhatsAppLogin,
+  verifyWhatsAppLoginOtp,
   WhatsAppLoginSession
 } from '../services/whatsappLogin';
 import { DRIVER_ROUTES } from '../config/routes';
@@ -62,10 +61,12 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
   const [step, setStep] = useState<'phone' | 'whatsapp'>('phone');
   const [authSession, setAuthSession] = useState<WhatsAppLoginSession | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [error, setError] = useState('');
 
-  // The ride or payment screen that sent the driver here. Kept in
-  // sessionStorage too, because leaving for WhatsApp can reload this tab.
+  // The ride or payment screen that sent the driver here. Keep it across
+  // reloads while the driver retrieves the code.
   useEffect(() => {
     const from = locationState?.from;
     if (!from?.pathname) return;
@@ -93,8 +94,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
     navigate(destination, { replace: true });
   };
 
-  // Resume a login that was waiting for the WhatsApp message when the driver
-  // left this tab (or the browser reloaded it on the way back).
+  // Resume a login that was waiting for its code after a browser reload.
   useEffect(() => {
     const pending = loadPendingWhatsAppLogin('driver');
     if (!pending || pending.purpose === 'registration') return;
@@ -121,24 +121,14 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
 
     setIsLoading(true);
     setError('');
-    const openInSameTab = shouldOpenWhatsAppInSameTab();
-    const whatsappWindow = openInSameTab ? null : window.open('about:blank', '_blank');
     try {
       const normalizedPhone = normalizePhone(phone);
       const session = await startWhatsAppLogin(normalizedPhone, 'driver');
       savePendingWhatsAppLogin('driver', { session, phone: normalizedPhone, purpose: 'login' });
       setAuthSession(session);
+      setOtpCode('');
       setStep('whatsapp');
-      if (session.waLink && openInSameTab) {
-        window.location.href = session.waLink;
-      } else if (session.waLink && whatsappWindow) {
-        whatsappWindow.opener = null;
-        whatsappWindow.location.href = session.waLink;
-      } else {
-        whatsappWindow?.close();
-      }
     } catch (error) {
-      whatsappWindow?.close();
       clearPendingWhatsAppLogin('driver');
       setError(error instanceof Error ? error.message : 'שגיאה בהתחברות לוואטסאפ. נסו שוב.');
     } finally {
@@ -149,50 +139,59 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
   const cancelWhatsAppLogin = () => {
     clearPendingWhatsAppLogin('driver');
     setAuthSession(null);
+    setOtpCode('');
     setStep('phone');
     setError('');
   };
 
-  useEffect(() => {
-    if (!authSession) return;
-    const controller = new AbortController();
+  const handleVerifyWhatsAppCode = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!authSession || isVerifyingOtp) return;
+    if (!/^\d{8}$/.test(otpCode)) {
+      setError('יש להזין את קוד האימות בן 8 הספרות שנשלח אליך.');
+      return;
+    }
+
+    setIsVerifyingOtp(true);
     setError('');
-    void (async () => {
-      try {
-        await waitForWhatsAppLogin(authSession.sessionId, controller.signal);
-        const response = await completeWhatsAppLogin<{
-          token: string;
-          driverId: string;
-          driver_id?: string;
-          phone: string;
-        }>(authSession.sessionId, 'driver');
-        if (!response.ok || !response.data?.token || !(response.data.driverId || response.data.driver_id)) {
-          throw new Error(response.error || 'לא ניתן להשלים את התחברות הנהג');
-        }
-        const data = response.data;
-        dispatch(setDriverLogin({
-          token: data.token,
-          driverId: data.driverId || data.driver_id || ''
-        }));
-        const verifiedPhone = normalizePhone(data.phone);
-        if (isValidPhone(verifiedPhone)) localStorage.setItem('driver_phone', verifiedPhone);
-        clearPendingWhatsAppLogin('driver');
-        setAuthSession(null);
-        if (onLogin) onLogin();
-        navigateAfterLogin();
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        clearPendingWhatsAppLogin('driver');
-        setAuthSession(null);
-        setStep('phone');
-        const message = error instanceof Error ? error.message : 'תקלה באימות וואטסאפ';
-        setError(message.toLowerCase().includes('pending')
-          ? 'החשבון שלך עדיין ממתין לאישור התחנה. פנו למנהל התחנה לאישור החשבון.'
-          : message);
+    try {
+      await verifyWhatsAppLoginOtp(authSession.sessionId, otpCode);
+      const response = await completeWhatsAppLogin<{
+        token: string;
+        driverId: string;
+        driver_id?: string;
+        phone: string;
+      }>(authSession.sessionId, 'driver');
+      if (!response.ok || !response.data?.token || !(response.data.driverId || response.data.driver_id)) {
+        throw new Error(response.error || 'לא ניתן להשלים את התחברות הנהג');
       }
-    })();
-    return () => controller.abort();
-  }, [authSession?.sessionId]);
+      const data = response.data;
+      dispatch(setDriverLogin({
+        token: data.token,
+        driverId: data.driverId || data.driver_id || ''
+      }));
+      const verifiedPhone = normalizePhone(data.phone);
+      if (isValidPhone(verifiedPhone)) localStorage.setItem('driver_phone', verifiedPhone);
+      clearPendingWhatsAppLogin('driver');
+      setAuthSession(null);
+      setOtpCode('');
+      if (onLogin) onLogin();
+      navigateAfterLogin();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'תקלה באימות וואטסאפ';
+      if (message.toLowerCase().includes('pending')) {
+        clearPendingWhatsAppLogin('driver');
+        setAuthSession(null);
+        setOtpCode('');
+        setStep('phone');
+        setError('החשבון שלך עדיין ממתין לאישור התחנה. פנו למנהל התחנה לאישור החשבון.');
+      } else {
+        setError(message);
+      }
+    } finally {
+      setIsVerifyingOtp(false);
+    }
+  };
 
   return (
     <div className="driver-auth-shell min-h-screen flex items-center justify-center bg-slate-100 p-4 sm:p-6 font-heebo">
@@ -236,8 +235,8 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
             </h1>
             <p className="driver-login-lead">
               {step === 'phone'
-                ? 'מקלידים מספר טלפון, פותחים את WhatsApp ושולחים קוד אימות חד־פעמי.'
-                : 'שלחו לוואטסאפ של TAXIPRO את קוד האימות בן 6 הספרות שמופיע בהודעה.'}
+                ? 'מקלידים מספר טלפון ונקבל אליו קוד אימות ב-WhatsApp.'
+                : `הזינו את קוד 8 הספרות שנשלח ב-WhatsApp למספר המסתיים ב-${phone.slice(-4)}.`}
             </p>
             {locationState?.notice && step === 'phone' && !error && (
               <p className="driver-login-notice" role="status"><AlertCircle size={18} aria-hidden="true" />{locationState.notice}</p>
@@ -288,7 +287,7 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
                 <button type="submit" disabled={isLoading} className="tp-cta tp-cta--go">
                   {isLoading
                     ? <><Loader2 className="animate-spin" size={22} aria-hidden="true" /> מכינים קוד אימות…</>
-                    : <><MessageCircle size={22} aria-hidden="true" /> אימות באמצעות WhatsApp</>}
+                    : <><MessageCircle size={22} aria-hidden="true" /> שליחת קוד ב-WhatsApp</>}
                 </button>
 
                 <Link to={DRIVER_ROUTES.register} className="tp-action-secondary">
@@ -297,26 +296,36 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
               </form>
             </div>
           ) : (
-            <div key="whatsapp-step" className="driver-login-step tp-action-stack">
-              <p className="driver-login-waiting" role="status" aria-live="polite">
-                <Loader2 className="animate-spin" size={20} aria-hidden="true" />
-                ממתינים לשליחת קוד האימות בצ׳אט WhatsApp…
-              </p>
-              {authSession?.waLink && (
-                <a
-                  href={authSession.waLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="tp-cta tp-cta--go"
-                >
-                  פתיחת WhatsApp ושליחת הקוד
-                </a>
-              )}
-              {error && <p role="alert" className="tp-field-error"><AlertCircle size={18} aria-hidden="true" />{error}</p>}
+            <form key="whatsapp-step" onSubmit={handleVerifyWhatsAppCode} className="driver-login-step tp-action-stack">
+              <label htmlFor="driver-login-otp" className="driver-field-label">קוד אימות</label>
+              <input
+                id="driver-login-otp"
+                type="text"
+                dir="ltr"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={8}
+                pattern="[0-9]{8}"
+                value={otpCode}
+                onChange={(event) => {
+                  setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 8));
+                  if (error) setError('');
+                }}
+                aria-invalid={!!error}
+                aria-describedby={error ? 'driver-login-error' : undefined}
+                className="driver-login-input w-full text-center tracking-[0.35em] border border-slate-200 rounded-xl bg-white outline-none"
+                placeholder="00000000"
+              />
+              {error && <p id="driver-login-error" role="alert" className="tp-field-error"><AlertCircle size={18} aria-hidden="true" />{error}</p>}
+              <button type="submit" disabled={isVerifyingOtp} className="tp-cta tp-cta--go">
+                {isVerifyingOtp
+                  ? <><Loader2 className="animate-spin" size={22} aria-hidden="true" /> מאמתים…</>
+                  : 'אימות והתחברות'}
+              </button>
               <button type="button" onClick={cancelWhatsAppLogin} className="tp-action-quiet">
                 ביטול ושינוי מספר טלפון
               </button>
-            </div>
+            </form>
           )}
         </div>
       </div>

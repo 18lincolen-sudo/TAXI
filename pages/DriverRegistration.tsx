@@ -19,9 +19,8 @@ import {
   clearPendingWhatsAppLogin,
   loadPendingWhatsAppLogin,
   savePendingWhatsAppLogin,
-  shouldOpenWhatsAppInSameTab,
   startWhatsAppLogin,
-  waitForWhatsAppLogin,
+  verifyWhatsAppLoginOtp,
   WhatsAppLoginSession
 } from '../services/whatsappLogin';
 
@@ -93,6 +92,8 @@ export const DriverRegistration: React.FC = () => {
   const [serverError, setServerError] = useState('');
   const [plateError, setPlateError] = useState('');
   const [authSession, setAuthSession] = useState<WhatsAppLoginSession | null>(null);
+  const [otpCode, setOtpCode] = useState('');
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [verifiedSessionId, setVerifiedSessionId] = useState('');
   const [registrationOutcome, setRegistrationOutcome] = useState<{
     approvalPending: boolean;
@@ -103,7 +104,6 @@ export const DriverRegistration: React.FC = () => {
   const [isTermsOpen, setIsTermsOpen] = useState(false);
   const registrationRequestId = useRef<string | null>(null);
   const registrationPayload = useRef<DriverForm | null>(null);
-  const submitRegistrationRef = useRef<(data: DriverForm, sessionId: string) => Promise<void>>(async () => {});
 
   // Flags to track if data truly came from the system (URL)
   const [isPhoneSystemSource, setIsPhoneSystemSource] = useState(false);
@@ -284,8 +284,6 @@ export const DriverRegistration: React.FC = () => {
       setServerError(err instanceof Error ? err.message : 'שגיאת תקשורת');
     }
   };
-  submitRegistrationRef.current = submitDriverRegistration;
-
   const onSubmit = async (data: DriverForm) => {
     setServerError('');
     const normalizedData = { ...data, phone: normalizePhone(data.phone) };
@@ -300,13 +298,11 @@ export const DriverRegistration: React.FC = () => {
       return;
     }
     if (authSession) {
-      setStatus('verifying');
+      await verifyRegistrationOtp();
       return;
     }
 
     setStatus('verifying');
-    const openInSameTab = shouldOpenWhatsAppInSameTab();
-    const whatsappWindow = openInSameTab ? null : window.open('about:blank', '_blank');
     try {
       try {
         sessionStorage.setItem(DRIVER_REGISTRATION_RETURN_KEY, `${location.pathname}${location.search}${location.hash}`);
@@ -321,16 +317,8 @@ export const DriverRegistration: React.FC = () => {
         purpose: 'registration'
       });
       setAuthSession(session);
-      if (session.waLink && openInSameTab) {
-        window.location.href = session.waLink;
-      } else if (session.waLink && whatsappWindow) {
-        whatsappWindow.opener = null;
-        whatsappWindow.location.href = session.waLink;
-      } else {
-        whatsappWindow?.close();
-      }
+      setOtpCode('');
     } catch (error) {
-      whatsappWindow?.close();
       clearPendingWhatsAppLogin('driver');
       clearDriverRegistrationReturn();
       setStatus('idle');
@@ -338,32 +326,30 @@ export const DriverRegistration: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    if (!authSession) return;
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        await waitForWhatsAppLogin(authSession.sessionId, controller.signal);
-        if (controller.signal.aborted) return;
-        setVerifiedSessionId(authSession.sessionId);
-        const data = registrationPayload.current;
-        if (data) {
-          await submitRegistrationRef.current(data, authSession.sessionId);
-        } else {
-          setStatus('idle');
-        }
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        clearPendingWhatsAppLogin('driver');
-        clearDriverRegistrationReturn();
-        setAuthSession(null);
-        setVerifiedSessionId('');
+  async function verifyRegistrationOtp() {
+    if (!authSession || isVerifyingOtp) return;
+    if (!/^\d{8}$/.test(otpCode)) {
+      setServerError('יש להזין את קוד האימות בן 8 הספרות שנשלח ב-WhatsApp.');
+      return;
+    }
+
+    setIsVerifyingOtp(true);
+    setServerError('');
+    try {
+      await verifyWhatsAppLoginOtp(authSession.sessionId, otpCode);
+      setVerifiedSessionId(authSession.sessionId);
+      const data = registrationPayload.current;
+      if (data) {
+        await submitDriverRegistration(data, authSession.sessionId);
+      } else {
         setStatus('idle');
-        setServerError(error instanceof Error ? error.message : 'אימות הוואטסאפ נכשל. בקשו קישור חדש.');
       }
-    })();
-    return () => controller.abort();
-  }, [authSession?.sessionId]);
+    } catch (error) {
+      setServerError(error instanceof Error ? error.message : 'אימות הקוד נכשל. בדקו את הקוד ונסו שוב.');
+    } finally {
+      setIsVerifyingOtp(false);
+    }
+  }
 
   // Leaving the form: inside Telegram close the mini app, otherwise go to the
   // login screen. (window.close() is silently ignored by normal browser tabs,
@@ -410,6 +396,7 @@ export const DriverRegistration: React.FC = () => {
     clearDriverRegistrationReturn();
     registrationPayload.current = null;
     setAuthSession(null);
+    setOtpCode('');
     setVerifiedSessionId('');
     setStatus('idle');
     setServerError('');
@@ -515,20 +502,34 @@ export const DriverRegistration: React.FC = () => {
           {status === 'verifying' && (
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900" role="status" aria-live="polite">
               <p className="flex items-center gap-2 font-bold">
-                <Loader2 className="animate-spin" size={18} aria-hidden="true" />
                 {authSession
-                  ? 'שלחו לוואטסאפ של TAXIPRO את קוד האימות בן 6 הספרות שמופיע בהודעה.'
+                  ? `הזינו את קוד 8 הספרות שנשלח ב-WhatsApp למספר המסתיים ב-${normalizePhone(watchedPhone).slice(-4)}.`
                   : 'מכינים קוד אימות לוואטסאפ…'}
               </p>
-              {authSession?.waLink && (
-                <a
-                  href={authSession.waLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="tp-cta mt-3"
-                >
-                  פתיחת WhatsApp ושליחת הקוד
-                </a>
+              {authSession && (
+                <div className="mt-3 flex flex-col gap-3">
+                  <label htmlFor="driver-registration-otp" className="driver-field-label">קוד אימות</label>
+                  <input
+                    id="driver-registration-otp"
+                    type="text"
+                    dir="ltr"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={8}
+                    pattern="[0-9]{8}"
+                    value={otpCode}
+                    onChange={(event) => {
+                      setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 8));
+                      if (serverError) setServerError('');
+                    }}
+                    aria-label="קוד אימות בן 8 ספרות"
+                    className="driver-registration-input w-full p-4 border border-slate-200 rounded-2xl text-center tracking-[0.35em]"
+                    placeholder="00000000"
+                  />
+                  <button type="button" onClick={() => { void verifyRegistrationOtp(); }} disabled={isVerifyingOtp} className="tp-cta">
+                    {isVerifyingOtp ? <><Loader2 className="animate-spin" size={18} /> מאמתים…</> : 'אימות והמשך להרשמה'}
+                  </button>
+                </div>
               )}
               {authSession && (
                 <button type="button" onClick={cancelVerification} className="tp-action-quiet mt-3">
