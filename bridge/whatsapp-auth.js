@@ -4,6 +4,14 @@ const crypto = require('node:crypto');
 
 const SESSION_TTL_MS = 5 * 60 * 1000;
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const OTP_PATTERN = /^\d{6}$/;
+const OTP_MAX_ATTEMPTS = 5;
+
+function hashOtp(secret, salt, phone, role, otp) {
+    return crypto.createHmac('sha256', secret)
+        .update(`${salt}:${phone}:${role}:${otp}`)
+        .digest('hex');
+}
 
 function normalizePhone(value) {
     const digits = String(value || '').replace(/\D/g, '');
@@ -64,8 +72,54 @@ async function ensureIndexes(collection) {
     await collection.createIndexes([
         { key: { sessionIdHash: 1 }, unique: true },
         { key: { tokenHash: 1 }, unique: true },
+        {
+            key: { expectedPhone: 1, role: 1 },
+            unique: true,
+            partialFilterExpression: { status: 'pending', verificationMethod: 'otp' }
+        },
         { key: { expiresAt: 1 }, expireAfterSeconds: 0 }
     ]);
+}
+
+async function createOtpSession(collection, { phone, role, whatsappNumber, secret, now = Date.now() }) {
+    const normalizedPhone = normalizePhone(phone);
+    if (!normalizedPhone) throw new Error('Invalid phone number');
+    if (!['driver', 'passenger'].includes(role)) throw new Error('Invalid login role');
+    if (typeof secret !== 'string' || secret.length < 16) throw new Error('WhatsApp OTP secret is unavailable');
+
+    const senderNumber = toWaMeNumber(whatsappNumber);
+    if (!senderNumber) throw new Error('WhatsApp account number is unavailable');
+
+    await collection.deleteMany({
+        expectedPhone: normalizedPhone,
+        role,
+        verificationMethod: 'otp',
+        status: 'pending'
+    });
+
+    const sessionId = crypto.randomBytes(32).toString('base64url');
+    const otp = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+    const otpSalt = crypto.randomBytes(16).toString('base64url');
+    const expiresAt = new Date(now + SESSION_TTL_MS);
+    await collection.insertOne({
+        sessionIdHash: crypto.createHash('sha256').update(sessionId).digest('hex'),
+        otpHash: hashOtp(secret, otpSalt, normalizedPhone, role, otp),
+        otpSalt,
+        expectedPhone: normalizedPhone,
+        role,
+        verificationMethod: 'otp',
+        status: 'pending',
+        attempts: 0,
+        createdAt: new Date(now),
+        expiresAt
+    });
+
+    const text = `TAXIPRO LOGIN ${otp}`;
+    return {
+        sessionId,
+        expiresAt: expiresAt.toISOString(),
+        waLink: `https://wa.me/${senderNumber}?text=${encodeURIComponent(text)}`
+    };
 }
 
 async function createSession(collection, { phone, role, whatsappNumber, callbackOrigin, now = Date.now() }) {
@@ -113,11 +167,73 @@ async function getStatus(collection, sessionId, now = Date.now()) {
     if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return 'expired';
     const sessionIdHash = crypto.createHash('sha256').update(sessionId).digest('hex');
     const session = await collection.findOne({ sessionIdHash, expiresAt: { $gt: new Date(now) } });
-    return session?.status === 'verified' ? 'verified' : session ? 'pending' : 'expired';
+    if (!session) return 'expired';
+    return session.status === 'verified' ? 'verified' : session.status === 'pending' ? 'pending' : 'expired';
 }
 
-async function verifyIncomingMessage(collection, token, senderPhone, role, now = Date.now()) {
-    if (typeof token !== 'string' || !SESSION_ID_PATTERN.test(token)) return false;
+async function verifyIncomingOtp(collection, otp, senderPhone, role, secret, now) {
+    if (!OTP_PATTERN.test(otp) || typeof secret !== 'string' || secret.length < 16) return false;
+    const normalizedSender = normalizePhone(senderPhone);
+    if (!normalizedSender || !['driver', 'passenger'].includes(role)) return false;
+
+    const expiresAt = new Date(now);
+    const sessions = await collection.find({
+        expectedPhone: normalizedSender,
+        role,
+        verificationMethod: 'otp',
+        status: 'pending',
+        expiresAt: { $gt: expiresAt }
+    }).toArray();
+
+    for (const session of sessions) {
+        const candidateHash = hashOtp(secret, session.otpSalt, normalizedSender, role, otp);
+        const storedHash = String(session.otpHash || '');
+        if (!/^[a-f\d]{64}$/i.test(storedHash)) continue;
+        const matches = crypto.timingSafeEqual(
+            Buffer.from(candidateHash, 'hex'),
+            Buffer.from(storedHash, 'hex')
+        );
+        if (!matches) continue;
+
+        const verified = await collection.findOneAndUpdate({
+            _id: session._id,
+            otpHash: storedHash,
+            expectedPhone: normalizedSender,
+            role,
+            verificationMethod: 'otp',
+            status: 'pending',
+            attempts: { $lt: OTP_MAX_ATTEMPTS },
+            expiresAt: { $gt: expiresAt }
+        }, { $set: { status: 'verified', verifiedAt: expiresAt } });
+        return !!verified;
+    }
+
+    for (const session of sessions) {
+        const attempts = Number(session.attempts) || 0;
+        if (attempts >= OTP_MAX_ATTEMPTS) continue;
+        const nextAttempts = attempts + 1;
+        const update = {
+            attempts: nextAttempts,
+            lastAttemptAt: expiresAt
+        };
+        if (nextAttempts >= OTP_MAX_ATTEMPTS) update.status = 'expired';
+        await collection.findOneAndUpdate({
+            _id: session._id,
+            verificationMethod: 'otp',
+            status: 'pending',
+            attempts,
+            expiresAt: { $gt: expiresAt }
+        }, { $set: update });
+    }
+    return false;
+}
+
+async function verifyIncomingMessage(collection, token, senderPhone, role, now = Date.now(), secret = '') {
+    if (typeof token !== 'string') return false;
+    if (OTP_PATTERN.test(token)) {
+        return verifyIncomingOtp(collection, token, senderPhone, role, secret, now);
+    }
+    if (!SESSION_ID_PATTERN.test(token)) return false;
     const normalizedSender = normalizePhone(senderPhone);
     if (!normalizedSender || !['driver', 'passenger'].includes(role)) return false;
 
@@ -175,7 +291,8 @@ async function claimVerifiedSession(collection, sessionId, now = Date.now()) {
 
 function parseInboundAuthText(text) {
     if (typeof text !== 'string') return null;
-    const match = /^TAXIPRO LOGIN ([A-Za-z0-9_-]{43})$/.exec(text.trim());
+    const normalizedText = text.trim().replace(/\s+/g, ' ');
+    const match = /^(?:TAXIPRO\s+(?:LOGIN|OTP)\s+)?([A-Za-z0-9_-]{43}|\d{6})$/i.exec(normalizedText);
     return match ? match[1] : null;
 }
 
@@ -192,7 +309,9 @@ function getDirectSenderPhone(messageKey) {
 module.exports = {
     SESSION_TTL_MS,
     SESSION_ID_PATTERN,
+    OTP_MAX_ATTEMPTS,
     claimVerifiedSession,
+    createOtpSession,
     createSession,
     deletePendingSession,
     ensureIndexes,

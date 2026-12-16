@@ -882,8 +882,8 @@ const PassengerLanding: React.FC = () => {
                         </h2>
                         <p className="text-slate-500 text-sm font-normal mb-8">
                             {authStep === 'phone'
-                                ? t('הזינו את מספר הטלפון שלכם ושלחו הודעת אימות מחשבון הוואטסאפ הזה')
-                                : t('שלחו את ההודעה המוכנה בוואטסאפ. נחזור למסך זה ונשלים את ההתחברות אוטומטית.')}
+                                ? t('הזינו את מספר הטלפון שלכם כדי לאמת אותו באמצעות WhatsApp')
+                                : t('שלחו בצ׳אט WhatsApp את קוד האימות בן 6 הספרות. נחזור למסך זה ונשלים את ההתחברות אוטומטית.')}
                         </p>
 
                         <div className="space-y-6">
@@ -910,7 +910,7 @@ const PassengerLanding: React.FC = () => {
                                             rel="noopener noreferrer"
                                             className="passenger-primary-button w-full min-h-12 py-3"
                                         >
-                                            {t('פתיחת וואטסאפ ושליחת הודעת אימות')}
+                                            {t('פתיחת וואטסאפ ושליחת קוד האימות')}
                                         </a>
                                     )}
                                 </div>
@@ -926,7 +926,7 @@ const PassengerLanding: React.FC = () => {
                             disabled={isLoading || (authStep === 'whatsapp' && !authSession)}
                             className="passenger-primary-button w-full min-h-12 py-3 disabled:opacity-50"
                         >
-                            {isLoading ? <Loader2 className="animate-spin" /> : (authStep === 'phone' ? t('התחברות מהירה בוואטסאפ') : t('פתיחת הודעת האימות שוב'))}
+                            {isLoading ? <Loader2 className="animate-spin" /> : (authStep === 'phone' ? t('התחברות מהירה בוואטסאפ') : t('פתיחת הודעת קוד האימות שוב'))}
                         </button>
                         {authStep === 'whatsapp' && (
                             <button onClick={() => { setAuthSession(null); setAuthStep('phone'); }} className="w-full min-h-11 py-2 text-slate-600 font-bold hover:text-slate-900 transition-colors">{t('ביטול ושינוי מספר טלפון')}</button>

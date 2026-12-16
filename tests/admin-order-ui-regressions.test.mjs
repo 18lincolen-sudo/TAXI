@@ -93,11 +93,15 @@ test('all driver routes use matching theme palettes and accessible loading state
   assert.match(paymentPortalSource, /driver-payment-amount-label/);
 });
 
-test('driver login and registration resume after WhatsApp approval-link verification', () => {
+test('driver login and registration send the WhatsApp OTP and resume verification', () => {
   assert.match(driverLoginSource, /startWhatsAppLogin\(normalizedPhone, 'driver'\)/);
   assert.match(driverLoginSource, /completeWhatsAppLogin/);
+  assert.match(driverLoginSource, /shouldOpenWhatsAppInSameTab/);
+  assert.match(driverLoginSource, /session\.waLink/);
   assert.doesNotMatch(driverLoginSource, /wa\.me/);
   assert.match(driverRegistrationSource, /startWhatsAppLogin\(normalizedData\.phone, 'driver'\)/);
+  assert.match(driverRegistrationSource, /shouldOpenWhatsAppInSameTab/);
+  assert.match(driverRegistrationSource, /session\.waLink/);
   assert.match(driverRegistrationSource, /purpose: 'registration'/);
   assert.match(driverRegistrationSource, /taxi_ride_journey_token/);
   assert.match(driverPortalSource, /driver-whatsapp-link/);

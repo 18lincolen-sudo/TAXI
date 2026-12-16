@@ -126,7 +126,6 @@ async function bridgeRequest<T>(
 
 export async function startWhatsAppLogin(phone: string, role: WhatsAppLoginRole): Promise<WhatsAppLoginSession> {
   const payload: Record<string, string> = { phone, role };
-  if (role === 'driver') payload.callbackOrigin = window.location.origin;
   const result = await bridgeRequest<{
     sessionId: string;
     waLink?: string;
@@ -138,10 +137,9 @@ export async function startWhatsAppLogin(phone: string, role: WhatsAppLoginRole)
     throw new Error('התקבל מזהה אימות לא תקין');
   }
 
-  if (role === 'driver') {
-    if (result.delivery !== 'sent') {
-      throw new Error('שירות האימות בוואטסאפ אינו מעודכן. יש לפנות למנהל המערכת.');
-    }
+  // Older bridge versions send drivers a direct approval link instead of
+  // returning a chat link. Keep their already-started sessions usable.
+  if (!result.waLink && role === 'driver' && result.delivery === 'sent') {
     return { sessionId: result.sessionId, expiresAt: result.expiresAt };
   }
 
@@ -155,7 +153,10 @@ export async function startWhatsAppLogin(phone: string, role: WhatsAppLoginRole)
     link.protocol !== 'https:' ||
     link.hostname !== 'wa.me' ||
     !/^\d{10,15}$/.test(link.pathname.slice(1)) ||
-    !link.searchParams.get('text')?.startsWith('TAXIPRO LOGIN ')
+    (
+      !/^TAXIPRO LOGIN \d{6}$/.test(link.searchParams.get('text') || '') &&
+      !/^TAXIPRO LOGIN [A-Za-z0-9_-]{43}$/.test(link.searchParams.get('text') || '')
+    )
   ) {
     throw new Error('התקבל קישור התחברות לא תקין');
   }

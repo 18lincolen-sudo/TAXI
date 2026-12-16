@@ -8,6 +8,7 @@ import {
   completeWhatsAppLogin,
   loadPendingWhatsAppLogin,
   savePendingWhatsAppLogin,
+  shouldOpenWhatsAppInSameTab,
   startWhatsAppLogin,
   waitForWhatsAppLogin,
   WhatsAppLoginSession
@@ -120,13 +121,24 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
 
     setIsLoading(true);
     setError('');
+    const openInSameTab = shouldOpenWhatsAppInSameTab();
+    const whatsappWindow = openInSameTab ? null : window.open('about:blank', '_blank');
     try {
       const normalizedPhone = normalizePhone(phone);
       const session = await startWhatsAppLogin(normalizedPhone, 'driver');
       savePendingWhatsAppLogin('driver', { session, phone: normalizedPhone, purpose: 'login' });
       setAuthSession(session);
       setStep('whatsapp');
+      if (session.waLink && openInSameTab) {
+        window.location.href = session.waLink;
+      } else if (session.waLink && whatsappWindow) {
+        whatsappWindow.opener = null;
+        whatsappWindow.location.href = session.waLink;
+      } else {
+        whatsappWindow?.close();
+      }
     } catch (error) {
+      whatsappWindow?.close();
       clearPendingWhatsAppLogin('driver');
       setError(error instanceof Error ? error.message : 'שגיאה בהתחברות לוואטסאפ. נסו שוב.');
     } finally {
@@ -224,8 +236,8 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
             </h1>
             <p className="driver-login-lead">
               {step === 'phone'
-                ? 'מקלידים מספר טלפון ונשלח אליו קישור אישור לוואטסאפ.'
-                : 'פתחו את הודעת TAXIPRO בוואטסאפ ולחצו על קישור האישור. אין צורך להקליד קוד או לשלוח הודעה.'}
+                ? 'מקלידים מספר טלפון, פותחים את WhatsApp ושולחים קוד אימות חד־פעמי.'
+                : 'שלחו לוואטסאפ של TAXIPRO את קוד האימות בן 6 הספרות שמופיע בהודעה.'}
             </p>
             {locationState?.notice && step === 'phone' && !error && (
               <p className="driver-login-notice" role="status"><AlertCircle size={18} aria-hidden="true" />{locationState.notice}</p>
@@ -275,8 +287,8 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
 
                 <button type="submit" disabled={isLoading} className="tp-cta tp-cta--go">
                   {isLoading
-                    ? <><Loader2 className="animate-spin" size={22} aria-hidden="true" /> שולחים קישור אימות…</>
-                    : <><MessageCircle size={22} aria-hidden="true" /> שליחת קישור אימות</>}
+                    ? <><Loader2 className="animate-spin" size={22} aria-hidden="true" /> מכינים קוד אימות…</>
+                    : <><MessageCircle size={22} aria-hidden="true" /> אימות באמצעות WhatsApp</>}
                 </button>
 
                 <Link to={DRIVER_ROUTES.register} className="tp-action-secondary">
@@ -288,8 +300,18 @@ export const DriverLogin: React.FC<{ onLogin?: () => void }> = ({ onLogin }) => 
             <div key="whatsapp-step" className="driver-login-step tp-action-stack">
               <p className="driver-login-waiting" role="status" aria-live="polite">
                 <Loader2 className="animate-spin" size={20} aria-hidden="true" />
-                ממתינים ללחיצה על קישור האישור שנשלח לוואטסאפ…
+                ממתינים לשליחת קוד האימות בצ׳אט WhatsApp…
               </p>
+              {authSession?.waLink && (
+                <a
+                  href={authSession.waLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="tp-cta tp-cta--go"
+                >
+                  פתיחת WhatsApp ושליחת הקוד
+                </a>
+              )}
               {error && <p role="alert" className="tp-field-error"><AlertCircle size={18} aria-hidden="true" />{error}</p>}
               <button type="button" onClick={cancelWhatsAppLogin} className="tp-action-quiet">
                 ביטול ושינוי מספר טלפון

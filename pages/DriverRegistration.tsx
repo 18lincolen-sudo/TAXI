@@ -19,6 +19,7 @@ import {
   clearPendingWhatsAppLogin,
   loadPendingWhatsAppLogin,
   savePendingWhatsAppLogin,
+  shouldOpenWhatsAppInSameTab,
   startWhatsAppLogin,
   waitForWhatsAppLogin,
   WhatsAppLoginSession
@@ -304,6 +305,8 @@ export const DriverRegistration: React.FC = () => {
     }
 
     setStatus('verifying');
+    const openInSameTab = shouldOpenWhatsAppInSameTab();
+    const whatsappWindow = openInSameTab ? null : window.open('about:blank', '_blank');
     try {
       try {
         sessionStorage.setItem(DRIVER_REGISTRATION_RETURN_KEY, `${location.pathname}${location.search}${location.hash}`);
@@ -318,11 +321,20 @@ export const DriverRegistration: React.FC = () => {
         purpose: 'registration'
       });
       setAuthSession(session);
+      if (session.waLink && openInSameTab) {
+        window.location.href = session.waLink;
+      } else if (session.waLink && whatsappWindow) {
+        whatsappWindow.opener = null;
+        whatsappWindow.location.href = session.waLink;
+      } else {
+        whatsappWindow?.close();
+      }
     } catch (error) {
+      whatsappWindow?.close();
       clearPendingWhatsAppLogin('driver');
       clearDriverRegistrationReturn();
       setStatus('idle');
-      setServerError(error instanceof Error ? error.message : 'לא ניתן לשלוח קישור אימות לוואטסאפ');
+      setServerError(error instanceof Error ? error.message : 'לא ניתן להכין קוד אימות לוואטסאפ');
     }
   };
 
@@ -505,9 +517,19 @@ export const DriverRegistration: React.FC = () => {
               <p className="flex items-center gap-2 font-bold">
                 <Loader2 className="animate-spin" size={18} aria-hidden="true" />
                 {authSession
-                  ? 'נשלח קישור אישור לוואטסאפ. לחצו עליו כדי להמשיך.'
-                  : 'שולחים קישור אישור לוואטסאפ…'}
+                  ? 'שלחו לוואטסאפ של TAXIPRO את קוד האימות בן 6 הספרות שמופיע בהודעה.'
+                  : 'מכינים קוד אימות לוואטסאפ…'}
               </p>
+              {authSession?.waLink && (
+                <a
+                  href={authSession.waLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="tp-cta mt-3"
+                >
+                  פתיחת WhatsApp ושליחת הקוד
+                </a>
+              )}
               {authSession && (
                 <button type="button" onClick={cancelVerification} className="tp-action-quiet mt-3">
                   ביטול אימות

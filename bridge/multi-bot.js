@@ -17,6 +17,7 @@ const { parseCorsOrigins } = require('./cors-config');
 const {
     claimVerifiedSession,
     createSession,
+    createOtpSession,
     deletePendingSession,
     ensureIndexes,
     getDirectSenderPhone,
@@ -113,6 +114,8 @@ function resolveWhatsAppRole(requestedRole) {
 const sessions = {};
 const sessionStates = {};
 const resettingRoles = new Set();
+const initializingRoles = new Set();
+const reconnectTimers = new Map();
 const logger = PINO({ level: 'silent' });
 
 let mongoClient = null;
@@ -162,6 +165,16 @@ function getAuthDir(role) {
 // ==============================================
 
 async function initializeSession(role) {
+    if (sessions[role] || initializingRoles.has(role)) return;
+    initializingRoles.add(role);
+    try {
+        await initializeSessionSocket(role);
+    } finally {
+        initializingRoles.delete(role);
+    }
+}
+
+async function initializeSessionSocket(role) {
     const authDir = getAuthDir(role);
 
     // הצג מה קורה עם ה-session
@@ -227,6 +240,7 @@ async function initializeSession(role) {
     // INCOMING MESSAGES → Forward to GAS
     // ============================================
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
+        if (sessions[role] !== sock) return;
         if (type !== 'notify') return;
 
         for (const msg of messages) {
@@ -251,17 +265,31 @@ async function initializeSession(role) {
                     if (collection) {
                         if (role === ROLES.DISPATCHER) {
                             for (const authRole of [ROLES.DRIVER, ROLES.PASSENGER]) {
-                                if (await verifyIncomingMessage(collection, authToken, senderPhone, authRole)) {
+                                if (await verifyIncomingMessage(
+                                    collection,
+                                    authToken,
+                                    senderPhone,
+                                    authRole,
+                                    Date.now(),
+                                    CONFIG.BRIDGE_API_KEY
+                                )) {
                                     verified = true;
                                     break;
                                 }
                             }
                         } else if (['driver', 'passenger'].includes(role)) {
-                            verified = await verifyIncomingMessage(collection, authToken, senderPhone, role);
+                            verified = await verifyIncomingMessage(
+                                collection,
+                                authToken,
+                                senderPhone,
+                                role,
+                                Date.now(),
+                                CONFIG.BRIDGE_API_KEY
+                            );
                         }
                     }
                     if (verified) {
-                        await sock.sendMessage(remoteJid, { text: 'המספר אומת. אפשר לחזור לאתר ולהמשיך.' });
+                        await sock.sendMessage(remoteJid, { text: 'הקוד אומת. אפשר לחזור לאתר ולהמשיך.' });
                     }
                 } catch (error) {
                     console.error(`[${role}] WhatsApp login verification failed:`, error.message);
@@ -359,6 +387,7 @@ async function initializeSession(role) {
             const statusCode = lastDisconnect?.error?.output?.statusCode;
             const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
 
+            sessions[role] = null;
             sessionStates[role].connected = false;
             sessionStates[role].loggedOut = false;  // BUG-05: נקה fallback flag
             sessionStates[role].qr = null;
@@ -369,9 +398,7 @@ async function initializeSession(role) {
 
             if (shouldReconnect) {
                 console.log(`🔄 [${role}] Reconnecting in 5s...`);
-                setTimeout(() => {
-                    if (sessions[role] === sock) initializeSession(role);
-                }, 5000);
+                scheduleSessionReconnect(role, 5000);
             } else {
                 // Logged out — מחיקת session פגום ואתחול מחדש עם QR
                 // סימון fallback: הודעות של role זה יועברו ל-Admin עד חיבור מחדש
@@ -395,13 +422,12 @@ async function initializeSession(role) {
                     console.error(`[${role}] Failed to clear session auth: ${e.message}`);
                     // BUG-02: גם אם המחיקה נכשלה — עדיין מנסים לאתחל מחדש
                 }
-                if (sessions[role] === sock) {
-                    setTimeout(() => {
-                        if (sessions[role] === sock) initializeSession(role);
-                    }, 2000);
-                }
+                scheduleSessionReconnect(role, 2000);
             }
         } else if (connection === 'open') {
+            const reconnectTimer = reconnectTimers.get(role);
+            if (reconnectTimer) clearTimeout(reconnectTimer);
+            reconnectTimers.delete(role);
             sessionStates[role].connected = true;
             const wasLoggedOut = sessionStates[role].loggedOut;  // BUG-07: זכור מצב לפני איפוס
             sessionStates[role].loggedOut = false;
@@ -417,6 +443,20 @@ async function initializeSession(role) {
         }
     });
 
+}
+
+function scheduleSessionReconnect(role, delayMs) {
+    if (reconnectTimers.has(role)) return;
+    const timer = setTimeout(() => {
+        reconnectTimers.delete(role);
+        if (sessions[role] || resettingRoles.has(role)) return;
+        initializeSession(role).catch(error => {
+            if (sessionStates[role]) sessionStates[role].error = `Session restart failed: ${error.message}`;
+            console.error(`[${role}] Session restart failed:`, error.message);
+            scheduleSessionReconnect(role, 5000);
+        });
+    }, delayMs);
+    reconnectTimers.set(role, timer);
 }
 
 // ==============================================
@@ -643,18 +683,18 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
     if (!state?.connected || !sock?.user) {
         return res.status(503).json({ success: false, error: 'WhatsApp login account is offline' });
     }
-    const requestOrigin = req.get('origin');
-    const callbackOrigin = role === 'driver' ? getAllowedApprovalOrigin(requestOrigin) : '';
-    if (role === 'driver' && requestOrigin && !callbackOrigin) {
+    // Keep approval-link sessions working for already deployed clients during
+    // rollout. New clients omit callbackOrigin and use the numeric OTP flow.
+    const callbackOrigin = role === 'driver' && typeof req.body?.callbackOrigin === 'string'
+        ? getAllowedApprovalOrigin(req.body.callbackOrigin)
+        : '';
+    if (role === 'driver' && req.body?.callbackOrigin && !callbackOrigin) {
         return res.status(403).json({ success: false, error: 'Driver verification origin is not allowed' });
     }
     try {
         let recipientJid = '';
-        if (role === 'driver' && callbackOrigin) {
+        if (callbackOrigin) {
             recipientJid = await resolveWhatsAppJid(sock, phone);
-            if (recipientJid) {
-                console.info(`[driver] WhatsApp recipient resolved with ${recipientJid.endsWith('@lid') ? 'LID' : 'phone-number'} addressing.`);
-            }
             if (!recipientJid) {
                 return res.status(422).json({ success: false, error: 'Phone number is not registered on WhatsApp' });
             }
@@ -668,15 +708,15 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
         if (!ownPhone) {
             console.error(`[${role}] WhatsApp number mismatch for effective role ${effectiveRole}. Verify WHATSAPP_BOT_NUMBER_${effectiveRole === ROLES.DISPATCHER ? 'ADMIN' : effectiveRole.toUpperCase()}`);
         }
-        const session = await createSession(collection, {
-            phone,
-            role,
-            whatsappNumber: ownPhone,  // BUG-08: כבר חושב למעלה
-            callbackOrigin
-        });
-        if (session.approvalUrl) {
+        if (callbackOrigin) {
+            const session = await createSession(collection, {
+                phone,
+                role,
+                whatsappNumber: ownPhone,
+                callbackOrigin
+            });
             const delivery = await queueMessageAndWait(
-                effectiveRole,  // BUG-04: השתמש ב-effective role, לא המקורי
+                effectiveRole,
                 recipientJid,
                 {
                     text: `כדי לאשר את מספר הטלפון שלך ב-TAXIPRO, יש לפתוח את הקישור:\n${session.approvalUrl}\n\nהקישור אישי, חד־פעמי ותוקפו 5 דקות.`,
@@ -695,6 +735,13 @@ app.post('/whatsapp-auth/start', whatsappAuthStartLimiter, async (req, res) => {
                 delivery: 'sent'
             });
         }
+
+        const session = await createOtpSession(collection, {
+            phone,
+            role,
+            whatsappNumber: ownPhone,
+            secret: CONFIG.BRIDGE_API_KEY
+        });
         return res.json({ success: true, ...session });
     } catch (error) {
         const isInvalid = ['Invalid phone number', 'Invalid login role'].includes(error.message);
@@ -871,12 +918,15 @@ app.post('/reset-session', authMiddleware, async (req, res) => {
     if (!role || !Object.values(ROLES).includes(role)) {
         return res.status(400).json({ success: false, error: `Invalid role. Use: ${Object.values(ROLES).join(', ')}` });
     }
-    if (resettingRoles.has(role)) {
+    if (resettingRoles.has(role) || initializingRoles.has(role)) {
         return res.status(409).json({ success: false, error: `Session reset already in progress for [${role}]` });
     }
 
     resettingRoles.add(role);
     try {
+        const reconnectTimer = reconnectTimers.get(role);
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimers.delete(role);
         const oldSocket = sessions[role];
         sessions[role] = null;
         if (oldSocket) oldSocket.end(new Error('Session reset requested'));
