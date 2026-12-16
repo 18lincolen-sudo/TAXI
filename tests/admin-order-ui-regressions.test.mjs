@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const readSource = path => fs.readFile(new URL(path, import.meta.url), 'utf8');
 
-const [adminAppSource, i18nSource, cityAutocompleteSource, createOrderSource, driversTableSource, driverApiSource, completeRideSource, stylesSource, driverAppSource, paymentPortalSource, driverLoginSource, driverPortalSource, identityFormSource, orderDetailsModalSource, stationPromoSource, driverRegistrationSource, passengerAppSource] =
+const [adminAppSource, i18nSource, cityAutocompleteSource, createOrderSource, driversTableSource, driverApiSource, completeRideSource, stylesSource, driverAppSource, paymentPortalSource, driverLoginSource, driverPortalSource, identityFormSource, orderDetailsModalSource, stationPromoSource, driverRegistrationSource, passengerAppSource, googlePlacesSource, vehicleLookupHookSource] =
   await Promise.all([
     readSource('../apps/AdminApp.tsx'),
     readSource('../config/passengerI18n.tsx'),
@@ -22,7 +22,9 @@ const [adminAppSource, i18nSource, cityAutocompleteSource, createOrderSource, dr
     readSource('../components/OrderDetailsModal.tsx'),
     readSource('../components/StationPromoModal.tsx'),
     readSource('../pages/DriverRegistration.tsx'),
-    readSource('../apps/PassengerApp.tsx')
+    readSource('../apps/PassengerApp.tsx'),
+    readSource('../components/GooglePlacesAutocomplete.tsx'),
+    readSource('../hooks/useVehicleLookup.ts')
   ]);
 
 test('city autocomplete can render without the passenger-only i18n provider', () => {
@@ -50,6 +52,15 @@ test('admin order price is invalidated on route changes and auto-calculated only
 test('editing exact street addresses clears city-center coordinates before pricing', () => {
   assert.match(createOrderSource, /onChange=\{\(value\) => \{\s*field\.onChange\(value\);\s*invalidatePrice\(\);\s*setValue\('pickupBuildingNumber', ''\);\s*setValue\('pickupLat', 0\);\s*setValue\('pickupLng', 0\);/);
   assert.match(createOrderSource, /onChange=\{\(value\) => \{\s*field\.onChange\(value\);\s*invalidatePrice\(\);\s*setValue\('destinationBuildingNumber', ''\);\s*setValue\('destLat', 0\);\s*setValue\('destLng', 0\);/);
+});
+
+test('selected Google Places addresses stay closed and duplicate vehicle lookups are suppressed', () => {
+  assert.match(googlePlacesSource, /!isOpen \|\| !scriptLoaded/);
+  assert.match(googlePlacesSource, /requestId !== predictionRequestId\.current/);
+  assert.match(googlePlacesSource, /predictionRequestId\.current \+= 1;\s*\/\/ Preserve a usable address/);
+  assert.match(vehicleLookupHookSource, /activeLookup\.current\?\.plate === normalizedPlate/);
+  assert.match(vehicleLookupHookSource, /completedLookup\.current\?\.plate === normalizedPlate/);
+  assert.match(vehicleLookupHookSource, /force = false/);
 });
 
 test('driver search compares normalized phone numbers', () => {
@@ -134,6 +145,9 @@ test('driver WhatsApp approval accepts query parameters from legacy URL formats'
   assert.match(approvalPage, /searchParams\.get\(key\) \|\| outerQueryParams\.get\(key\) \|\| hashQueryParams\.get\(key\)/);
   assert.match(whatsappLogin, /getRenderUrlFromSettings/);
   assert.match(whatsappLogin, /approval link is invalid or expired[\s\S]*קישור ההתחברות/);
+  assert.match(whatsappLogin, /class BridgeConnectionError extends Error/);
+  assert.match(whatsappLogin, /await bridgeRequest\('\/whatsapp-auth\/verify', \{ sessionId, code \}\);[\s\S]*300/);
+  assert.match(whatsappLogin, /הקוד נשמר; בדקו את החיבור ונסו שוב ללא בקשת קוד חדש/);
 });
 
 test('admin light mode is synchronized with the document body and WhatsApp actions use theme-aware green', () => {

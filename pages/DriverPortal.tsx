@@ -922,7 +922,7 @@ export const DriverPortal: React.FC<DriverPortalProps> = ({ onLogout }) => {
                     || ['unavailable', 'unavailable_expiry'].includes(vehicleLookup.state.vehicle?.status || '')) && (
                     <div className="text-sm text-slate-600">
                       לא ניתן לאמת כעת.
-                      <button type="button" onClick={() => { void vehicleLookup.check(); }} className="mr-2 font-bold text-blue-700 underline">בדוק שוב</button>
+                      <button type="button" onClick={() => { void vehicleLookup.check(undefined, true); }} className="mr-2 font-bold text-blue-700 underline">בדוק שוב</button>
                     </div>
                   )}
                   <EditField label="מספר רישיון נהיגה" value={editForm.licenseNumber} onChange={v => setEditForm({ ...editForm, licenseNumber: v })} />

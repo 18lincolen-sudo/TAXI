@@ -9,6 +9,8 @@ export interface WhatsAppLoginSession {
 
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
+class BridgeConnectionError extends Error {}
+
 /** The bridge host sleeps when idle; its first response can take far longer than a normal request. */
 const START_TIMEOUT_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -97,7 +99,10 @@ async function bridgeRequest<T>(
     return result as T;
   } catch (error) {
     if (controller.signal.aborted && !signal?.aborted) {
-      throw new Error('שירות ההתחברות בוואטסאפ לא הגיב בזמן');
+      throw new BridgeConnectionError('שירות ההתחברות בוואטסאפ לא הגיב בזמן');
+    }
+    if (error instanceof TypeError) {
+      throw new BridgeConnectionError('לא ניתן להתחבר לשירות ההתחברות בוואטסאפ');
     }
     throw error;
   } finally {
@@ -141,11 +146,25 @@ export async function verifyWhatsAppLoginOtp(sessionId: string, code: string): P
   try {
     await bridgeRequest('/whatsapp-auth/verify', { sessionId, code });
   } catch (error) {
-    const message = error instanceof Error ? error.message : '';
+    let verificationError: unknown = error;
+    if (error instanceof BridgeConnectionError) {
+      await new Promise(resolve => setTimeout(resolve, 300));
+      try {
+        await bridgeRequest('/whatsapp-auth/verify', { sessionId, code });
+        return;
+      } catch (retryError) {
+        verificationError = retryError;
+      }
+    }
+
+    const message = verificationError instanceof Error ? verificationError.message : '';
     if (/too many whatsapp code attempts/i.test(message)) {
       throw new Error('בוצעו יותר מדי ניסיונות אימות. נסו שוב מאוחר יותר.');
     }
-    throw error;
+    if (verificationError instanceof BridgeConnectionError) {
+      throw new Error('לא הצלחנו להתחבר לשרת אימות WhatsApp. הקוד נשמר; בדקו את החיבור ונסו שוב ללא בקשת קוד חדש.');
+    }
+    throw verificationError;
   }
 }
 

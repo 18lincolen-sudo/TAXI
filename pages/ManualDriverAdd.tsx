@@ -230,7 +230,7 @@ export const ManualDriverAdd: React.FC = () => {
                         {(vehicleLookup.state.status === 'unavailable' || vehicleLookup.state.status === 'rate_limited') && (
                           <div className="mt-2 text-sm text-slate-600">
                             לא ניתן לאמת כעת.
-                            <button type="button" onClick={() => { void vehicleLookup.check(); }} className="mr-2 font-bold text-blue-700 underline">בדוק שוב</button>
+                            <button type="button" onClick={() => { void vehicleLookup.check(undefined, true); }} className="mr-2 font-bold text-blue-700 underline">בדוק שוב</button>
                           </div>
                         )}
                     </div>

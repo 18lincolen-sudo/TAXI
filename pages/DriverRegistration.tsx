@@ -672,7 +672,7 @@ export const DriverRegistration: React.FC = () => {
                 || ['unavailable', 'unavailable_expiry'].includes(vehicleLookup.state.vehicle?.status || '')) && (
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700" role="status">
                   <p>לא ניתן לאמת כעת. ניתן להמשיך, והבקשה תיבדק ידנית</p>
-                  <button type="button" onClick={() => { void vehicleLookup.check(watchedPlate || ''); }} className="mt-2 font-bold text-blue-700 underline">
+                  <button type="button" onClick={() => { void vehicleLookup.check(watchedPlate || '', true); }} className="mt-2 font-bold text-blue-700 underline">
                     בדוק שוב
                   </button>
                 </div>

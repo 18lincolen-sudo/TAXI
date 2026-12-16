@@ -49,6 +49,7 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
     const placesService = useRef<any>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const wrapperRef = useRef<HTMLDivElement>(null);
+    const predictionRequestId = useRef(0);
 
     // Sync external value changes
     useEffect(() => {
@@ -93,8 +94,9 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
     // When Google is opened as a fallback, immediately search the text already
     // entered in the local street field after the library becomes available.
     useEffect(() => {
+        const requestId = ++predictionRequestId.current;
         const query = inputValue.trim();
-        if (!scriptLoaded || query.length < 3 || !autocompleteService.current) {
+        if (!isOpen || !scriptLoaded || query.length < 3 || !autocompleteService.current) {
             setPredictions([]);
             return;
         }
@@ -106,7 +108,7 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
                 language: 'he'
             };
             autocompleteService.current.getPlacePredictions(request, (results: any[], status: any) => {
-                if (inputRef.current?.value.trim() !== query) return;
+                if (requestId !== predictionRequestId.current || inputRef.current?.value.trim() !== query) return;
                 if (status === window.google.maps.places.PlacesServiceStatus.OK && results) {
                     setPredictions(results);
                     setIsOpen(true);
@@ -115,8 +117,11 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
                 }
             });
         }, 180);
-        return () => window.clearTimeout(timer);
-    }, [inputValue, scriptLoaded, cityContext]);
+        return () => {
+            window.clearTimeout(timer);
+            if (predictionRequestId.current === requestId) predictionRequestId.current += 1;
+        };
+    }, [inputValue, scriptLoaded, cityContext, isOpen]);
 
     const initServices = () => {
         if (!window.google?.maps?.places) return;
@@ -130,6 +135,7 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
     };
 
     const handleInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+        predictionRequestId.current += 1;
         const val = e.target.value;
         setInputValue(val);
         onChange(val);
@@ -138,6 +144,7 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
     };
 
     const handleSelect = (prediction: any) => {
+        predictionRequestId.current += 1;
         // Preserve a usable address if Google cannot return place details.
         setInputValue(prediction.description);
         onChange(prediction.description);
@@ -180,6 +187,9 @@ export const GooglePlacesAutocomplete: React.FC<GooglePlacesAutocompleteProps> =
 
     const handleGeoLocate = () => {
         if (!navigator.geolocation) return;
+        predictionRequestId.current += 1;
+        setIsOpen(false);
+        setPredictions([]);
         setGeoLoading(true);
         navigator.geolocation.getCurrentPosition(
             (pos) => {
