@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 
 const SESSION_TTL_MS = 5 * 60 * 1000;
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const CLAIM_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const OTP_PATTERN = /^\d{8}$/;
 const OTP_MAX_ATTEMPTS = 5;
 
@@ -348,21 +349,51 @@ async function deletePendingSession(collection, sessionId) {
     await collection.deleteOne({ sessionIdHash, status: 'pending' });
 }
 
-async function claimVerifiedSession(collection, sessionId, now = Date.now()) {
+async function claimVerifiedSession(collection, sessionId, options = {}) {
     if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return null;
+    if (Number.isFinite(options)) options = { now: options };
+    const {
+        claimId = `legacy:${sessionId}`,
+        expectedRole,
+        expectedPhone,
+        now = Date.now()
+    } = options || {};
+    if (typeof claimId !== 'string' || !CLAIM_ID_PATTERN.test(claimId)) return null;
+    if (expectedRole && !['driver', 'passenger'].includes(expectedRole)) return null;
+    const normalizedPhone = expectedPhone ? normalizePhone(expectedPhone) : '';
+    if (expectedPhone && !normalizedPhone) return null;
+
     const sessionIdHash = crypto.createHash('sha256').update(sessionId).digest('hex');
-    const session = await collection.findOneAndUpdate({
+    const claimIdHash = crypto.createHash('sha256').update(claimId).digest('hex');
+    const query = {
         sessionIdHash,
         status: 'verified',
-        claimedAt: { $exists: false },
         expiresAt: { $gt: new Date(now) }
+    };
+    if (expectedRole) query.role = expectedRole;
+    if (normalizedPhone) query.expectedPhone = normalizedPhone;
+
+    const session = await collection.findOneAndUpdate({
+        ...query,
+        $or: [
+            { claimIdHash: { $exists: false } },
+            { claimIdHash }
+        ]
     }, {
-        $set: { claimedAt: new Date(now) }
+        $set: { claimIdHash, claimedAt: new Date(now) }
     }, {
         projection: { expectedPhone: 1, role: 1, _id: 0 },
         returnDocument: 'after'
     });
-    return session ? { phone: session.expectedPhone, role: session.role } : null;
+    if (session) return { phone: session.expectedPhone, role: session.role };
+
+    // A retry may arrive after the first claim committed but its response was
+    // lost. Return the identity only to the same server-side operation.
+    const replay = await collection.findOne({
+        ...query,
+        claimIdHash
+    });
+    return replay ? { phone: replay.expectedPhone, role: replay.role } : null;
 }
 
 function parseInboundAuthText(text) {
@@ -385,6 +416,7 @@ function getDirectSenderPhone(messageKey) {
 module.exports = {
     SESSION_TTL_MS,
     SESSION_ID_PATTERN,
+    CLAIM_ID_PATTERN,
     OTP_MAX_ATTEMPTS,
     claimVerifiedSession,
     createOtpSession,

@@ -158,6 +158,7 @@ const IDEMPOTENT_ACTIONS = new Set([
   'cancelOrder',
   'registerDriverAndAssignOrder',
   'registerDriverSelf',
+  'completeWhatsAppLogin',
   'updateDriverProfile'
 ]);
 

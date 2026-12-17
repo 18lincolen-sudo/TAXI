@@ -180,5 +180,10 @@ export async function confirmWhatsAppApprovalLink(sessionId: string, token: stri
 }
 
 export async function completeWhatsAppLogin<T>(sessionId: string, role: WhatsAppLoginRole, name?: string) {
-  return sendToBackend<T>('completeWhatsAppLogin', { sessionId, role, name });
+  return sendToBackend<T>('completeWhatsAppLogin', {
+    sessionId,
+    role,
+    name,
+    idempotencyKey: `whatsapp-login:${role}:${sessionId}`
+  });
 }

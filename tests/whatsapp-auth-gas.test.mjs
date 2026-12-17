@@ -74,7 +74,27 @@ test('GAS issues driver login only for the bridge-verified WhatsApp role and pho
   assert.equal(result.data.phone, '0501234567');
   assert.equal(calls[0].url, 'https://bridge.example/whatsapp-auth/claim');
   assert.equal(calls[0].options.headers['x-api-key'], 'server-only-bridge-key');
-  assert.deepEqual(JSON.parse(calls[0].options.payload), { sessionId });
+  assert.deepEqual(JSON.parse(calls[0].options.payload), {
+    sessionId,
+    claimId: `whatsapp-login:driver:${sessionId}`,
+    expectedRole: 'driver',
+    expectedPhone: ''
+  });
+});
+
+test('GAS phone normalization preserves international numbers and does not truncate digits', async () => {
+  const source = await fs.readFile(path.join(root, 'GS', 'core', 'UtilsPhones.gs'), 'utf8');
+  const utils = {};
+  const members = new Function(
+    'Utils',
+    `${source}; return _getUtilsPhonesMembers();`
+  )(utils);
+  utils.PhoneFormatter = members.PhoneFormatter;
+
+  assert.equal(members.normalizePhone('+1 (202) 555-0123'), '12025550123');
+  assert.equal(members.normalizePhone('5123456789'), '5123456789');
+  assert.equal(members.normalizePhone('+972 50-123-4567'), '0501234567');
+  assert.equal(members.PhoneFormatter.isValid('+1 (202) 555-0123'), true);
 });
 
 test('GAS does not issue credentials when the client role differs from the verified role', async () => {

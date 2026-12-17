@@ -11,6 +11,8 @@ const orderHandlerSource = await fs.readFile(
   'utf8'
 );
 const apiSource = await (await import('node:fs/promises')).readFile(new URL('../services/api.ts', import.meta.url), 'utf8');
+const whatsappLoginSource = await fs.readFile(new URL('../services/whatsappLogin.ts', import.meta.url), 'utf8');
+const driverRegistrationSource = await fs.readFile(new URL('../pages/DriverRegistration.tsx', import.meta.url), 'utf8');
 const gasIdempotencySource = await fs.readFile(new URL('../GS/core/IdempotencyService.gs', import.meta.url), 'utf8');
 const authSource = await fs.readFile(new URL('../GS/security/AuthOtpRequest.gs', import.meta.url), 'utf8');
 const statsSource = await fs.readFile(new URL('../GS/reporting/StatsService.gs', import.meta.url), 'utf8');
@@ -34,6 +36,24 @@ test('client-key replay returns the original order instead of a duplicate error'
 test('driver registration with assignment is protected from repeated requests', () => {
   assert.match(apiSource, /'registerDriverAndAssignOrder'/);
   assert.match(gasIdempotencySource, /registerDriverAndAssignOrder: true/);
+});
+
+test('WhatsApp login returns the original credentials when its completion request is retried', () => {
+  assert.match(apiSource, /'completeWhatsAppLogin'/);
+  assert.match(whatsappLoginSource, /idempotencyKey: `whatsapp-login:\$\{role\}:\$\{sessionId\}`/);
+  assert.match(gasIdempotencySource, /completeWhatsAppLogin: true/);
+});
+
+test('driver registration retries with the same WhatsApp proof and renews expired ride journeys', () => {
+  assert.match(driverRegistrationSource, /idempotencyKey: `driver-registration:\$\{sessionId\}`/);
+  assert.match(driverRegistrationSource, /await confirmDriverForOffer\(/);
+  assert.match(driverRegistrationSource, /if \(data\.orderId && !res\.ok && \/ride session/);
+
+  const submitCatch = driverRegistrationSource.slice(
+    driverRegistrationSource.indexOf('} catch (err) {'),
+    driverRegistrationSource.indexOf('\n  };', driverRegistrationSource.indexOf('} catch (err) {'))
+  );
+  assert.doesNotMatch(submitCatch, /clearPendingWhatsAppLogin|setVerifiedSessionId\(''\)/);
 });
 
 test('driver ride assignment invalidates the order cache before payment lookup', () => {

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, Link, useNavigate, useLocation } from 'react-router-dom';
-import { registerDriverAndAssignOrder, registerDriverSelf } from '../services/driverApi';
+import { confirmDriverForOffer, registerDriverAndAssignOrder, registerDriverSelf } from '../services/driverApi';
 import { User, Phone, MapPin, CheckCircle, AlertCircle, Send, ChevronDown, Loader2, Zap, ArrowRight, Check } from 'lucide-react';
 import { ISRAEL_DISTRICTS } from '../locations';
 import { normalizePhone, isValidPhone } from '../utils/phone';
@@ -102,7 +102,6 @@ export const DriverRegistration: React.FC = () => {
     autoApproved: boolean;
   } | null>(null);
   const [isTermsOpen, setIsTermsOpen] = useState(false);
-  const registrationRequestId = useRef<string | null>(null);
   const registrationPayload = useRef<DriverForm | null>(null);
 
   // Flags to track if data truly came from the system (URL)
@@ -199,13 +198,6 @@ export const DriverRegistration: React.FC = () => {
     setServerError('');
     const normalized = normalizePhone(data.phone);
     try {
-      if (!registrationRequestId.current) {
-        const random = typeof crypto !== 'undefined' && crypto.randomUUID
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        registrationRequestId.current = `driver-registration-${random}`;
-      }
-
       // Ensure normalized phone is sent
       const payload: Record<string, unknown> = {
         ...data,
@@ -213,12 +205,38 @@ export const DriverRegistration: React.FC = () => {
         taxiPlateNumber: normalizeVehiclePlate(data.taxiPlateNumber),
         inviteToken: searchParams.get('inviteToken') || '',
         whatsappSessionId: sessionId,
-        idempotencyKey: registrationRequestId.current
+        idempotencyKey: `driver-registration:${sessionId}`
       };
-      const journeyToken = localStorage.getItem('taxi_ride_journey_token') || '';
-      const res = data.orderId
+      let journeyToken = localStorage.getItem('taxi_ride_journey_token') || '';
+      const refreshJourneyToken = async () => {
+        if (!data.orderId) throw new Error('חסרים פרטי ההזמנה לצורך חידוש האימות.');
+        const confirmation = await confirmDriverForOffer({
+          orderId: data.orderId,
+          phone: normalized,
+          inviteToken: payload.inviteToken
+        });
+        if (!confirmation.ok || !confirmation.data?.journeyToken) {
+          throw new Error(confirmation.error || 'קישור ההזמנה אינו תקף עוד. בקשו קישור הזמנה חדש.');
+        }
+        journeyToken = confirmation.data.journeyToken;
+        localStorage.setItem('taxi_ride_journey_token', journeyToken);
+        localStorage.setItem('taxi_ride_journey_order', data.orderId);
+      };
+
+      if (data.orderId && (
+        !journeyToken ||
+        localStorage.getItem('taxi_ride_journey_order') !== data.orderId
+      )) {
+        await refreshJourneyToken();
+      }
+
+      let res = data.orderId
         ? await registerDriverAndAssignOrder(payload, journeyToken)
         : await registerDriverSelf(payload);
+      if (data.orderId && !res.ok && /ride session (?:required|mismatch)/i.test(String(res.error || ''))) {
+        await refreshJourneyToken();
+        res = await registerDriverAndAssignOrder(payload, journeyToken);
+      }
 
       if (res.ok && res.data) {
         // Save normalized phone to ensure consistency
@@ -262,6 +280,8 @@ export const DriverRegistration: React.FC = () => {
         setStatus('success');
       } else {
         const errorCode = res.error_code || res.errorCode;
+        const verificationExpired = /whatsapp phone verification.*(?:not complete|expired)|could not verify driver phone number/i
+          .test(String(res.error || ''));
         if (errorCode === 'VEHICLE_NOT_FOUND') {
           setPlateError('הרכב אינו רשום כמונית פעילה במאגר משרד התחבורה.');
         } else if (errorCode === 'VEHICLE_TEST_EXPIRED') {
@@ -269,17 +289,17 @@ export const DriverRegistration: React.FC = () => {
         } else {
           setServerError(res.error || 'שגיאה בהרשמה');
         }
-        clearPendingWhatsAppLogin('driver');
-        clearDriverRegistrationReturn();
-        setAuthSession(null);
-        setVerifiedSessionId('');
+        if (verificationExpired) {
+          clearPendingWhatsAppLogin('driver');
+          clearDriverRegistrationReturn();
+          setAuthSession(null);
+          setVerifiedSessionId('');
+          setOtpCode('');
+          setServerError('פג תוקף אימות WhatsApp. בקשו קוד חדש והשלימו את ההרשמה שוב.');
+        }
         setStatus('idle');
       }
     } catch (err) {
-      clearPendingWhatsAppLogin('driver');
-      clearDriverRegistrationReturn();
-      setAuthSession(null);
-      setVerifiedSessionId('');
       setStatus('idle');
       setServerError(err instanceof Error ? err.message : 'שגיאת תקשורת');
     }

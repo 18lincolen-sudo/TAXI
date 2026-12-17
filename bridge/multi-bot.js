@@ -835,7 +835,12 @@ app.post('/whatsapp-auth/claim', limiter, authMiddleware, async (req, res) => {
     try {
         const collection = await getWhatsAppAuthCollection();
         if (!collection) return res.status(503).json({ success: false, error: 'WhatsApp login storage is unavailable' });
-        const verified = await claimVerifiedSession(collection, req.body?.sessionId);
+        const sessionId = req.body?.sessionId;
+        const verified = await claimVerifiedSession(collection, sessionId, {
+            claimId: req.body?.claimId || `legacy:${sessionId || ''}`,
+            expectedRole: req.body?.expectedRole,
+            expectedPhone: req.body?.expectedPhone
+        });
         if (!verified) return res.status(404).json({ success: false, error: 'WhatsApp login session is not verified or has expired' });
         return res.json({ success: true, ...verified });
     } catch (error) {

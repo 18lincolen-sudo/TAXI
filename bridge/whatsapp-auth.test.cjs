@@ -26,6 +26,7 @@ const {
 function fakeCollection() {
     const documents = [];
     const matchesQuery = (document, query) => Object.entries(query).every(([key, value]) => {
+        if (key === '$or') return value.some(branch => matchesQuery(document, branch));
         if (key === 'expiresAt' && value?.$gt) return document.expiresAt > value.$gt;
         if (key === 'verificationMethod' && value && typeof value === 'object' && '$ne' in value) {
             return document.verificationMethod !== value.$ne;
@@ -148,7 +149,7 @@ test('creates an eight-digit OTP for outbound delivery without storing it in pla
     assert.equal(JSON.stringify(collection.documents[0]).includes(session.otp), false);
 });
 
-test('verifies a numeric OTP only for the matching phone and role, once', async () => {
+test('verifies a numeric OTP only for the matching phone and role', async () => {
     const collection = fakeCollection();
     const secret = 'a-test-secret-long-enough-for-hmac';
     const session = await createOtpSession(collection, {
@@ -174,7 +175,10 @@ test('verifies a numeric OTP only for the matching phone and role, once', async 
         phone: '0501234567',
         role: 'driver'
     });
-    assert.equal(await claimVerifiedSession(collection, session.sessionId, 10_006), null);
+    assert.deepEqual(await claimVerifiedSession(collection, session.sessionId, 10_006), {
+        phone: '0501234567',
+        role: 'driver'
+    });
 });
 
 test('expires a numeric OTP after five incorrect submissions', async () => {
@@ -223,7 +227,7 @@ test('expires OTPs at the session deadline and replaces older pending codes', as
     assert.equal(await getStatus(collection, second.sessionId, 31_000 + SESSION_TTL_MS), 'expired');
 });
 
-test('verifies a website-entered OTP against its session and allows only one claim', async () => {
+test('website OTP claims can be retried by the same operation but not reused by another', async () => {
     const collection = fakeCollection();
     const secret = 'a-test-secret-long-enough-for-hmac';
     const session = await createOtpSession(collection, {
@@ -240,11 +244,42 @@ test('verifies a website-entered OTP against its session and allows only one cla
     assert.equal(await verifyOtpCode(collection, session.sessionId, session.otp, secret, 40_002), true);
     assert.equal(await getStatus(collection, session.sessionId, 40_003), 'verified');
     assert.equal(await verifyOtpCode(collection, session.sessionId, session.otp, secret, 40_004), true);
-    assert.deepEqual(await claimVerifiedSession(collection, session.sessionId, 40_005), {
+    assert.deepEqual(await claimVerifiedSession(collection, session.sessionId, {
+        claimId: 'driver-registration:attempt-1',
+        expectedRole: 'driver',
+        expectedPhone: '0501234567',
+        now: 40_005
+    }), {
         phone: '0501234567',
         role: 'driver'
     });
-    assert.equal(await claimVerifiedSession(collection, session.sessionId, 40_006), null);
+    assert.deepEqual(await claimVerifiedSession(collection, session.sessionId, {
+        claimId: 'driver-registration:attempt-1',
+        expectedRole: 'driver',
+        expectedPhone: '0501234567',
+        now: 40_006
+    }), {
+        phone: '0501234567',
+        role: 'driver'
+    });
+    assert.equal(await claimVerifiedSession(collection, session.sessionId, {
+        claimId: 'whatsapp-login:driver:attempt-2',
+        expectedRole: 'driver',
+        expectedPhone: '0501234567',
+        now: 40_007
+    }), null);
+    assert.equal(await claimVerifiedSession(collection, session.sessionId, {
+        claimId: 'driver-registration:attempt-1',
+        expectedRole: 'passenger',
+        expectedPhone: '0501234567',
+        now: 40_008
+    }), null);
+    assert.equal(await claimVerifiedSession(collection, session.sessionId, {
+        claimId: 'driver-registration:attempt-1',
+        expectedRole: 'driver',
+        expectedPhone: '0500000000',
+        now: 40_009
+    }), null);
 });
 
 test('expires a website OTP after five wrong codes and rejects it after the session deadline', async () => {
@@ -288,6 +323,8 @@ test('normalizes Israeli numbers and prepares a private WhatsApp deep link for l
     });
 
     assert.equal(normalizePhone('+972 50-123-4567'), '0501234567');
+    assert.equal(normalizePhone('+1 (202) 555-0123'), '12025550123');
+    assert.equal(normalizePhone('5123456789'), '5123456789');
     assert.match(session.sessionId, /^[A-Za-z0-9_-]{43}$/);
     assert.equal(session.expiresAt, new Date(1_000 + SESSION_TTL_MS).toISOString());
     const link = new URL(session.waLink);
@@ -350,7 +387,10 @@ test('verifies only the matching phone and role, and exposes no identity in publ
         phone: '0501234567',
         role: 'driver'
     });
-    assert.equal(await claimVerifiedSession(collection, session.sessionId, 10_003), null);
+    assert.deepEqual(await claimVerifiedSession(collection, session.sessionId, 10_003), {
+        phone: '0501234567',
+        role: 'driver'
+    });
 });
 
 test('rejects expired, malformed, and non-phone WhatsApp identities', async () => {

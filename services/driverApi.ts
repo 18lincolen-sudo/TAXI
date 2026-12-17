@@ -162,6 +162,18 @@ export const registerDriverAndAssignOrder = (
     journeyToken ? { token: journeyToken } : undefined
   );
 
+export interface DriverRideJourney {
+  journeyToken: string;
+  phone: string;
+  driverStatus: string;
+  registered: boolean;
+}
+
+export const confirmDriverForOffer = (
+  payload: Record<string, unknown>
+): Promise<ApiResponse<DriverRideJourney>> =>
+  sendToBackend<DriverRideJourney>('confirmDriverForOffer', payload);
+
 // Re-export for backward compatibility if needed during migration
 export const registerDriver = driverApi.register;
 export const requestOTP = driverApi.requestOTP;
